@@ -1,0 +1,55 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isOwner(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    function isProgressDataset(dataset) {
+      return dataset == 'memorization' || dataset == 'khatma';
+    }
+
+    function validManifest(data, dataset) {
+      return data.keys().hasAll([
+          'schemaVersion', 'dataset', 'revision', 'uploadId', 'chunkCount', 'byteCount', 'sha256'
+        ])
+        && data.keys().hasOnly([
+          'schemaVersion', 'dataset', 'revision', 'uploadId', 'chunkCount', 'byteCount', 'sha256'
+        ])
+        && data.schemaVersion is int && data.schemaVersion == 1
+        && data.dataset == dataset
+        && data.revision is int && data.revision > 0 && data.revision <= 2147483647
+        && data.uploadId is string && data.uploadId.matches('^[a-f0-9]{32}$')
+        && data.sha256 is string && data.sha256.matches('^[a-f0-9]{64}$')
+        && data.chunkCount is int && data.chunkCount >= 1 && data.chunkCount <= 32
+        && data.byteCount is int && data.byteCount <= data.chunkCount * 524288
+        && data.byteCount > (data.chunkCount - 1) * 524288;
+    }
+
+    function validChunk(data, uploadId, chunkId) {
+      return uploadId.matches('^[a-f0-9]{32}$')
+        && chunkId.matches('^(0[0-9]|1[0-9]|2[0-9]|3[01])$')
+        && data.keys().hasAll(['payload'])
+        && data.keys().hasOnly(['payload'])
+        && data.payload is bytes && data.payload.size() > 0 && data.payload.size() <= 524288;
+    }
+
+    match /users/{uid}/progress/{dataset} {
+      allow get: if isOwner(uid) && isProgressDataset(dataset);
+      allow create: if isOwner(uid) && isProgressDataset(dataset)
+        && validManifest(request.resource.data, dataset)
+        && request.resource.data.revision == 1;
+      allow update: if isOwner(uid) && isProgressDataset(dataset)
+        && validManifest(request.resource.data, dataset)
+        && request.resource.data.revision == resource.data.revision + 1
+        && request.resource.data.uploadId != resource.data.uploadId;
+
+      match /uploads/{uploadId}/chunks/{chunkId} {
+        allow get: if isOwner(uid) && isProgressDataset(dataset);
+        allow create: if isOwner(uid) && isProgressDataset(dataset)
+          && validChunk(request.resource.data, uploadId, chunkId);
+      }
+    }
+  }
+}

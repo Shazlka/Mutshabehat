@@ -115,6 +115,7 @@ targets:
         QiraatCloudOrigin: $(QIRAAT_CLOUD_ORIGIN)
         QiraatCloudIssuer: $(QIRAAT_CLOUD_ISSUER)
         QiraatCloudClientID: $(QIRAAT_CLOUD_CLIENT_ID)
+        QiraatFirebaseAPIKey: $(QIRAAT_FIREBASE_API_KEY)
         CFBundleDevelopmentRegion: ar
         ITSAppUsesNonExemptEncryption: false
         UIAppFonts:

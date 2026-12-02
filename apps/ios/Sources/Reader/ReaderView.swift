@@ -195,7 +195,7 @@ struct ReaderView: View {
             guard scenePhase == .active, library.accountDirectory != nil, let account = library.cloudAccount else { return }
             while !Task.isCancelled {
                 await account.sync(library: library)
-                try? await Task.sleep(for: .seconds(CloudAccount.liveSyncInterval))
+                try? await Task.sleep(for: .seconds(account.liveSyncInterval))
             }
         }
         .onChange(of: qiraat.hidesUsul, initial: true) { _, hidden in library.qiraat?.hidesUsul = hidden }

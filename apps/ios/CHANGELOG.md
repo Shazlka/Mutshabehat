@@ -1,5 +1,9 @@
 # Qiraat iOS app — changelog
 
+## 2026-12-02 — Firebase mobile progress sync
+
+- Add opt-in Firebase email/password authentication and Firestore sync for account-scoped Khatma and memorization progress.
+
 > Newest first. One dated entry per change. iOS changes are logged here, never in the root
 > `CHANGELOG.md`, which belongs to the web app (see `AGENTS.md` §1).
 

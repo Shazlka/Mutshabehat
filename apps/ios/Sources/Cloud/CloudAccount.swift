@@ -24,9 +24,14 @@ struct CloudConfiguration {
     let origin: URL
     let issuer: URL
     let clientID: String
+    var firebaseAPIKey: String? = nil
 
     static var current: Self? {
         let info = Bundle.main.infoDictionary ?? [:]
+        if let key = info["QiraatFirebaseAPIKey"] as? String, key.hasPrefix("AIza"),
+           let origin = URL(string: "https://qiraat-mobile-sync.firebaseapp.com") {
+            return Self(origin: origin, issuer: origin, clientID: "", firebaseAPIKey: key)
+        }
         guard let origin = info["QiraatCloudOrigin"] as? String, let origin = URL(string: origin), origin.scheme == "https",
               let issuer = info["QiraatCloudIssuer"] as? String, let issuer = URL(string: issuer), issuer.scheme == "https",
               let id = info["QiraatCloudClientID"] as? String, !id.isEmpty else { return nil }
@@ -71,7 +76,8 @@ final class CloudAccount {
 
     /// Seconds between foreground syncs. An unchanged check is one tiny request, so changes made on another
     /// device show up within this window and local changes upload within it.
-    nonisolated static let liveSyncInterval = 5
+    var liveSyncInterval: Int { usesFirebase ? 60 : 5 }
+    var usesFirebase: Bool { configuration?.firebaseAPIKey != nil }
     private static let logger = Logger(subsystem: "com.shazlka.qiraat", category: "CloudSync")
 
     let configuration: CloudConfiguration?
@@ -147,6 +153,16 @@ final class CloudAccount {
         error = nil
         defer { busy = false }
         do {
+            if let auth = firebaseAuth(config) {
+                let address = email.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !address.isEmpty, address.utf8.count <= 254, !password.isEmpty, password.utf8.count <= 4096
+                else { throw CloudError.signIn }
+                let credential = try await auth.signIn(email: address, password: password, create: create)
+                try saveSession(Tokens(access_token: credential.token, refresh_token: credential.refresh,
+                                       expires_in: credential.expires), config: config, accountID: credential.uid, email: address)
+                preparing = needsSetup
+                return
+            }
             let (verifier, challenge, state) = try Self.pkce()
             let client = CloudAuthClient(configuration: config, session: authSession)
             let code = try await client.authorize(email: email.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -168,7 +184,7 @@ final class CloudAccount {
 
     /// Google sign-in still needs the provider's own page, so it is the only path that opens a browser.
     func signInWithBrowser() async {
-        guard !busy, session == nil, let config = configuration else { return }
+        guard !busy, session == nil, let config = configuration, !usesFirebase else { return }
         busy = true
         error = nil
         defer { busy = false }
@@ -187,6 +203,26 @@ final class CloudAccount {
             self.error = CloudError.connection.errorDescription
         } catch {
             self.error = CloudError.signIn.errorDescription
+        }
+    }
+
+    func sendFirebaseVerification() async throws {
+        guard !busy, let config = configuration, let auth = firebaseAuth(config) else { throw CloudError.unavailable }
+        busy = true
+        defer { busy = false }
+        let token = try await accessToken(config)
+        try await auth.sendVerification(idToken: token)
+    }
+
+    func sendFirebaseReset(email: String) async throws {
+        guard let config = configuration, let auth = firebaseAuth(config) else { throw CloudError.unavailable }
+        try await auth.sendReset(email: email.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
+    private func firebaseAuth(_ config: CloudConfiguration) -> FirebaseEmailAuth? {
+        guard let key = config.firebaseAPIKey else { return nil }
+        return FirebaseEmailAuth(key: key) { url, body, contentType in
+            try await self.performHTTP(url, method: "POST", body: body, contentType: contentType, timeout: 45)
         }
     }
 
@@ -265,9 +301,16 @@ final class CloudAccount {
                     let lookup = importGuest ? endpoint : endpoint.appending(queryItems: [
                         URLQueryItem(name: "known", value: String(base?.revision ?? 0)),
                     ])
-                    let (bytes, latestToken) = try await requestWithRefresh(config, initialToken: token, url: lookup)
-                    token = latestToken
-                    let remote = try JSONDecoder().decode(Remote.self, from: bytes)
+                    let firebase = try firebaseProgress(config)
+                    let remote: Remote
+                    if let firebase {
+                        let (revision, incoming, unchanged) = try await firebase.read(item, known: importGuest ? 0 : base?.revision ?? 0)
+                        remote = Remote(revision: revision, snapshot: incoming, unchanged: unchanged)
+                    } else {
+                        let (bytes, latestToken) = try await requestWithRefresh(config, initialToken: token, url: lookup)
+                        token = latestToken
+                        remote = try JSONDecoder().decode(Remote.self, from: bytes)
+                    }
                     let hasLocalChanges = base.map { $0.fingerprint != hash } ?? item.hasProgress(local)
                     if remote.unchanged == true, !hasLocalChanges {
                         conflicts[item] = nil
@@ -287,7 +330,7 @@ final class CloudAccount {
                         guard item.hasProgress(guest) else { continue }
                         guard try snapshot(item, library: library) == local else { throw CloudError.changed }
                         appliedHash = try ProgressDataset.fingerprint(snapshot(item, library: library, replacing: guest))
-                        revision = try await upload(guest, revision: revision, endpoint: endpoint, config: config, token: token)
+                        revision = try await upload(guest, item: item, revision: revision, endpoint: endpoint, config: config, token: token, firebase: firebase)
                     } else if let incoming = remote.snapshot, incoming == local {
                         // A previous request may have succeeded before the device received the response.
                     } else if let incoming = remote.snapshot, choice == .cloud || !hasLocalChanges {
@@ -295,7 +338,7 @@ final class CloudAccount {
                         appliedHash = try ProgressDataset.fingerprint(snapshot(item, library: library, replacing: incoming))
                     } else if remote.revision == 0 || choice == .device || base?.revision == remote.revision {
                         if !hasLocalChanges && remote.revision == 0 { continue }
-                        revision = try await upload(local, revision: revision, endpoint: endpoint, config: config, token: token)
+                        revision = try await upload(local, item: item, revision: revision, endpoint: endpoint, config: config, token: token, firebase: firebase)
                     } else {
                         conflicts[item] = remote.revision
                         continue
@@ -341,7 +384,22 @@ final class CloudAccount {
         }
     }
 
-    private func upload(_ snapshot: ProgressSnapshot, revision: Int, endpoint: URL, config: CloudConfiguration, token: String) async throws -> Int {
+    private func firebaseProgress(_ config: CloudConfiguration) throws -> FirebaseProgress? {
+        guard config.firebaseAPIKey != nil, let uid = session?.accountID else { return nil }
+        return try FirebaseProgress(uid: uid) { url, method, body in
+            guard self.session?.accountID == uid else { throw CloudError.sessionExpired }
+            let token = try await self.accessToken(config)
+            let reply = try await self.performHTTP(url, accessToken: token, method: method, body: body)
+            if reply.0 != 401 { return reply }
+            let refreshed = try await self.accessToken(config, forceRefresh: true)
+            guard self.session?.accountID == uid else { throw CloudError.sessionExpired }
+            return try await self.performHTTP(url, accessToken: refreshed, method: method, body: body)
+        }
+    }
+
+    private func upload(_ snapshot: ProgressSnapshot, item: ProgressDataset, revision: Int, endpoint: URL,
+                        config: CloudConfiguration, token: String, firebase: FirebaseProgress?) async throws -> Int {
+        if let firebase { return try await firebase.write(item, snapshot: snapshot, revision: revision) }
         let update = try JSONEncoder().encode(Remote(revision: revision, snapshot: snapshot))
         let (data, _) = try await requestWithRefresh(config, initialToken: token, url: endpoint, method: "PUT", body: update)
         return try JSONDecoder().decode(Remote.self, from: data).revision
@@ -360,7 +418,7 @@ final class CloudAccount {
 
     /// Best effort: tells the server to forget the refresh token. Signing out never waits for or depends on it.
     private func revoke(_ session: Session?) {
-        guard let config = configuration, let token = session?.refreshToken else { return }
+        guard let config = configuration, config.firebaseAPIKey == nil, let token = session?.refreshToken else { return }
         var form = URLComponents()
         form.queryItems = ["token": token, "token_type_hint": "refresh_token", "client_id": config.clientID]
             .map { URLQueryItem(name: $0.key, value: $0.value) }
@@ -392,7 +450,22 @@ final class CloudAccount {
         }
         let accountID = session.accountID
         let task = Task<String, Error> { @MainActor in
-            let tokens = try await refreshTokens(config, refreshToken: refresh)
+            let tokens: Tokens
+            if let auth = firebaseAuth(config) {
+                do {
+                    let replacement = try await auth.refresh(refresh)
+                    guard replacement.uid == accountID else { throw FirebaseEmailAuth.Failure.expired }
+                    tokens = Tokens(access_token: replacement.token, refresh_token: replacement.refresh, expires_in: replacement.expires)
+                } catch FirebaseEmailAuth.Failure.expired {
+                    clearExpiredSession()
+                    throw CloudError.sessionExpired
+                } catch {
+                    throw CloudError.connection
+                }
+            } else {
+                tokens = try await refreshTokens(config, refreshToken: refresh)
+            }
+            guard self.session?.accountID == accountID else { throw CloudError.sessionExpired }
             try saveSession(tokens, config: config, accountID: accountID, fallbackRefresh: refresh)
             Self.logger.debug("refreshed access token cleanly")
             return tokens.access_token
