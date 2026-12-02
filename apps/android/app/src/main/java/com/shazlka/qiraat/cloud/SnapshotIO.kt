@@ -49,6 +49,45 @@ object SnapshotIO {
         return present.containsAll(expected)
     }
 
+    /** Called inside the day-edit transaction. Keep the old records even if their IDs cannot be mapped. */
+    fun prepareKhatmaDayEdits(db: SQLiteDatabase) {
+        db.execSQL("""
+            CREATE TABLE IF NOT EXISTS reading_days_legacy (
+                date_string TEXT PRIMARY KEY, ayahs_read INTEGER NOT NULL, pages_read INTEGER NOT NULL,
+                seconds_read INTEGER NOT NULL, last_read_at TEXT NOT NULL
+            )
+        """.trimIndent())
+        if (usable(db, "reading_deletions")) return
+        val migrating = db.rawQuery("PRAGMA table_info(reading_deletions)", null).use { it.moveToFirst() }
+        if (migrating) db.execSQL("ALTER TABLE reading_deletions RENAME TO legacy_reading_deletions")
+        db.execSQL("""
+            CREATE TABLE reading_deletions (
+                kind TEXT NOT NULL, khatma_number INTEGER NOT NULL DEFAULT 0, surah INTEGER NOT NULL,
+                ayah INTEGER NOT NULL DEFAULT 0, page INTEGER NOT NULL DEFAULT 0, deleted_at TEXT NOT NULL,
+                PRIMARY KEY(kind, khatma_number, surah, ayah, page)
+            )
+        """.trimIndent())
+        if (migrating) {
+            db.rawQuery(
+                "SELECT record_id, deleted_at FROM legacy_reading_deletions WHERE table_name = 'khatma_read_ayahs'",
+                null,
+            ).use { legacy ->
+                while (legacy.moveToNext()) {
+                    val parts = legacy.getString(0).split('|')
+                    val surah = parts.getOrNull(1)?.toIntOrNull() ?: continue
+                    val ayah = parts.getOrNull(2)?.toIntOrNull() ?: continue
+                    if (parts.size != 3 || surah !in 1..114 || ayah < 1) continue
+                    db.execSQL("""
+                        INSERT INTO reading_deletions(kind, khatma_number, surah, ayah, page, deleted_at)
+                        SELECT 'ayah', khatma_number, ?, ?, 0, ? FROM khatmas WHERE id = ?
+                        ON CONFLICT(kind, khatma_number, surah, ayah, page) DO UPDATE
+                        SET deleted_at = MAX(reading_deletions.deleted_at, excluded.deleted_at)
+                    """.trimIndent(), arrayOf(surah, ayah, legacy.getString(1), parts[0]))
+                }
+            }
+        }
+    }
+
     @JvmStatic
     fun capture(dataset: ProgressDataset, db: SQLiteDatabase): ProgressSnapshot = dataset.tables.associateWith { table ->
         if (!usable(db, table)) return@associateWith emptyList<List<String?>>()

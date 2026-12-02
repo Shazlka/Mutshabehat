@@ -25,6 +25,8 @@ android {
             buildConfigField("String", name, publicConfig(name))
         }
 
+        buildConfigField("String", "QIRAAT_FIREBASE_API_KEY", publicConfig("QIRAAT_FIREBASE_API_KEY"))
+
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

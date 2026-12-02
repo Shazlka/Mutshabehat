@@ -40,7 +40,7 @@ CLOUD = "com/shazlka/qiraat/cloud"
 READING = "com/shazlka/qiraat/reading"
 SDK = Path(os.environ.get("ANDROID_HOME", "/opt/homebrew/share/android-commandlinetools"))
 NEW_CLASSES = re.compile(
-    r"^(NativeSignIn|CloudAuth|HttpReply|HttpTransport|UrlConnectionTransport|LiveSync|SyncEngine|SnapshotIO|"
+    r"^(NativeSignIn|CloudAuth|HttpReply|HttpTransport|UrlConnectionTransport|LiveSync|SyncEngine|SnapshotIO|FirebaseProgress|FirebaseEmailAuth|FirebaseV13Bridge|"
     r"ComposableSingletons\$NativeSignIn)"
 )
 READER_CLASSES = re.compile(r"^ReaderChromeTap")

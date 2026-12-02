@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-02 — Firebase sync and responsive reading statistics
+
+- Add opt-in Firebase authentication and progress sync. Run large cloud restores, reading-statistics queries, and manual Khatma edits off the UI thread.
+
 ## 2026-11-25 — Khatma day detail dialog with add/delete, save & cloud sync (`Qiraat-Cloud-Sync-v9.apk`)
 
 - Made every day in `WeeklyStreak`, `DailyChart` selected day callout, and `DailyHistory` inside `KhatmaStatsUi.kt` clickable to open `KhatmaStatsDayDetailDialog`.

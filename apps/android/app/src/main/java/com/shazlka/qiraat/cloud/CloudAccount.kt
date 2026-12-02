@@ -27,10 +27,13 @@ import java.security.MessageDigest
 import java.security.SecureRandom
 
 class CloudAccount private constructor(private val context: Context) {
-    private val origin = BuildConfig.QIRAAT_CLOUD_ORIGIN.trimEnd('/')
-    private val issuer = BuildConfig.QIRAAT_CLOUD_ISSUER.trimEnd('/')
+    private val firebaseAuth = BuildConfig.QIRAAT_FIREBASE_API_KEY.takeIf { it.startsWith("AIza") }?.let { FirebaseEmailAuth(it) }
+    val usesFirebase: Boolean get() = firebaseAuth != null
+    val liveSyncIntervalMs: Long get() = if (usesFirebase) 60_000 else LIVE_SYNC_INTERVAL_MS
+    private val origin = if (usesFirebase) "https://qiraat-mobile-sync.firebaseapp.com" else BuildConfig.QIRAAT_CLOUD_ORIGIN.trimEnd('/')
+    private val issuer = if (usesFirebase) origin else BuildConfig.QIRAAT_CLOUD_ISSUER.trimEnd('/')
     private val clientId = BuildConfig.QIRAAT_CLOUD_CLIENT_ID
-    val configured = origin.startsWith("https://") && issuer.startsWith("https://") && clientId.isNotBlank()
+    val configured = usesFirebase || origin.startsWith("https://") && issuer.startsWith("https://") && clientId.isNotBlank()
     private val redirect = "$origin/auth/mobile-callback"
     private val credentials = CloudCredentials(context)
     private val refreshMutex = Mutex()
@@ -72,8 +75,14 @@ class CloudAccount private constructor(private val context: Context) {
         }
     }
 
+    fun openRecovery(activity: Context) = NativeSignIn.openRecovery(activity, origin)
+
+    suspend fun sendFirebaseReset(email: String) {
+        requireNotNull(firebaseAuth).sendReset(email.trim())
+    }
+
     fun openSignIn(activity: Context) {
-        if (!configured || busy || session != null) return
+        if (!configured || busy || session != null || usesFirebase) return
         error = null
         val verifier = random()
         val state = random()
@@ -96,12 +105,12 @@ class CloudAccount private constructor(private val context: Context) {
     }
 
     suspend fun finishSignIn(callback: Uri) {
-        if (callback.scheme != "com.shazlka.qiraat" || callback.host != "cloud" || callback.path != "/callback") return
+        if (usesFirebase || !NativeSignIn.validCallback(callback)) return
         val flow = pending ?: return
-        if (busy || session != null || callback.getQueryParameter("state") != flow.state) return
+        if (busy || session != null || callback.getQueryParameters("state").singleOrNull() != flow.state) return
         pending = null
-        val code = callback.getQueryParameter("code")
-        if (code.isNullOrBlank()) {
+        val code = callback.getQueryParameters("code").singleOrNull()
+        if (code.isNullOrBlank() || code.length > 2048 || callback.getQueryParameter("error") != null) {
             error = SIGN_IN_ERROR
             return
         }
@@ -128,6 +137,15 @@ class CloudAccount private constructor(private val context: Context) {
         busy = true
         error = null
         try {
+            if (firebaseAuth != null) {
+                val address = email.trim()
+                require(address.isNotEmpty() && address.toByteArray().size <= 254
+                    && password.isNotEmpty() && password.toByteArray().size <= 4096)
+                val credential = firebaseAuth.signIn(address, password, create)
+                save(credential.tokens, credential.uid)
+                preparing = needsSetup()
+                return
+            }
             val verifier = random()
             val state = random()
             val challenge = encode(MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray()))
@@ -152,7 +170,7 @@ class CloudAccount private constructor(private val context: Context) {
 
     /** Best effort: tells the server to forget the refresh token. Signing out never waits for or depends on it. */
     private fun revoke(refresh: String?) {
-        if (refresh == null) return
+        if (refresh == null || usesFirebase) return
         val form = mapOf("token" to refresh, "token_type_hint" to "refresh_token", "client_id" to clientId)
             .entries.joinToString("&") { (key, value) -> "$key=${URLEncoder.encode(value, "UTF-8")}" }
         Thread {
@@ -175,9 +193,9 @@ class CloudAccount private constructor(private val context: Context) {
     }
 
     suspend fun sync(model: ReaderViewModel, dataset: ProgressDataset? = null, resolution: Resolution? = null,
-                     importGuest: Boolean = false) = syncMutex.withLock {
-        val localDirectory = directory ?: return@withLock
-        if (busy || localDirectory != model.cloudDirectory) return@withLock
+                     importGuest: Boolean = false): Boolean = syncMutex.withLock {
+        val localDirectory = directory ?: return@withLock false
+        if (busy || localDirectory != model.cloudDirectory) return@withLock false
         busy = true
         error = null
         try {
@@ -186,17 +204,23 @@ class CloudAccount private constructor(private val context: Context) {
                     var access = accessToken()
                     val endpoint = "$origin/v1/progress/${item.path}"
                     val local = snapshot(model, item)
-                    val hash = item.fingerprint(local)
+                    val hash = withContext(Dispatchers.Default) { item.fingerprint(local) }
                     val file = AtomicFile(File(localDirectory, "${item.path}-baseline.json"))
                     val base = runCatching {
                         val value = JSONObject(String(file.readFully(), Charsets.UTF_8))
                         Baseline(value.getInt("revision"), value.getString("fingerprint"))
                     }.getOrNull()
                     val lookup = if (importGuest) endpoint else "$endpoint?known=${base?.revision ?: 0}"
-                    val (remote, currentAccess) = requestWithRefresh(lookup, access)
-                    access = currentAccess
+                    val firebase = firebaseProgress()
+                    val remote = if (firebase != null) {
+                        firebase.read(item, if (importGuest) 0 else base?.revision ?: 0)
+                    } else {
+                        val (response, currentAccess) = requestWithRefresh(lookup, access)
+                        access = currentAccess
+                        response
+                    }
                     val remoteRevision = remote.getInt("revision")
-                    val incoming = remote.optJSONObject("snapshot")?.let(item::decode)
+                    val incoming = withContext(Dispatchers.Default) { remote.optJSONObject("snapshot")?.let(item::decode) }
                     val hasChanges = base?.let { it.hash != hash } ?: item.hasProgress(local)
                     if (remote.optBoolean("unchanged") && !hasChanges) {
                         conflicts = conflicts - item
@@ -209,20 +233,20 @@ class CloudAccount private constructor(private val context: Context) {
                     when {
                         importGuest -> {
                             if (incoming != null || hasChanges) throw IllegalStateException(CHANGED_ERROR)
-                            val guest = guestSnapshot(item)
+                            val guest = withContext(Dispatchers.IO) { guestSnapshot(item) }
                             if (!item.hasProgress(guest)) continue
-                            if (snapshot(model, item) != local) throw IllegalStateException(CHANGED_ERROR)
-                            appliedHash = item.fingerprint(snapshot(model, item, guest))
-                            revision = upload(item, guest, revision, endpoint, access)
+                            val applied = snapshot(model, item, guest, local)
+                            appliedHash = withContext(Dispatchers.Default) { item.fingerprint(applied) }
+                            revision = upload(item, guest, revision, endpoint, access, firebase)
                         }
-                        incoming == local -> Unit
+                        incoming != null && withContext(Dispatchers.Default) { incoming == local } -> Unit
                         incoming != null && (choice == Resolution.CLOUD || !hasChanges) -> {
-                            if (snapshot(model, item) != local) throw IllegalStateException(CHANGED_ERROR)
-                            appliedHash = item.fingerprint(snapshot(model, item, incoming))
+                            val applied = snapshot(model, item, incoming, local)
+                            appliedHash = withContext(Dispatchers.Default) { item.fingerprint(applied) }
                         }
                         revision == 0 || choice == Resolution.DEVICE || base?.revision == revision -> {
                             if (!hasChanges && revision == 0) continue
-                            revision = upload(item, local, revision, endpoint, access)
+                            revision = upload(item, local, revision, endpoint, access, firebase)
                         }
                         else -> {
                             conflicts = conflicts + (item to revision)
@@ -251,17 +275,40 @@ class CloudAccount private constructor(private val context: Context) {
         } finally {
             busy = false
         }
+        error == null && (dataset?.let { it !in conflicts } ?: conflicts.isEmpty())
     }
 
-    private fun snapshot(model: ReaderViewModel, item: ProgressDataset, replacement: ProgressSnapshot? = null): ProgressSnapshot =
-        when (item) {
-            ProgressDataset.KHATMA -> model.readingDb.cloudSnapshot(replacement).also {
-                if (replacement != null) model.readingTracker.reloadFromDatabase()
-            }
-            ProgressDataset.MEMORIZATION -> model.memorizationDb.cloudSnapshot(replacement).also {
-                if (replacement != null) model.memorizationStore.reloadFromDatabase()
+    private suspend fun snapshot(
+        model: ReaderViewModel, item: ProgressDataset,
+        replacement: ProgressSnapshot? = null, expected: ProgressSnapshot? = null,
+    ): ProgressSnapshot {
+        val scope = model.cloudDirectory
+        val readingDb = if (item == ProgressDataset.KHATMA) model.readingDb else null
+        val memorizationDb = if (readingDb == null) model.memorizationDb else null
+        val result = withContext(Dispatchers.IO) {
+            if (scope != model.cloudDirectory || scope != directory) throw IllegalStateException(CHANGED_ERROR)
+            if (readingDb != null) {
+                synchronized(readingDb) {
+                    if (expected != null && readingDb.cloudSnapshot() != expected) throw IllegalStateException(CHANGED_ERROR)
+                    readingDb.cloudSnapshot(replacement)
+                }
+            } else {
+                val database = checkNotNull(memorizationDb)
+                synchronized(database) {
+                    if (expected != null && database.cloudSnapshot() != expected) throw IllegalStateException(CHANGED_ERROR)
+                    database.cloudSnapshot(replacement)
+                }
             }
         }
+        if (scope != model.cloudDirectory || scope != directory) throw IllegalStateException(CHANGED_ERROR)
+        if (replacement != null) {
+            when (item) {
+                ProgressDataset.KHATMA -> model.readingTracker.reloadFromDatabase()
+                ProgressDataset.MEMORIZATION -> model.memorizationStore.reloadFromDatabase()
+            }
+        }
+        return result
+    }
 
     private fun guestSnapshot(item: ProgressDataset): ProgressSnapshot = when (item) {
         ProgressDataset.KHATMA -> QuranReadingDatabase.open(context.getDatabasePath("mushaf_reading.sqlite")).use {
@@ -272,10 +319,23 @@ class CloudAccount private constructor(private val context: Context) {
         }
     }
 
+    private fun firebaseProgress(): FirebaseProgress? {
+        if (!usesFirebase) return null
+        val uid = checkNotNull(session).id
+        return FirebaseProgress(uid, token = { force ->
+            check(session?.id == uid)
+            accessToken(force)
+        })
+    }
+
     private suspend fun upload(item: ProgressDataset, snapshot: ProgressSnapshot, revision: Int,
-                               endpoint: String, access: String): Int {
-        val body = JSONObject().put("revision", revision).put("snapshot", item.encode(snapshot))
-        return requestWithRefresh(endpoint, access, "PUT", body.toString()).first.getInt("revision")
+                               endpoint: String, access: String, firebase: FirebaseProgress?): Int {
+        val encoded = withContext(Dispatchers.Default) { item.encode(snapshot) }
+        if (firebase != null) return firebase.write(item, encoded, revision)
+        val body = withContext(Dispatchers.Default) {
+            JSONObject().put("revision", revision).put("snapshot", encoded).toString()
+        }
+        return requestWithRefresh(endpoint, access, "PUT", body).first.getInt("revision")
     }
 
     private suspend fun requestWithRefresh(
@@ -304,7 +364,23 @@ class CloudAccount private constructor(private val context: Context) {
             clearExpiredSession()
             throw IllegalStateException(SIGN_IN_EXPIRED_ERROR)
         }
-        val tokens = token(mapOf("grant_type" to "refresh_token", "refresh_token" to refresh), isRefresh = true)
+        val tokens = if (firebaseAuth != null) {
+            try {
+                val credential = firebaseAuth.refresh(refresh)
+                if (credential.uid != current.id) throw FirebaseEmailAuth.SessionExpired()
+                credential.tokens
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: FirebaseEmailAuth.SessionExpired) {
+                clearExpiredSession()
+                throw IllegalStateException(SIGN_IN_EXPIRED_ERROR)
+            } catch (_: Exception) {
+                throw IllegalStateException(UNAVAILABLE_ERROR)
+            }
+        } else {
+            token(mapOf("grant_type" to "refresh_token", "refresh_token" to refresh), isRefresh = true)
+        }
+        if (session?.id != current.id) throw IllegalStateException(SIGN_IN_EXPIRED_ERROR)
         save(tokens, current.id, refresh)
         return@withLock tokens.getString("access_token")
     }

@@ -19,6 +19,8 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.shazlka.qiraat.cloud.CloudAccount
+import com.shazlka.qiraat.cloud.LiveSync
+import com.shazlka.qiraat.cloud.ProgressDataset
 import com.shazlka.qiraat.cloud.CloudAccountScreen
 import com.shazlka.qiraat.reader.ReaderScreen
 import com.shazlka.qiraat.reader.ReaderState
@@ -56,9 +58,20 @@ class MainActivity : ComponentActivity() {
                 if (accountId == null || preparing) return@LaunchedEffect
                 repeatOnLifecycle(Lifecycle.State.RESUMED) {
                     snapshotFlow { model.state }.first { it is ReaderState.Ready }
-                    while (isActive) {
-                        cloudAccount.sync(model)
-                        delay(CloudAccount.LIVE_SYNC_INTERVAL_MS)
+                    LiveSync.withSourceSync(
+                        syncKhatma = {
+                            val ok = cloudAccount.sync(model, dataset = ProgressDataset.KHATMA)
+                            when {
+                                ProgressDataset.KHATMA in cloudAccount.conflicts -> false to LiveSync.CONFLICT
+                                !ok -> false to (cloudAccount.error ?: LiveSync.FAILED)
+                                else -> true to null
+                            }
+                        },
+                    ) {
+                        while (isActive) {
+                            cloudAccount.sync(model)
+                            delay(cloudAccount.liveSyncIntervalMs)
+                        }
                     }
                 }
             }
