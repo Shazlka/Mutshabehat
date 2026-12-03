@@ -19,6 +19,9 @@ The native iPhone/iPad app «Qiraat» (`com.shazlka.qiraat`) for the Mushaf 1441
   the branch differs from `origin/main` anywhere else; it runs in `make test`. That is what keeps
   `git merge origin/main` conflict-free.
 - Feature work: branch `ios/<topic>` from `ios/main`, merge back into `ios/main`.
+- **Active Firebase mobile release branch (user decision, 2026-12-03):** active iOS + Android delta-sync
+  development lives on `ios/firebase-delta-sync` (base tag `firebase-delta-sync-base`) checked out in
+  `~/Projects/qiraat-ios` (which Xcode opens). Never leave fixes only in another worktree; never merge into `main`.
 
 ## 2. Commands (run from `apps/ios`)
 
@@ -75,13 +78,27 @@ The repository is public: never commit keys, data or fonts.
   answered only by the active layer" come from the web (`packages/qiraat-core`, `PROJECT_MASTER.md` §13).
   Never write a bare «خلف» or «الدوري»: always the disambiguated name the data carries.
 
+## 4a. Cloud Sync & Gesture Invariants (do not break)
+
+- **No `INSERT OR REPLACE` on synced parent SQLite tables** (`khatmas`, `memorization_batches`) when
+  `PRAGMA foreign_keys = ON` and children use `ON DELETE CASCADE`: use in-place `UPDATE` then `INSERT`
+  on 0 changes, and assert row counts match `target` before committing (`CloudProgress.swift`).
+- **Swipeable rows inside `ScrollView` (`ReadingStatisticsCards.swift`):**
+  `HorizontalPanGesture.Coordinator.shouldBeRequiredToFailBy` must exclude `UIScrollView`
+  (`!(other.view is UIScrollView)`), and `gestureRecognizerShouldBegin` must yield to moving scroll views.
+
 ## 5. Process
 
 - Every change gets a dated entry, newest first, in **`apps/ios/CHANGELOG.md`** (not the root
   changelog, which belongs to the web app).
 - Tests first: Swift Testing in `MushafCore`, XCTest/XCUITest for the app, `unittest` for scripts.
 - Commits: author `Shazlka <amr.eshazly@gmail.com>`; no model names in commits, PRs or code comments.
-- Never sign in, enter credentials, or push without the user's go-ahead.
+- Never sign in or enter credentials without the user's go-ahead.
+- **Mobile edit delivery workflow (user decision, 2026-12-03):** on every code edit or bug fix on
+  `ios/firebase-delta-sync`, update `~/Projects/qiraat-ios` locally (regenerate `Mutshabehat.xcodeproj`,
+  ensure gitignored `Config.xcconfig` includes `QIRAAT_FIREBASE_API_KEY`, rebuild Xcode's active
+  `DerivedData` for `Debug` & `Release`), deploy to connected devices, and commit & push to
+  `origin/ios/firebase-delta-sync` after verification. Use the `qiraat-mobile-release` skill for exact steps.
 
 ## 6. Running on the user's iPhone
 
