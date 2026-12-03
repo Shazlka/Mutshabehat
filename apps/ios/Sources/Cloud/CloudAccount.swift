@@ -849,7 +849,12 @@ final class CloudAccount {
     }
 
     private func openBrowser(_ url: URL) async throws -> URL {
-        try await withCheckedThrowingContinuation { continuation in
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        guard let scene = scenes.first(where: { $0.activationState == .foregroundActive }) ?? scenes.first else {
+            throw CloudError.signIn
+        }
+        anchor.windowScene = scene
+        return try await withCheckedThrowingContinuation { continuation in
             let browser = ASWebAuthenticationSession(url: url, callbackURLScheme: "com.shazlka.qiraat") { url, error in
                 if let url { continuation.resume(returning: url) }
                 else { continuation.resume(throwing: error ?? CloudError.signIn) }
@@ -911,9 +916,15 @@ final class CloudAccount {
 
 @MainActor
 private final class CloudBrowserAnchor: NSObject, ASWebAuthenticationPresentationContextProviding {
+    weak var windowScene: UIWindowScene?
+
     func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-        let active = scenes.first { $0.activationState == .foregroundActive } ?? scenes.first
-        return active?.windows.first(where: \.isKeyWindow) ?? active?.windows.first ?? ASPresentationAnchor()
+        let scene = windowScene
+            ?? scenes.first { $0.activationState == .foregroundActive }
+            ?? scenes.first!
+        return scene.windows.first(where: \.isKeyWindow)
+            ?? scene.windows.first
+            ?? ASPresentationAnchor(windowScene: scene)
     }
 }

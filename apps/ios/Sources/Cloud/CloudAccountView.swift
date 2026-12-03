@@ -138,10 +138,15 @@ struct CloudAccountView: View {
                     password = ""
                     account.error = nil
                 } label: {
-                    (Text(creating ? (arabic ? "لديك حساب؟ " : "Already have an account? ") :
-                        (arabic ? "جديد في القراءات؟ " : "New to Qiraat? ")).foregroundColor(.secondary)
-                     + Text(creating ? (arabic ? "سجّل الدخول" : "Sign in") :
-                        (arabic ? "أنشئ حسابًا" : "Create an account")).foregroundColor(.blue))
+                    let prompt = Text(creating
+                        ? (arabic ? "لديك حساب؟ " : "Already have an account? ")
+                        : (arabic ? "جديد في القراءات؟ " : "New to Qiraat? "))
+                        .foregroundStyle(.secondary)
+                    let action = Text(creating
+                        ? (arabic ? "سجّل الدخول" : "Sign in")
+                        : (arabic ? "أنشئ حسابًا" : "Create an account"))
+                        .foregroundStyle(.blue)
+                    Text("\(prompt)\(action)")
                         .font(.subheadline)
                         .multilineTextAlignment(.center)
                         .padding(.vertical, 8)
