@@ -24,7 +24,8 @@ enum class ProgressDataset(val path: String, val title: String, val tables: List
 
     fun capture(db: SQLiteDatabase): ProgressSnapshot = SnapshotIO.capture(this, db)
 
-    fun replace(db: SQLiteDatabase, snapshot: ProgressSnapshot) = SnapshotIO.replace(this, db, snapshot)
+    fun replace(db: SQLiteDatabase, snapshot: ProgressSnapshot, current: ProgressSnapshot? = null) =
+        SnapshotIO.replace(this, db, snapshot, current)
 
     fun decode(value: JSONObject): ProgressSnapshot {
         require(value.keys().asSequence().toSet() == tables.toSet())
@@ -47,7 +48,7 @@ enum class ProgressDataset(val path: String, val title: String, val tables: List
         }
     }
 
-    fun fingerprint(snapshot: ProgressSnapshot): String = sha256(encode(snapshot).toString())
+    fun fingerprint(snapshot: ProgressSnapshot): String = ProgressDeltaCodec.fingerprint(this, snapshot)
 
     companion object {
         internal fun sha256(value: String): String = MessageDigest.getInstance("SHA-256")

@@ -27,6 +27,8 @@ internal object FirebaseV13Bridge {
             return null
         } catch (cancelled: CancellationException) {
             throw cancelled
+        } catch (_: FirebaseEmailAuth.InvalidCredentials) {
+            return "البريد الإلكتروني أو كلمة المرور غير صحيحة."
         } catch (_: Exception) {
             return "تعذر تسجيل الدخول. تحقق من بيانات الحساب وحاول مرة أخرى."
         }

@@ -216,6 +216,7 @@ struct ReaderView: View {
             tracker.configureScreenAwake(enabled: keepScreenAwake, scenePhase: newPhase)
             if newPhase != .active {
                 tracker.flushCurrentPageDwell(library: library)
+                library.cloudAccount?.flushPendingSync(library: library)
             } else {
                 tracker.resumeCurrentPage(library: library)
                 if library.accountDirectory == nil, ICloudDatabaseSyncService.shared.autoSyncEnabled {
@@ -225,6 +226,7 @@ struct ReaderView: View {
         }
         .onDisappear {
             tracker.flushCurrentPageDwell(library: library)
+            library.cloudAccount?.flushPendingSync(library: library)
         }
         .onChange(of: isLearning) { _, learning in
             // Leaving the learning view (portrait, or «قراءة») takes its card away with the side bar.

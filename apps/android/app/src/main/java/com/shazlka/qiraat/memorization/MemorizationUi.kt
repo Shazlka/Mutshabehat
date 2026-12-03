@@ -36,6 +36,10 @@ fun MemorizationDashboardScreen(
     var selectedTab by remember { mutableIntStateOf(0) } // 0 = Surahs, 1 = Juz
     var milestoneMessage by remember { mutableStateOf<String?>(null) }
 
+    LaunchedEffect(store) {
+        com.shazlka.qiraat.cloud.LiveSync.syncScreenOnAppear(com.shazlka.qiraat.cloud.ProgressDataset.MEMORIZATION)
+    }
+
     val snapshot = store.snapshot
     val streak = store.streak
     val suggestion = store.suggestion

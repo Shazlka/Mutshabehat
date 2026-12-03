@@ -531,8 +531,12 @@ class SQLiteMemorizationDatabase private constructor(
     }
 
     @Synchronized
-    fun cloudSnapshot(replacement: ProgressSnapshot? = null): ProgressSnapshot {
-        if (replacement != null) ProgressDataset.MEMORIZATION.replace(db, replacement)
+    fun cloudSnapshot(replacement: ProgressSnapshot? = null): ProgressSnapshot =
+        applyCloudChanges(replacement, current = null)
+
+    @Synchronized
+    fun applyCloudChanges(replacement: ProgressSnapshot?, current: ProgressSnapshot?): ProgressSnapshot {
+        if (replacement != null) ProgressDataset.MEMORIZATION.replace(db, replacement, current)
         return ProgressDataset.MEMORIZATION.capture(db)
     }
 

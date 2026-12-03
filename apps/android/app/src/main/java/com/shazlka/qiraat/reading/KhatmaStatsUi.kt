@@ -63,6 +63,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -73,6 +75,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.shazlka.qiraat.cloud.LiveSync
+import com.shazlka.qiraat.cloud.ProgressDataset
 import com.shazlka.qiraat.cloud.SnapshotIO
 import com.shazlka.qiraat.core.AyahKey
 import java.time.ZoneId
@@ -202,8 +205,12 @@ fun KhatmaStatsScreen(
         }
     }
     val loadedIndex = index
+    LaunchedEffect(tracker) {
+        LiveSync.syncScreenOnAppear(ProgressDataset.KHATMA)
+    }
+    val syncRev by LiveSync.syncRevision.collectAsState()
     val khatmaId = tracker.activeKhatma.id
-    val statsKey = listOf(tracker.totalAyahsRead, tracker.currentStreak, tracker.totalReadingDays, tick)
+    val statsKey = listOf(tracker.totalAyahsRead, tracker.currentStreak, tracker.totalReadingDays, syncRev, tick)
     val stats by produceState<KhatmaStatsData?>(null, khatmaId, statsKey, loadedIndex, surahs, tracker) {
         if (loadedIndex != null) {
             try {
@@ -1625,8 +1632,9 @@ private fun KhatmaStatsDayDetailDialog(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val khatma = tracker.activeKhatma
+    val syncRev by LiveSync.syncRevision.collectAsState()
     var editRevision by remember(dateString) { mutableStateOf(0) }
-    val dataKey = listOf(editRevision, tracker.totalAyahsRead, tracker.currentStreak, tracker.totalReadingDays)
+    val dataKey = listOf(editRevision, tracker.totalAyahsRead, tracker.currentStreak, tracker.totalReadingDays, syncRev)
     val dayPath = tracker.db.databaseFile.path
     val day by produceState<KhatmaStatsDayDetailData?>(null, dateString, khatma.id, dayPath, dataKey) {
         value = withContext(Dispatchers.IO) { KhatmaStatsDayStore.load(dayPath, khatma.id, dateString) }

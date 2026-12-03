@@ -57,6 +57,9 @@ struct MemorizationView: View {
                 .navigationDestination(for: MemorizationRoute.self) { route in
                     destination(route)
                 }
+                .task {
+                    await library.cloudAccount?.syncOnScreenAppear(library: library, dataset: .memorization)
+                }
                 .softBottomScrollEdge()
                 .overlay {
                     if let problem = store.storageProblem {

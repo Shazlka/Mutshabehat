@@ -278,6 +278,9 @@ struct ReadingStatisticsView: View {
         .onReceive(NotificationCenter.default.publisher(for: .readingDatabaseDidUpdate)) { _ in
             loadData()
         }
+        .task {
+            await library.cloudAccount?.syncOnScreenAppear(library: library, dataset: .khatma)
+        }
     }
 
     private func toggleSurahCompletion(for surahNumber: Int) {

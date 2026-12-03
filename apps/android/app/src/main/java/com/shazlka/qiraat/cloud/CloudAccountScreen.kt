@@ -78,6 +78,18 @@ fun CloudAccountScreen(model: ReaderViewModel, isSetup: Boolean = false, onBack:
                         Text("نسخ تقدّم الضيف إلى الحساب")
                     }
                     Text("يمكن نسخ تقدّم الضيف إلى قسم فارغ في الحساب. تبقى نسخة الضيف على الجهاز.")
+                    if (account.usesFirebase) {
+                        var verifyNote by remember { mutableStateOf<String?>(null) }
+                        TextButton(onClick = {
+                            scope.launch {
+                                verifyNote = runCatching { account.sendFirebaseVerification() }.fold(
+                                    onSuccess = { "تم إرسال رابط تأكيد البريد الإلكتروني." },
+                                    onFailure = { "تعذر إرسال رابط التأكيد الآن." },
+                                )
+                            }
+                        }, enabled = !account.busy) { Text("تأكيد البريد الإلكتروني") }
+                        verifyNote?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                    }
                     for (dataset in ProgressDataset.entries) {
                         if (dataset !in account.conflicts) continue
                         Text(dataset.title, style = MaterialTheme.typography.titleMedium)

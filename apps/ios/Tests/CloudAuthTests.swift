@@ -325,6 +325,53 @@ final class CloudAuthTests: XCTestCase {
         XCTAssertEqual(decoded["revision"] as? Int, 9)
     }
 
+    @MainActor
+    func testFirebaseSignInMapsSpecificErrorsAndNormalizesEmail() async throws {
+        let fbConfig = CloudConfiguration(
+            origin: URL(string: "https://qiraat-mobile-sync.firebaseapp.com")!,
+            issuer: URL(string: "https://qiraat-mobile-sync.firebaseapp.com")!,
+            clientID: "",
+            firebaseAPIKey: "AIzaTestKey123456"
+        )
+        let sessionConfig = URLSessionConfiguration.ephemeral
+        sessionConfig.protocolClasses = [ScriptedServer.self]
+        let account = CloudAccount(configuration: fbConfig, persistKeychain: false)
+        account.apiSession = URLSession(configuration: sessionConfig)
+
+        let cases: [(String, String?)] = [
+            ("EMAIL_EXISTS", CloudAuthError.emailTaken.errorDescription),
+            ("WEAK_PASSWORD : Password should be at least 6 characters", "كلمة المرور ضعيفة. يجب أن تكون ٦ أحرف على الأقل."),
+            ("INVALID_EMAIL", CloudAuthError.invalidEmail.errorDescription),
+            ("TOO_MANY_ATTEMPTS_TRY_LATER : Access to this account has been temporarily disabled", CloudAuthError.rateLimited.errorDescription),
+            ("USER_DISABLED", "تم تعطيل هذا الحساب."),
+            ("INVALID_LOGIN_CREDENTIALS", "البريد الإلكتروني أو كلمة المرور غير صحيحة.")
+        ]
+        for (firebaseCode, expectedError) in cases {
+            ScriptedServer.handler = { _ in
+                (400, [:], Self.json(["error": ["message": firebaseCode]]))
+            }
+            await account.signIn(email: "user@example.com", password: "secret", create: firebaseCode == "EMAIL_EXISTS")
+            XCTAssertNil(account.accountID)
+            XCTAssertEqual(account.error, expectedError, "for Firebase error \(firebaseCode)")
+        }
+
+        ScriptedServer.handler = { request in
+            let body = try! JSONSerialization.jsonObject(with: ScriptedServer.body(of: request)) as! [String: Any]
+            XCTAssertEqual(body["email"] as? String, "user@example.com")
+            return (200, [:], Self.json([
+                "localId": "fb-uid-1",
+                "idToken": "fb-id-token",
+                "refreshToken": "fb-refresh-token",
+                "expiresIn": "3600"
+            ]))
+        }
+        await account.signIn(email: "\u{200F} user@example.com \u{200E}", password: "correct-password", create: false)
+        XCTAssertNil(account.error)
+        XCTAssertEqual(account.accountID, "fb-uid-1")
+        XCTAssertEqual(account.email, "user@example.com")
+        XCTAssertTrue(account.usesFirebase)
+    }
+
     private static func parseForm(_ raw: String) -> [String: String] {
         Dictionary(uniqueKeysWithValues: raw.split(separator: "&").compactMap { pair -> (String, String)? in
             let parts = pair.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)

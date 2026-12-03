@@ -74,9 +74,16 @@ final class CloudAccount {
 
     enum Resolution { case device, cloud }
 
-    /// Seconds between foreground syncs. An unchanged check is one tiny request, so changes made on another
-    /// device show up within this window and local changes upload within it.
-    var liveSyncInterval: Int { usesFirebase ? 60 : 5 }
+    /// Seconds between foreground syncs. Firebase mode backs off cleanly while idle (30s -> 60s -> 120s)
+    /// and checks a single shared `meta` doc (1 read total); local edits push within seconds via `scheduleSync`.
+    var liveSyncInterval: Int {
+        guard usesFirebase else { return 5 }
+        switch consecutiveNoChangePolls {
+        case 0..<2: return 30
+        case 2..<5: return 60
+        default: return 120
+        }
+    }
     var usesFirebase: Bool { configuration?.firebaseAPIKey != nil }
     private static let logger = Logger(subsystem: "com.shazlka.qiraat", category: "CloudSync")
 
@@ -90,6 +97,14 @@ final class CloudAccount {
     private var browser: ASWebAuthenticationSession?
     private let anchor = CloudBrowserAnchor()
     private let persistKeychain: Bool
+    private var stamps: [ProgressDataset: UInt64] = [:]
+    private var cachedEnvelopes: [ProgressDataset: FirebaseManifestEnvelope] = [:]
+    private var allowV2Writes = true
+    private var consecutiveNoChangePolls = 0
+    private var scheduledSyncTasks: [ProgressDataset: Task<Void, Never>] = [:]
+    private var pendingDatasets: Set<ProgressDataset> = []
+    private var lastScreenSyncAt: [ProgressDataset: Date] = [:]
+    private weak var observedLibrary: MushafLibrary?
     var accountID: String? { session?.accountID }
     var email: String? { session?.email }
     /// The name to show for the account: its name, else the part of the email before the @, else a short id.
@@ -153,8 +168,8 @@ final class CloudAccount {
         error = nil
         defer { busy = false }
         do {
+            let address = Self.normalizedEmail(email)
             if let auth = firebaseAuth(config) {
-                let address = email.trimmingCharacters(in: .whitespacesAndNewlines)
                 guard !address.isEmpty, address.utf8.count <= 254, !password.isEmpty, password.utf8.count <= 4096
                 else { throw CloudError.signIn }
                 let credential = try await auth.signIn(email: address, password: password, create: create)
@@ -165,12 +180,30 @@ final class CloudAccount {
             }
             let (verifier, challenge, state) = try Self.pkce()
             let client = CloudAuthClient(configuration: config, session: authSession)
-            let code = try await client.authorize(email: email.trimmingCharacters(in: .whitespacesAndNewlines),
-                                                  password: password, create: create, challenge: challenge, state: state)
-            let address = email.trimmingCharacters(in: .whitespacesAndNewlines)
+            let code = try await client.authorize(email: address, password: password, create: create,
+                                                  challenge: challenge, state: state)
             try await completeSignIn(config, code: code, verifier: verifier, email: address,
                                      name: create ? address.split(separator: "@").first.map(String.init) : nil)
         } catch is CancellationError {
+        } catch let failure as FirebaseEmailAuth.Failure {
+            switch failure {
+            case .invalidCredentials:
+                self.error = "البريد الإلكتروني أو كلمة المرور غير صحيحة."
+            case .invalidEmail:
+                self.error = CloudAuthError.invalidEmail.errorDescription
+            case .weakPassword:
+                self.error = "كلمة المرور ضعيفة. يجب أن تكون ٦ أحرف على الأقل."
+            case .emailExists:
+                self.error = CloudAuthError.emailTaken.errorDescription
+            case .rateLimited:
+                self.error = CloudAuthError.rateLimited.errorDescription
+            case .userDisabled:
+                self.error = "تم تعطيل هذا الحساب."
+            case .expired:
+                self.error = CloudError.sessionExpired.errorDescription
+            case .unavailable:
+                self.error = CloudError.connection.errorDescription
+            }
         } catch let failure as CloudAuthError {
             self.error = failure.errorDescription
         } catch let failure as CloudError {
@@ -216,7 +249,11 @@ final class CloudAccount {
 
     func sendFirebaseReset(email: String) async throws {
         guard let config = configuration, let auth = firebaseAuth(config) else { throw CloudError.unavailable }
-        try await auth.sendReset(email: email.trimmingCharacters(in: .whitespacesAndNewlines))
+        try await auth.sendReset(email: Self.normalizedEmail(email))
+    }
+
+    private static func normalizedEmail(_ raw: String) -> String {
+        raw.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "\u{200E}\u{200F}\u{FEFF}")))
     }
 
     private func firebaseAuth(_ config: CloudConfiguration) -> FirebaseEmailAuth? {
@@ -268,6 +305,12 @@ final class CloudAccount {
             }
         }
         revoke(session)
+        for task in scheduledSyncTasks.values { task.cancel() }
+        scheduledSyncTasks = [:]
+        pendingDatasets = []
+        stamps = [:]
+        cachedEnvelopes = [:]
+        consecutiveNoChangePolls = 0
         session = nil
         preparing = false
         error = nil
@@ -275,8 +318,72 @@ final class CloudAccount {
         conflicts = [:]
     }
 
+    /// Attaches a library reference so delayed background flushes have access to its stores even after views vanish.
+    func attach(library: MushafLibrary) {
+        observedLibrary = library
+    }
+
+    /// Schedules a debounced incremental upload for a single dataset after local progress changes.
+    func scheduleSync(_ dataset: ProgressDataset, library: MushafLibrary? = nil, delay: TimeInterval = 2.0,
+                      coalesceWithoutReset: Bool = false) {
+        guard session != nil, !preparing else { return }
+        let targetLibrary = library ?? observedLibrary
+        guard let targetLibrary else { return }
+        observedLibrary = targetLibrary
+        pendingDatasets.insert(dataset)
+        consecutiveNoChangePolls = 0
+        if coalesceWithoutReset, scheduledSyncTasks[dataset] != nil { return }
+        scheduledSyncTasks[dataset]?.cancel()
+        scheduledSyncTasks[dataset] = Task { @MainActor [weak self, weak targetLibrary] in
+            try? await Task.sleep(for: .seconds(max(0.2, delay)))
+            guard !Task.isCancelled, let self, let targetLibrary else { return }
+            self.scheduledSyncTasks[dataset] = nil
+            await self.sync(library: targetLibrary, dataset: dataset)
+        }
+    }
+
+    /// Flushes any locally mutated datasets immediately when leaving the screen or moving to background.
+    func flushPendingSync(library: MushafLibrary? = nil) {
+        guard session != nil, !preparing, !pendingDatasets.isEmpty else { return }
+        let targetLibrary = library ?? observedLibrary
+        guard let targetLibrary else { return }
+        for task in scheduledSyncTasks.values { task.cancel() }
+        scheduledSyncTasks = [:]
+        let dirty = Array(pendingDatasets)
+        var backgroundID: UIBackgroundTaskIdentifier = .invalid
+        backgroundID = UIApplication.shared.beginBackgroundTask(withName: "QiraatFirebaseFlush") {
+            if backgroundID != .invalid {
+                UIApplication.shared.endBackgroundTask(backgroundID)
+                backgroundID = .invalid
+            }
+        }
+        Task { @MainActor [weak self, weak targetLibrary] in
+            defer {
+                if backgroundID != .invalid {
+                    UIApplication.shared.endBackgroundTask(backgroundID)
+                    backgroundID = .invalid
+                }
+            }
+            guard let self, let targetLibrary else { return }
+            for item in dirty {
+                await self.sync(library: targetLibrary, dataset: item)
+            }
+        }
+    }
+
+    /// Pulls/pushes when opening Statistics or Memorization if not synced very recently.
+    func syncOnScreenAppear(library: MushafLibrary, dataset: ProgressDataset) async {
+        guard session != nil, !preparing else { return }
+        observedLibrary = library
+        if pendingDatasets.contains(dataset) || Date().timeIntervalSince(lastScreenSyncAt[dataset] ?? .distantPast) >= 10 {
+            lastScreenSyncAt[dataset] = Date()
+            await sync(library: library, dataset: dataset)
+        }
+    }
+
     func sync(library: MushafLibrary, resolution: Resolution? = nil, dataset: ProgressDataset? = nil,
               importGuest: Bool = false) async {
+        observedLibrary = library
         let isExplicit = resolution != nil || dataset != nil || importGuest
         if let existing = activeSyncTask {
             guard isExplicit else { return }
@@ -290,62 +397,46 @@ final class CloudAccount {
                 busy = false
                 activeSyncTask = nil
             }
+            let firebase = try? firebaseProgress(config)
+
+            // 1-read fast path: check shared `meta` doc before inspecting individual datasets.
+            if let firebase, dataset == nil, !importGuest, resolution == nil, conflicts.isEmpty, pendingDatasets.isEmpty {
+                if let metaRevs = try? await firebase.readMeta(),
+                   let khatmaStamp = databaseStamp(.khatma, library: library),
+                   let memStamp = databaseStamp(.memorization, library: library),
+                   stamps[.khatma] == khatmaStamp,
+                   stamps[.memorization] == memStamp,
+                   let kBase = readBaseline(in: directory, dataset: .khatma),
+                   let mBase = readBaseline(in: directory, dataset: .memorization),
+                   kBase.revision == (metaRevs[.khatma] ?? 0),
+                   mBase.revision == (metaRevs[.memorization] ?? 0),
+                   readCachedSnapshot(in: directory, dataset: .khatma) != nil,
+                   readCachedSnapshot(in: directory, dataset: .memorization) != nil {
+                    lastSync = Date()
+                    consecutiveNoChangePolls = min(consecutiveNoChangePolls + 1, 10)
+                    return
+                }
+            }
+
+            var anyChanged = false
             for item in dataset.map({ [$0] }) ?? ProgressDataset.allCases {
                 do {
-                    var token = try await accessToken(config)
-                    let endpoint = config.origin.appending(path: "v1/progress/\(item.rawValue)")
-                    let local = try snapshot(item, library: library)
-                    let hash = try ProgressDataset.fingerprint(local)
-                    let file = directory.appending(path: "\(item.rawValue)-baseline.json")
-                    let base = (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode(Baseline.self, from: $0) }
-                    let lookup = importGuest ? endpoint : endpoint.appending(queryItems: [
-                        URLQueryItem(name: "known", value: String(base?.revision ?? 0)),
-                    ])
-                    let firebase = try firebaseProgress(config)
-                    let remote: Remote
-                    if let firebase {
-                        let (revision, incoming, unchanged) = try await firebase.read(item, known: importGuest ? 0 : base?.revision ?? 0)
-                        remote = Remote(revision: revision, snapshot: incoming, unchanged: unchanged)
-                    } else {
-                        let (bytes, latestToken) = try await requestWithRefresh(config, initialToken: token, url: lookup)
-                        token = latestToken
-                        remote = try JSONDecoder().decode(Remote.self, from: bytes)
-                    }
-                    let hasLocalChanges = base.map { $0.fingerprint != hash } ?? item.hasProgress(local)
-                    if remote.unchanged == true, !hasLocalChanges {
-                        conflicts[item] = nil
-                        lastSync = Date()
-                        continue
-                    }
-                    var revision = remote.revision
-                    var appliedHash = hash
-                    let choice = conflicts[item] == remote.revision ? resolution : nil
-                    if importGuest {
-                        guard remote.snapshot == nil, !hasLocalChanges else { throw CloudError.changed }
-                        let guest: ProgressSnapshot
-                        switch item {
-                        case .khatma: guest = try QuranReadingDatabase.shared.cloudSnapshot()
-                        case .memorization: guest = try MemorizationDatabase().cloudSnapshot()
+                    var changed = false
+                    for attempt in 0..<2 {
+                        do {
+                            changed = try await syncDataset(
+                                item, library: library, config: config, directory: directory,
+                                firebase: firebase, resolution: resolution, importGuest: importGuest
+                            )
+                            break
+                        } catch CloudError.changed where attempt == 0 && !importGuest && resolution == nil {
+                            // Another device committed right before us; immediately re-read its delta, merge, and retry.
+                            cachedEnvelopes[item] = nil
+                            continue
                         }
-                        guard item.hasProgress(guest) else { continue }
-                        guard try snapshot(item, library: library) == local else { throw CloudError.changed }
-                        appliedHash = try ProgressDataset.fingerprint(snapshot(item, library: library, replacing: guest))
-                        revision = try await upload(guest, item: item, revision: revision, endpoint: endpoint, config: config, token: token, firebase: firebase)
-                    } else if let incoming = remote.snapshot, incoming == local {
-                        // A previous request may have succeeded before the device received the response.
-                    } else if let incoming = remote.snapshot, choice == .cloud || !hasLocalChanges {
-                        guard try snapshot(item, library: library) == local else { throw CloudError.changed }
-                        appliedHash = try ProgressDataset.fingerprint(snapshot(item, library: library, replacing: incoming))
-                    } else if remote.revision == 0 || choice == .device || base?.revision == remote.revision {
-                        if !hasLocalChanges && remote.revision == 0 { continue }
-                        revision = try await upload(local, item: item, revision: revision, endpoint: endpoint, config: config, token: token, firebase: firebase)
-                    } else {
-                        conflicts[item] = remote.revision
-                        continue
                     }
-                    let baseline = Baseline(revision: revision, fingerprint: appliedHash)
-                    try JSONEncoder().encode(baseline).write(to: file, options: .atomic)
-                    conflicts[item] = nil
+                    if changed { anyChanged = true }
+                    pendingDatasets.remove(item)
                     lastSync = Date()
                 } catch is CancellationError {
                     return
@@ -361,16 +452,188 @@ final class CloudAccount {
                     self.error = error.localizedDescription
                 }
             }
+            consecutiveNoChangePolls = anyChanged ? 0 : min(consecutiveNoChangePolls + 1, 10)
         }
         activeSyncTask = task
         await task.value
     }
 
-    private func snapshot(_ dataset: ProgressDataset, library: MushafLibrary,
-                          replacing value: ProgressSnapshot? = nil) throws -> ProgressSnapshot {
+    private func syncDataset(
+        _ item: ProgressDataset,
+        library: MushafLibrary,
+        config: CloudConfiguration,
+        directory: URL,
+        firebase: FirebaseProgress?,
+        resolution: Resolution?,
+        importGuest: Bool
+    ) async throws -> Bool {
+        var token = try await accessToken(config)
+        let endpoint = config.origin.appending(path: "v1/progress/\(item.rawValue)")
+        let file = directory.appending(path: "\(item.rawValue)-baseline.json")
+        let base = readBaseline(in: directory, dataset: item)
+        var cachedBaseSnapshot = readCachedSnapshot(in: directory, dataset: item)
+        let currentStamp = databaseStamp(item, library: library)
+        let openConflict = conflicts[item]
+        let knownRevision = importGuest ? 0 : (openConflict ?? base?.revision ?? 0)
+
+        let remote: Remote
+        if let firebase {
+            let result = try await firebase.read(item, known: knownRevision, knownSnapshot: cachedBaseSnapshot)
+            if let envelope = result.envelope { cachedEnvelopes[item] = envelope }
+            remote = Remote(revision: result.revision, snapshot: result.snapshot, unchanged: result.unchanged)
+        } else {
+            let lookup = importGuest ? endpoint : endpoint.appending(queryItems: [
+                URLQueryItem(name: "known", value: String(knownRevision)),
+            ])
+            let (bytes, latestToken) = try await requestWithRefresh(config, initialToken: token, url: lookup)
+            token = latestToken
+            remote = try JSONDecoder().decode(Remote.self, from: bytes)
+        }
+
+        // Fast no-op path: unchanged on cloud and untouched on disk since last sync.
+        if remote.unchanged == true, !importGuest, resolution == nil, openConflict == nil,
+           let currentStamp, stamps[item] == currentStamp, base != nil, cachedBaseSnapshot != nil {
+            conflicts[item] = nil
+            return false
+        }
+
+        let local = try snapshot(item, library: library)
+        let hash = try ProgressDataset.fingerprint(local)
+        if cachedBaseSnapshot == nil, let base, base.fingerprint == hash {
+            cachedBaseSnapshot = local
+            writeCachedSnapshot(local, in: directory, dataset: item)
+        }
+
+        let hasLocalChanges = base.map { $0.fingerprint != hash } ?? item.hasProgress(local)
+        if remote.unchanged == true, !hasLocalChanges {
+            if let currentStamp { stamps[item] = currentStamp }
+            conflicts[item] = nil
+            return false
+        }
+
+        var revision = remote.revision
+        var finalSnapshot = local
+        let choice = conflicts[item] == remote.revision ? resolution : nil
+
+        if importGuest {
+            guard remote.snapshot == nil, !hasLocalChanges else { throw CloudError.changed }
+            let guest: ProgressSnapshot
+            switch item {
+            case .khatma: guest = try QuranReadingDatabase.shared.cloudSnapshot()
+            case .memorization: guest = try MemorizationDatabase().cloudSnapshot()
+            }
+            guard item.hasProgress(guest) else { return false }
+            guard try snapshot(item, library: library) == local else { throw CloudError.changed }
+            finalSnapshot = try snapshot(item, library: library, replacing: guest, current: local)
+            revision = try await upload(
+                finalSnapshot, previousSnapshot: item.emptySnapshot(), item: item,
+                revision: revision, endpoint: endpoint, config: config, token: token, firebase: firebase
+            )
+        } else if let incoming = remote.snapshot, incoming == local {
+            // Another pass or prior request already saved identical state.
+        } else if let incoming = remote.snapshot, choice == .cloud || !hasLocalChanges {
+            guard try snapshot(item, library: library) == local else { throw CloudError.changed }
+            finalSnapshot = try snapshot(item, library: library, replacing: incoming, current: local)
+        } else if remote.revision == 0 || choice == .device || base?.revision == remote.revision {
+            if !hasLocalChanges && remote.revision == 0 { return false }
+            var previousForDelta = cachedBaseSnapshot
+            if let firebase, previousForDelta == nil, remote.revision > 0 {
+                // First migration after update with unsynced local edits: fetch remote base once so we send only the delta.
+                let fetched = try await firebase.read(item, known: 0)
+                if let envelope = fetched.envelope { cachedEnvelopes[item] = envelope }
+                if fetched.revision == remote.revision, let baseRemote = fetched.snapshot {
+                    previousForDelta = baseRemote
+                }
+            }
+            finalSnapshot = local
+            revision = try await upload(
+                local, previousSnapshot: previousForDelta, item: item,
+                revision: revision, endpoint: endpoint, config: config, token: token, firebase: firebase
+            )
+        } else if let incoming = remote.snapshot, choice == nil {
+            // Concurrent edits on both devices: run 3-way semantic merge instead of dropping edits into a manual conflict.
+            let commonBase = cachedBaseSnapshot ?? item.emptySnapshot()
+            let merged = try item.merge(base: commonBase, local: local, remote: incoming)
+            guard try snapshot(item, library: library) == local else { throw CloudError.changed }
+            finalSnapshot = merged == local
+                ? local
+                : try snapshot(item, library: library, replacing: merged, current: local)
+            if merged != incoming {
+                revision = try await upload(
+                    finalSnapshot, previousSnapshot: incoming, item: item,
+                    revision: revision, endpoint: endpoint, config: config, token: token, firebase: firebase
+                )
+            }
+        } else {
+            conflicts[item] = remote.revision
+            return true
+        }
+
+        let appliedHash = try ProgressDataset.fingerprint(finalSnapshot)
+        let baseline = Baseline(revision: revision, fingerprint: appliedHash)
+        try JSONEncoder().encode(baseline).write(to: file, options: .atomic)
+        writeCachedSnapshot(finalSnapshot, in: directory, dataset: item)
+        stamps[item] = databaseStamp(item, library: library)
+        conflicts[item] = nil
+        return true
+    }
+
+    private func readBaseline(in directory: URL, dataset: ProgressDataset) -> Baseline? {
+        let file = directory.appending(path: "\(dataset.rawValue)-baseline.json")
+        return (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode(Baseline.self, from: $0) }
+    }
+
+    private func snapshotCacheFile(in directory: URL, dataset: ProgressDataset) -> URL {
+        directory.appending(path: "\(dataset.rawValue)-snapshot.bin")
+    }
+
+    private func readCachedSnapshot(in directory: URL, dataset: ProgressDataset) -> ProgressSnapshot? {
+        guard let raw = try? Data(contentsOf: snapshotCacheFile(in: directory, dataset: dataset)),
+              let decompressed = try? WireCompression.decompress(raw),
+              let snapshot = try? JSONDecoder().decode(ProgressSnapshot.self, from: decompressed) else {
+            return nil
+        }
+        return snapshot
+    }
+
+    private func writeCachedSnapshot(_ snapshot: ProgressSnapshot, in directory: URL, dataset: ProgressDataset) {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        guard let encoded = try? encoder.encode(snapshot) else { return }
+        let compressed = WireCompression.compress(encoded)
+        try? compressed.write(to: snapshotCacheFile(in: directory, dataset: dataset), options: .atomic)
+    }
+
+    private func databaseStamp(_ dataset: ProgressDataset, library: MushafLibrary) -> UInt64? {
+        let baseURL: URL?
         switch dataset {
         case .khatma:
-            let result = try library.readingDatabase.cloudSnapshot(replacing: value)
+            baseURL = library.readingDatabase.fileURL
+        case .memorization:
+            baseURL = library.memorizationStore?.database.fileURL
+        }
+        guard let baseURL else { return nil }
+        let paths = [baseURL.path, baseURL.path + "-wal"]
+        var hash: UInt64 = 14695981039346656037
+        let fm = FileManager.default
+        for path in paths {
+            guard let attrs = try? fm.attributesOfItem(atPath: path) else { continue }
+            let size = (attrs[.size] as? NSNumber)?.uint64Value ?? 0
+            let mod = UInt64(((attrs[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0) * 1000.0)
+            hash ^= mod
+            hash = hash &* 1099511628211
+            hash ^= size
+            hash = hash &* 1099511628211
+        }
+        return hash
+    }
+
+    private func snapshot(_ dataset: ProgressDataset, library: MushafLibrary,
+                          replacing value: ProgressSnapshot? = nil,
+                          current: ProgressSnapshot? = nil) throws -> ProgressSnapshot {
+        switch dataset {
+        case .khatma:
+            let result = try library.readingDatabase.cloudSnapshot(replacing: value, current: current)
             if value != nil {
                 library.readingTracker.reloadFromDatabase()
                 NotificationCenter.default.post(name: .readingDatabaseDidUpdate, object: nil)
@@ -378,7 +641,7 @@ final class CloudAccount {
             return result
         case .memorization:
             guard let store = library.memorizationStore else { throw CloudError.invalidData }
-            let result = try store.database.cloudSnapshot(replacing: value)
+            let result = try store.database.cloudSnapshot(replacing: value, current: current)
             if value != nil { store.reloadFromDatabase() }
             return result
         }
@@ -397,9 +660,26 @@ final class CloudAccount {
         }
     }
 
-    private func upload(_ snapshot: ProgressSnapshot, item: ProgressDataset, revision: Int, endpoint: URL,
-                        config: CloudConfiguration, token: String, firebase: FirebaseProgress?) async throws -> Int {
-        if let firebase { return try await firebase.write(item, snapshot: snapshot, revision: revision) }
+    private func upload(_ snapshot: ProgressSnapshot, previousSnapshot: ProgressSnapshot? = nil, item: ProgressDataset,
+                        revision: Int, endpoint: URL, config: CloudConfiguration, token: String,
+                        firebase: FirebaseProgress?) async throws -> Int {
+        if let firebase {
+            let result = try await firebase.write(
+                item,
+                snapshot: snapshot,
+                previousSnapshot: previousSnapshot,
+                cachedEnvelope: cachedEnvelopes[item],
+                revision: revision,
+                allowV2: allowV2Writes
+            )
+            if !result.usedV2 {
+                allowV2Writes = false
+                cachedEnvelopes[item] = nil
+            } else if let envelope = result.envelope {
+                cachedEnvelopes[item] = envelope
+            }
+            return result.revision
+        }
         let update = try JSONEncoder().encode(Remote(revision: revision, snapshot: snapshot))
         let (data, _) = try await requestWithRefresh(config, initialToken: token, url: endpoint, method: "PUT", body: update)
         return try JSONDecoder().decode(Remote.self, from: data).revision

@@ -131,7 +131,12 @@ struct ReadingDayDetailView: View {
                     .accessibilityIdentifier("day-detail-add-button")
                 }
             }
-            .sheet(isPresented: $showingAddSheet) {
+            .onReceive(NotificationCenter.default.publisher(for: .readingDatabaseDidUpdate)) { _ in
+            if !hasUnsavedChanges && !isSaving {
+                detail = tracker.dayDetail(for: dateString)
+            }
+        }
+        .sheet(isPresented: $showingAddSheet) {
                 AddReadingSessionView(
                     library: library,
                     initialDate: dayDate,

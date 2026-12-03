@@ -3,6 +3,7 @@ package com.shazlka.qiraat.cloud
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -16,50 +17,255 @@ class FirebaseProgressTest {
         val storage = MemoryFirestore()
         val client = FirebaseProgress("owner-uid", token = { "synthetic-token" }, transport = storage)
         val dataset = ProgressDataset.MEMORIZATION
-        val snapshot = dataset.encode(dataset.tables.associateWith {
+        val snapshot = dataset.tables.associateWith {
             if (it == "memorization_goals") listOf(listOf("id", "ق".repeat(262144))) else emptyList()
-        })
+        }
 
         val before = client.read(dataset, 0)
         assertEquals(0, before.getInt("revision"))
         assertNull(before.optJSONObject("snapshot"))
-        assertEquals(1, client.write(dataset, snapshot, 0))
-        assertEquals(2, storage.documents.keys.count { it.contains("/chunks/") })
+        // Incompressible >512 KiB compressed snapshot (within 256 KiB/cell limit) -> uses multi-chunk v2 checkpoint.
+        val rng = java.util.Random(42L)
+        val alphabet = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-_"
+        fun randomCell(len: Int) = CharArray(len) { alphabet[rng.nextInt(alphabet.length)] }.concatToString()
+        val hugeRaw = dataset.tables.associateWith {
+            if (it == "memorization_goals") (1..4).map { i -> listOf("id-$i", randomCell(240_000)) } else emptyList()
+        }
+        val firstRev = client.writeDelta(dataset, hugeRaw, null, null, 0, allowV2 = true).revision
+        assertEquals(1, firstRev)
+        assertTrue(storage.documents.keys.any { it.contains("/chunks/") })
 
-        // A client may disconnect after staging chunks and before writing the manifest.
-        storage.documents.keys.removeAll { it.endsWith("/progress/memorization") }
-        assertEquals(1, client.write(dataset, snapshot, 0))
-        assertEquals(2, storage.documents.keys.count { it.contains("/chunks/") })
-        val downloaded = client.read(dataset, 0)
-        assertEquals(dataset.decode(snapshot), dataset.decode(downloaded.getJSONObject("snapshot")))
-        assertTrue(client.read(dataset, 1).getBoolean("unchanged"))
+        // Simulate interrupted upload before manifest write in v1 fallback mode too.
+        val v1Storage = MemoryFirestore()
+        val v1Client = FirebaseProgress("owner-uid", token = { "synthetic-token" }, transport = v1Storage)
+        val v1Snap = dataset.encode(snapshot)
+        assertEquals(1, v1Client.writeDelta(dataset, dataset.decode(v1Snap), null, null, 0, allowV2 = false).revision)
+        assertEquals(2, v1Storage.documents.keys.count { it.contains("/chunks/") })
+
+        v1Storage.documents.keys.removeAll { it.endsWith("/progress/memorization") }
+        assertEquals(1, v1Client.writeDelta(dataset, dataset.decode(v1Snap), null, null, 0, allowV2 = false).revision)
+        assertEquals(2, v1Storage.documents.keys.count { it.contains("/chunks/") })
+        val downloaded = v1Client.read(dataset, 0)
+        assertEquals(dataset.decode(v1Snap), dataset.decode(downloaded.getJSONObject("snapshot")))
+        assertTrue(v1Client.read(dataset, 1).getBoolean("unchanged"))
     }
 
-    private class MemoryFirestore : HttpTransport {
+    @Test
+    fun deltaSyncWritesAndReadsOnlyDifferencesAndMeta() = runBlocking {
+        val storage = MemoryFirestore()
+        val client = FirebaseProgress("owner-uid", token = { "synthetic-token" }, transport = storage)
+        val dataset = ProgressDataset.MEMORIZATION
+        val empty = ProgressDeltaCodec.emptySnapshot(dataset)
+
+        val snap1 = empty.toMutableMap().apply {
+            this["memorization_goals"] = listOf(listOf("goal-1", "أ".repeat(5000)))
+        }
+        val w1 = client.writeDelta(dataset, snap1, empty, null, 0, allowV2 = true)
+        assertEquals(1, w1.revision)
+        assertTrue(w1.usedV2)
+
+        val snap2 = snap1.toMutableMap().apply {
+            this["memorization_ayahs"] = listOf(listOf("1", "1", "2", "3", "0", null, "100", "100", "200", "1", "1", "1", "0", "100"))
+        }
+        val w2 = client.writeDelta(dataset, snap2, snap1, w1.manifest, 1, allowV2 = true)
+        assertEquals(2, w2.revision)
+        assertTrue(storage.documents.keys.any { it.endsWith("/deltas/2") })
+        assertFalse(storage.documents.keys.any { it.contains("/chunks/") })
+
+        storage.getPaths.clear()
+        val read2 = client.readResult(dataset, 1, snap1)
+        assertEquals(2, read2.revision)
+        assertFalse(read2.unchanged)
+        assertEquals(snap2, read2.snapshot)
+        assertEquals(
+            listOf(
+                "projects/qiraat-mobile-sync/databases/(default)/documents/users/owner-uid/progress/memorization",
+                "projects/qiraat-mobile-sync/databases/(default)/documents/users/owner-uid/progress/memorization/deltas/2",
+            ),
+            storage.getPaths,
+        )
+
+        val meta = client.readMeta()
+        assertEquals(2, meta?.get(ProgressDataset.MEMORIZATION))
+    }
+
+    @Test
+    fun compactionReplacesOldChunksAndDeltas() = runBlocking {
+        val storage = MemoryFirestore()
+        val client = FirebaseProgress("owner-uid", token = { "synthetic-token" }, transport = storage)
+        val dataset = ProgressDataset.KHATMA
+        var prev = ProgressDeltaCodec.emptySnapshot(dataset).toMutableMap().apply {
+            this["khatmas"] = listOf(listOf("k-1", "1", "2026-12-01T00:00:00Z", null, "active", "0.0"))
+        }
+        var env: FirebaseProgress.Manifest? = null
+        var rev = 0
+        // Push 21 incremental edits: revision 21 triggers compaction (baseRevision = 21, deltaCount = 0).
+        for (ayah in 1..21) {
+            val next = prev.toMutableMap().apply {
+                val existing = this["khatma_read_ayahs"].orEmpty()
+                this["khatma_read_ayahs"] = existing + listOf(listOf("k-1", "1", ayah.toString(), "1", "2026-12-02T00:00:00Z"))
+            }
+            val out = client.writeDelta(dataset, next, prev, env, rev, allowV2 = true)
+            rev = out.revision
+            env = out.manifest
+            prev = next
+        }
+        assertEquals(21, rev)
+        assertEquals(21, env?.baseRevision)
+        assertEquals(0, env?.deltaCount)
+        assertEquals(0, storage.documents.keys.count { it.contains("/deltas/") })
+        assertEquals(1, storage.documents.keys.count { it.contains("/chunks/") })
+
+        // Lagging device at rev 10 (< baseRevision 21) recovers cleanly from checkpoint.
+        val caughtUp = client.readResult(dataset, 10, null)
+        assertEquals(21, caughtUp.revision)
+        assertEquals(prev, caughtUp.snapshot)
+    }
+
+    @Test
+    fun threeWayMergesConvergeForMemorizationAndKhatma() {
+        val emptyMem = ProgressDeltaCodec.emptySnapshot(ProgressDataset.MEMORIZATION)
+        val localMem = emptyMem.toMutableMap().apply {
+            this["memorization_ayahs"] = listOf(
+                listOf("1", "1", "2", "3", "0", null, "100", "100", "200", "1", "1", "1", "0", "100"),
+                listOf("1", "2", "1", "1", "1", null, "100", null, null, "0", "0", "0", "0", "100"),
+            )
+            this["memorization_events"] = listOf(listOf("1", "b-local", "1", "1", "100", null, "2", null, "3", null, "{}"))
+        }
+        val remoteMem = emptyMem.toMutableMap().apply {
+            this["memorization_ayahs"] = listOf(
+                listOf("1", "1", "3", "4", "0", "50", "200", "200", "400", "2", "2", "2", "0", "200"),
+                listOf("2", "1", "2", "3", "0", null, "150", "150", "300", "1", "1", "1", "0", "150"),
+            )
+            this["memorization_events"] = listOf(listOf("1", "b-remote", "2", "1", "150", null, "2", null, "3", null, "{}"))
+        }
+        val mergedMem = ProgressDeltaCodec.merge(ProgressDataset.MEMORIZATION, emptyMem, localMem, remoteMem)
+        assertEquals(3, mergedMem.getValue("memorization_ayahs").size)
+        val ids = mergedMem.getValue("memorization_events").map { it[0] }.toSet()
+        assertEquals(2, ids.size)
+
+        val emptyKhatma = ProgressDeltaCodec.emptySnapshot(ProgressDataset.KHATMA)
+        val localKhatma = emptyKhatma.toMutableMap().apply {
+            this["khatmas"] = listOf(listOf("local-id", "1", "2026-12-01T00:00:00Z", null, "active", "0.0"))
+            this["khatma_read_ayahs"] = listOf(
+                listOf("local-id", "1", "1", "1", "2026-12-02T09:00:00Z"),
+                listOf("local-id", "1", "2", "1", "2026-12-02T09:00:00Z"),
+            )
+        }
+        val remoteKhatma = emptyKhatma.toMutableMap().apply {
+            this["khatmas"] = listOf(listOf("remote-id", "1", "2026-12-01T00:00:00Z", null, "active", "0.0"))
+            this["khatma_read_ayahs"] = listOf(listOf("remote-id", "1", "3", "1", "2026-12-02T09:01:00Z"))
+            this["reading_deletions"] = listOf(listOf("ayah", "1", "1", "2", "1", "2026-12-02T09:05:00Z"))
+        }
+        val mergedKhatma = ProgressDeltaCodec.merge(ProgressDataset.KHATMA, emptyKhatma, localKhatma, remoteKhatma)
+        assertEquals(listOf("remote-id"), mergedKhatma.getValue("khatmas").map { it[0] })
+        assertEquals(
+            listOf("1" to "1", "1" to "3"),
+            mergedKhatma.getValue("khatma_read_ayahs").map { it[1] to it[2] },
+        )
+    }
+
+    @Test
+    fun fallsBackToV1WhenV2RulesRejectedWithPermissionDenied() = runBlocking {
+        val storage = MemoryFirestore(rejectV2 = true)
+        val client = FirebaseProgress("owner-uid", token = { "synthetic-token" }, transport = storage)
+        val dataset = ProgressDataset.MEMORIZATION
+        val snap = dataset.tables.associateWith {
+            if (it == "memorization_goals") listOf(listOf("g1", "x")) else emptyList()
+        }
+        val out = client.writeDelta(dataset, snap, null, null, 0, allowV2 = true)
+        assertFalse(out.usedV2)
+        assertEquals(1, out.revision)
+        assertTrue(storage.documents.keys.any { it.contains("/chunks/") })
+    }
+
+    @Test
+    fun canonicalKhatmaFingerprintMatchesAcrossPlatformsAndRecoversLegacyOrder() {
+        val snap = ProgressDeltaCodec.emptySnapshot(ProgressDataset.KHATMA).toMutableMap()
+        snap["khatmas"] = listOf(listOf("id/1", "1", "2026-12-03T10:00:00Z", null, "active", "0.0"))
+        snap["reading_deletions"] = listOf(
+            listOf("bookmark:page", "0", "101", "2", "600", "2026-11-10T15:53:38Z"),
+            listOf("surah", "3", "49", "0", "0", "2026-10-17T01:04:47Z"),
+        )
+        assertEquals(
+            "eb62623a5c862336f82a8171833477f467a7fe6ebdacb911ca18ca6eef4092b1",
+            ProgressDeltaCodec.fingerprint(ProgressDataset.KHATMA, snap),
+        )
+        assertTrue(ProgressDeltaCodec.hashMatches(ProgressDataset.KHATMA, snap, "eb62623a5c862336f82a8171833477f467a7fe6ebdacb911ca18ca6eef4092b1"))
+
+        val legacyTimestampOrder = snap + (
+            "reading_deletions" to snap.getValue("reading_deletions").sortedBy { it.lastOrNull().orEmpty() }
+            )
+        val legacyHash = ProgressDataset.KHATMA.tables.associateWith { legacyTimestampOrder.getValue(it) }
+            .let { JSONObject().apply { ProgressDataset.KHATMA.tables.forEach { t -> put(t, org.json.JSONArray(it.getValue(t).map { r -> org.json.JSONArray().apply { r.forEach { c -> put(c ?: JSONObject.NULL) } } })) } }.toString() }
+            .let(ProgressDataset.Companion::sha256)
+        assertTrue(ProgressDeltaCodec.hashMatches(ProgressDataset.KHATMA, snap, legacyHash))
+    }
+
+    private class MemoryFirestore(private val rejectV2: Boolean = false) : HttpTransport {
         val documents = mutableMapOf<String, JSONObject>()
+        val getPaths = mutableListOf<String>()
         private var counter = 0
         private val apiPrefix = "https://firestore.googleapis.com/v1/"
 
         override fun execute(method: String, url: String, headers: Map<String, String>, body: String?): HttpReply {
             check(headers["Authorization"] == "Bearer synthetic-token")
-            val resource = url.removePrefix(apiPrefix)
+            val resource = url.removePrefix(apiPrefix).substringBefore('?')
             if (method == "GET") {
+                getPaths.add(resource)
+                if (rejectV2 && resource.endsWith("/meta")) return failure(403, "PERMISSION_DENIED")
                 val existing = documents[resource] ?: return failure(404, "NOT_FOUND")
                 return HttpReply(200, emptyMap(), existing.toString())
             }
             check(method == "POST" && resource.endsWith("/documents:commit"))
-            val write = JSONObject(checkNotNull(body)).getJSONArray("writes").getJSONObject(0)
-            val update = write.getJSONObject("update")
-            val name = update.getString("name")
-            val current = documents[name]
-            val condition = write.getJSONObject("currentDocument")
-            if ((current != null && condition.has("exists") && !condition.getBoolean("exists"))
-                || (condition.has("updateTime") && condition.getString("updateTime") != current?.getString("updateTime"))) {
-                return failure(403, "PERMISSION_DENIED")
+            val writes = JSONObject(checkNotNull(body)).getJSONArray("writes")
+            val results = org.json.JSONArray()
+            val staged = mutableListOf<Pair<String, JSONObject?>>()
+            for (i in 0 until writes.length()) {
+                val write = writes.getJSONObject(i)
+                if (write.has("delete")) {
+                    val target = write.getString("delete")
+                    if (rejectV2) return failure(403, "PERMISSION_DENIED")
+                    staged.add(target to null)
+                    results.put(JSONObject())
+                    continue
+                }
+                val update = write.getJSONObject("update")
+                val name = update.getString("name")
+                if (rejectV2 && (name.contains("/deltas/") || name.endsWith("/meta"))) {
+                    return failure(403, "PERMISSION_DENIED")
+                }
+                val current = documents[name]
+                if (write.has("currentDocument")) {
+                    val condition = write.getJSONObject("currentDocument")
+                    if ((current != null && condition.has("exists") && !condition.getBoolean("exists")) ||
+                        (condition.has("updateTime") && condition.getString("updateTime") != current?.optString("updateTime"))
+                    ) {
+                        return failure(403, "PERMISSION_DENIED")
+                    }
+                }
+                counter++
+                val ver = "test-version-$counter"
+                val finalDoc = if (write.has("updateMask")) {
+                    val merged = (current?.let { JSONObject(it.toString()) } ?: JSONObject().put("name", name).put("fields", JSONObject()))
+                    val mergedFields = merged.getJSONObject("fields")
+                    val srcFields = update.getJSONObject("fields")
+                    val mask = write.getJSONObject("updateMask").getJSONArray("fieldPaths")
+                    for (m in 0 until mask.length()) {
+                        val f = mask.getString(m)
+                        if (srcFields.has(f)) mergedFields.put(f, srcFields.get(f))
+                    }
+                    merged.put("updateTime", ver)
+                } else {
+                    JSONObject(update.toString()).put("updateTime", ver)
+                }
+                staged.add(name to finalDoc)
+                results.put(JSONObject().put("updateTime", ver))
             }
-            counter++
-            documents[name] = update.put("updateTime", "test-version-$counter")
-            return HttpReply(200, emptyMap(), "{}")
+            for ((name, doc) in staged) {
+                if (doc == null) documents.remove(name) else documents[name] = doc
+            }
+            return HttpReply(200, emptyMap(), JSONObject().put("writeResults", results).toString())
         }
 
         private fun failure(status: Int, code: String): HttpReply =

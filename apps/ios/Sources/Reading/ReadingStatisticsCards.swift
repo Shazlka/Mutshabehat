@@ -347,8 +347,9 @@ struct WeeklyStreakTrackerCard: View {
 
 // MARK: - Horizontal pan
 
-/// A UIKit pan that begins only when the finger moves mostly sideways. A vertical drag never starts it, so the
-/// surrounding scroll view keeps every vertical gesture to itself and is never left waiting on this row.
+/// A UIKit pan that begins only when the finger moves mostly sideways. A vertical drag never starts it so the
+/// surrounding scroll view handles vertical scrolling without delay, while competing horizontal pans (including
+/// NavigationStack's interactive back-swipe) wait for it to fail and never run simultaneously with it.
 struct HorizontalPanGesture: UIGestureRecognizerRepresentable {
     /// Horizontal translation since the pan began.
     let onChanged: (CGFloat) -> Void
@@ -364,7 +365,12 @@ struct HorizontalPanGesture: UIGestureRecognizerRepresentable {
 
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
                                shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
-            true
+            false
+        }
+
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                               shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
+            other is UIPanGestureRecognizer
         }
     }
 
@@ -434,6 +440,7 @@ struct SwipeableSurahProgressRow: View {
                             .padding(.horizontal, 16)
                         }
                     }
+                    .environment(\.layoutDirection, .leftToRight)
                 )
 
             // Foreground Surah Card

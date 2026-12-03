@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-12-03 — Patch v13-Firebase-Performance base APK with Delta Sync & local change watcher (`Qiraat-v14-Firebase-DeltaSync.apk`)
+
+- **Cross-platform Khatma delta fingerprint & sorting fix (`ProgressDelta.kt`, `FirebaseProgress.kt`, `SyncEngine.kt`, `CloudProgress.kt`):** Fixed `khatma failed: IllegalArgumentException` at `tryReadDeltaChain` caused by `SyncEngine.withCloudDeletions` leaving `reading_deletions` sorted by `deleted_at` instead of canonical row order and by `CloudProgress.kt` vs iOS `JSONEncoder(.sortedKeys)` differing in `KHATMA` key order (`khatmas` vs `khatma_read_ayahs`) and `/` escaping. Unified both platforms on one canonical sorted-key RFC 8259 SHA-256 fingerprint while accepting legacy/pre-fix delta hashes on read.
+
+- **Base APK alignment (`scripts/patch_approved_apk.py`, `KhatmaStatsDailyProgress.kt`):** Added direct `classes12.dex` upgrade mode (with bidirectional `dexdump` call verification) so `Qiraat-v14-Firebase-DeltaSync.apk` builds cleanly directly on top of the approved working `Qiraat-v13-Firebase-Performance.apk` base (`v10..v13` features, clean SQLite assets, and `v12` daily chart CTE alignment) instead of rebuilding from older `v9`-era source dex shards.
+- **Zero-dependency live refresh & background flush (`LiveSync.kt`, `SyncEngine.kt`, `KhatmaStatsUi.kt`):** Replaced `ReadingTracker.progressVersion` references in `KhatmaStatsUi.kt` with `LiveSync.syncRevision` so `classes12.dex` remains 100% compatible with the `v13` base APK; added a `2s` local-only SQLite file stamp check in `LiveSync.loop` (`0` network/Firebase reads while idle, `1.5s` debounced delta push on local Memorization/Reading edits, and `NonCancellable` flush when leaving the app).
+
+## 2026-12-02 — Delta Firebase sync, auto-merge, live triggers & UI refresh fixes
+
+- **Delta-only Firebase protocol (`ProgressDelta.kt`, `FirebaseProgress.kt`, `SnapshotIO.kt`):** Added `schemaVersion: 2` incremental deltas compressed with raw deflate (`QZD1`, compatible with iOS `NSData.compressed(using: .zlib)`), checkpoint compaction every 20 deltas with cleanup of old chunks/deltas, incremental SQLite `DELETE`/`INSERT OR REPLACE` updates, and a shared `users/{uid}/progress/meta` 1-read revision check. Keeps `v1` read compatibility and automatic `v1` fallback if Firestore rules have not been redeployed yet.
+- **3-way auto-merge & error handling (`ProgressDelta.kt`, `CloudAccount.kt`, `SyncEngine.kt`, `FirebaseEmailAuth.kt`, `FirebaseV13Bridge.kt`):** Added 3-way semantic merge across both datasets (propagating deletions, aligning offline `khatma_number` IDs, deduplicating `memorization_events` IDs), local snapshot caching alongside stamps, `1`-retry on mid-upload races, and fixed `FirebaseProgress.Changed` mapping to `CHANGED` plus explicit `InvalidCredentials` auth error messages.
+- **Live triggers & UI refresh fixes (`LiveSync.kt`, `ReadingTracker.kt`, `ReaderViewModel.kt`, `MainActivity.kt`, `KhatmaStatsUi.kt`, `MemorizationUi.kt`, `CloudAccountScreen.kt`):** Wired Memorization and ReadingTracker changes to debounced delta uploads (`1.5s` explicit/page-complete, `10s` coalesced dwell batching) plus `ON_PAUSE` foreground-leave flush, adaptive `30s -> 60s -> 120s` polling, screen-appear sync on stats/memorization screens, email-verification button parity, and added `tracker.progressVersion` to `KhatmaStatsScreen` and `KhatmaStatsDayDetailDialog` recomposition keys + `refreshBookmarksCache()` on reload.
+
 ## 2026-12-02 — Firebase sync and responsive reading statistics
 
 - Add opt-in Firebase authentication and progress sync. Run large cloud restores, reading-statistics queries, and manual Khatma edits off the UI thread.

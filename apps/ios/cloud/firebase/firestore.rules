@@ -27,6 +27,59 @@ service cloud.firestore {
         && data.byteCount > (data.chunkCount - 1) * 524288;
     }
 
+    function validManifestV2(data, dataset) {
+      return data.keys().hasAll([
+          'schemaVersion', 'dataset', 'revision', 'baseRevision',
+          'uploadId', 'chunkCount', 'byteCount', 'sha256', 'deltaCount'
+        ])
+        && data.keys().hasOnly([
+          'schemaVersion', 'dataset', 'revision', 'baseRevision',
+          'uploadId', 'chunkCount', 'byteCount', 'sha256', 'deltaCount'
+        ])
+        && data.schemaVersion is int && data.schemaVersion == 2
+        && data.dataset == dataset
+        && data.revision is int && data.revision > 0 && data.revision <= 2147483647
+        && data.baseRevision is int && data.baseRevision >= 0 && data.baseRevision <= data.revision
+        && data.deltaCount is int && data.deltaCount == data.revision - data.baseRevision
+        && data.deltaCount >= 0 && data.deltaCount <= 30
+        && (
+          (data.baseRevision == 0
+            && data.uploadId == '' && data.sha256 == ''
+            && data.chunkCount == 0 && data.byteCount == 0)
+          || (data.baseRevision > 0
+            && data.uploadId is string && data.uploadId.matches('^[a-f0-9]{32}$')
+            && data.sha256 is string && data.sha256.matches('^[a-f0-9]{64}$')
+            && data.chunkCount is int && data.chunkCount >= 1 && data.chunkCount <= 32
+            && data.byteCount is int && data.byteCount <= data.chunkCount * 524288
+            && data.byteCount > (data.chunkCount - 1) * 524288)
+        );
+    }
+
+    function validSyncMeta(data) {
+      return data.keys().hasAll(['schemaVersion'])
+        && data.keys().hasOnly(['schemaVersion', 'khatmaRev', 'memorizationRev'])
+        && data.schemaVersion is int && data.schemaVersion == 2
+        && (!('khatmaRev' in data) || (data.khatmaRev is int && data.khatmaRev >= 0 && data.khatmaRev <= 2147483647))
+        && (!('memorizationRev' in data) || (data.memorizationRev is int && data.memorizationRev >= 0 && data.memorizationRev <= 2147483647));
+    }
+
+    function validDelta(data, deltaId) {
+      return deltaId.matches('^[1-9][0-9]{0,9}$')
+        && data.keys().hasAll([
+          'schemaVersion', 'revision', 'parentRevision', 'baseHash', 'targetHash', 'payload'
+        ])
+        && data.keys().hasOnly([
+          'schemaVersion', 'revision', 'parentRevision', 'baseHash', 'targetHash', 'payload'
+        ])
+        && data.schemaVersion is int && data.schemaVersion == 2
+        && data.revision is int && data.revision > 0 && data.revision <= 2147483647
+        && string(data.revision) == deltaId
+        && data.parentRevision is int && data.parentRevision == data.revision - 1
+        && data.baseHash is string && data.baseHash.matches('^[a-f0-9]{64}$')
+        && data.targetHash is string && data.targetHash.matches('^[a-f0-9]{64}$')
+        && data.payload is bytes && data.payload.size() > 0 && data.payload.size() <= 786432;
+    }
+
     function validChunk(data, uploadId, chunkId) {
       return uploadId.matches('^[a-f0-9]{32}$')
         && chunkId.matches('^(0[0-9]|1[0-9]|2[0-9]|3[01])$')
@@ -35,18 +88,29 @@ service cloud.firestore {
         && data.payload is bytes && data.payload.size() > 0 && data.payload.size() <= 524288;
     }
 
+    match /users/{uid}/progress/meta {
+      allow get: if isOwner(uid);
+      allow create, update: if isOwner(uid) && validSyncMeta(request.resource.data);
+    }
+
     match /users/{uid}/progress/{dataset} {
       allow get: if isOwner(uid) && isProgressDataset(dataset);
       allow create: if isOwner(uid) && isProgressDataset(dataset)
-        && validManifest(request.resource.data, dataset)
+        && (validManifest(request.resource.data, dataset) || validManifestV2(request.resource.data, dataset))
         && request.resource.data.revision == 1;
       allow update: if isOwner(uid) && isProgressDataset(dataset)
-        && validManifest(request.resource.data, dataset)
+        && (validManifest(request.resource.data, dataset) || validManifestV2(request.resource.data, dataset))
         && request.resource.data.revision == resource.data.revision + 1
-        && request.resource.data.uploadId != resource.data.uploadId;
+        && (request.resource.data.schemaVersion == 2 || request.resource.data.uploadId != resource.data.uploadId);
+
+      match /deltas/{deltaId} {
+        allow get, delete: if isOwner(uid) && isProgressDataset(dataset);
+        allow create: if isOwner(uid) && isProgressDataset(dataset)
+          && validDelta(request.resource.data, deltaId);
+      }
 
       match /uploads/{uploadId}/chunks/{chunkId} {
-        allow get: if isOwner(uid) && isProgressDataset(dataset);
+        allow get, delete: if isOwner(uid) && isProgressDataset(dataset);
         allow create: if isOwner(uid) && isProgressDataset(dataset)
           && validChunk(request.resource.data, uploadId, chunkId);
       }

@@ -411,11 +411,10 @@ final class ReaderUITests: XCTestCase {
         let row1 = app.descendants(matching: .any)["surah-progress-row-1"]
         XCTAssertTrue(row1.waitForExistence(timeout: 4))
 
-        let start = row1.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5))
-        let end = row1.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5))
-        start.press(forDuration: 0.1, thenDragTo: end)
-
+        // Fast horizontal swipe right must toggle the row without popping back to Settings
+        row1.swipeRight()
         Thread.sleep(forTimeInterval: 0.5)
+        XCTAssertTrue(app.navigationBars["إحصائيات القراءة والختمة"].exists)
         saveScreenshot(named: "reading-statistics-after-swipe")
 
         // Test filter chip: tapping «المتبقي» must not crash and correctly filters

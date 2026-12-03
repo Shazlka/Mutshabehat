@@ -23,9 +23,13 @@ final class MemorizationStore {
     @ObservationIgnored private var records: [AyahKey: AyahMemorizationRecord]
     @ObservationIgnored private var snapshotCache: (version: Int, value: MemorizationSnapshot)?
 
+    @ObservationIgnored private var suppressChangeNotification = false
+
     /// Bumped after every successful write, so observers re-read what they show.
     private(set) var version = 0 {
-        didSet { onDataChanged?() }
+        didSet {
+            if !suppressChangeNotification { onDataChanged?() }
+        }
     }
     /// Called after every change of the data (used to schedule a backup).
     @ObservationIgnored var onDataChanged: (() -> Void)?
@@ -163,6 +167,8 @@ final class MemorizationStore {
 
     /// After a restore or import changed the database underneath the store.
     func reloadFromDatabase() {
+        suppressChangeNotification = true
+        defer { suppressChangeNotification = false }
         records = database.loadRecords()
         version += 1
     }

@@ -108,8 +108,66 @@ object SnapshotIO {
 
     @JvmStatic
     fun replace(dataset: ProgressDataset, db: SQLiteDatabase, snapshot: ProgressSnapshot) {
+        replace(dataset, db, snapshot, current = null)
+    }
+
+    @JvmStatic
+    fun replace(
+        dataset: ProgressDataset,
+        db: SQLiteDatabase,
+        snapshot: ProgressSnapshot,
+        current: ProgressSnapshot?,
+    ) {
         require(snapshot.keys == dataset.tables.toSet())
         val writable = dataset.tables.filter { usable(db, it) }
+        if (current != null && writable.size == dataset.tables.size) {
+            val delta = ProgressDeltaCodec.diff(dataset, current, snapshot)
+            if (delta.isEmpty) return
+            val changedRows = delta.tables.values.sumOf { it.upserts.size + it.deletes.size }
+            val totalRows = maxOf(1, snapshot.values.sumOf { it.size })
+            if (changedRows * 2 <= totalRows || totalRows <= 50) {
+                db.beginTransaction()
+                try {
+                    for (table in writable.asReversed()) {
+                        val deletes = delta.tables[table]?.deletes.orEmpty()
+                        if (deletes.isEmpty()) continue
+                        val pkCols = ProgressDeltaCodec.primaryKeyColumns.getValue(table)
+                        val names = columns.getValue(table)
+                        val clause = pkCols.joinToString(" AND ") { "\"${names[it]}\" = ?" }
+                        val stmt = db.compileStatement("DELETE FROM $table WHERE $clause")
+                        stmt.use {
+                            for (key in deletes) {
+                                require(key.size == pkCols.size)
+                                it.clearBindings()
+                                key.forEachIndexed { idx, v -> if (v == null) it.bindNull(idx + 1) else it.bindString(idx + 1, v) }
+                                it.executeUpdateDelete()
+                            }
+                        }
+                    }
+                    for (table in writable) {
+                        val upserts = delta.tables[table]?.upserts.orEmpty()
+                        if (upserts.isEmpty()) continue
+                        val names = columns.getValue(table)
+                        val stmt = db.compileStatement(
+                            "INSERT OR REPLACE INTO $table (${names.joinToString(", ") { "\"$it\"" }}) VALUES (${names.joinToString(",") { "?" }})",
+                        )
+                        stmt.use {
+                            for (row in upserts) {
+                                require(row.size == names.size)
+                                if (table == "memorization_meta") require(row.firstOrNull() in metadata)
+                                it.clearBindings()
+                                row.forEachIndexed { idx, v -> if (v == null) it.bindNull(idx + 1) else it.bindString(idx + 1, v) }
+                                it.executeInsert()
+                            }
+                        }
+                    }
+                    db.setTransactionSuccessful()
+                } finally {
+                    db.endTransaction()
+                }
+                return
+            }
+        }
         db.beginTransaction()
         try {
             for (table in writable.asReversed()) {

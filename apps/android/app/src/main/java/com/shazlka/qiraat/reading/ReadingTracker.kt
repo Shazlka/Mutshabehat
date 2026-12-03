@@ -60,6 +60,7 @@ class ReadingTracker(
     private var isFullPageCompleted: Boolean = false
     private var dwellTimerJob: Job? = null
     private var cachedTotalQuranAyahs: Int = 6236
+    var onDataChanged: ((immediate: Boolean) -> Unit)? = null
 
     init {
         refreshStats()
@@ -70,6 +71,7 @@ class ReadingTracker(
         progressVersion++
         activeKhatma = db.getOrCreateActiveKhatma()
         refreshStats()
+        refreshBookmarksCache()
     }
 
     fun refreshStats() {
@@ -175,6 +177,7 @@ class ReadingTracker(
                 val ayahsToCredit = currentPageAyahs.take(targetCount)
                 recordEarnedAyahs(ayahsToCredit, page, isFullPage = false, seconds = dwellSeconds)
                 creditedAyahsCount = targetCount
+                onDataChanged?.invoke(true)
             }
         }
     }
@@ -199,6 +202,8 @@ class ReadingTracker(
             refreshStats()
             if (totalAyahsRead >= cachedTotalQuranAyahs) {
                 triggerKhatmaCompletion()
+            } else {
+                onDataChanged?.invoke(isFullPage)
             }
         }
     }
@@ -210,6 +215,7 @@ class ReadingTracker(
             showingKhatmaCelebration = true
             activeKhatma = db.getOrCreateActiveKhatma()
             refreshStats()
+            onDataChanged?.invoke(true)
         }
     }
 
@@ -251,6 +257,8 @@ class ReadingTracker(
         refreshStats()
         if (completed && totalAyahsRead >= cachedTotalQuranAyahs) {
             triggerKhatmaCompletion()
+        } else {
+            onDataChanged?.invoke(true)
         }
     }
 
@@ -338,6 +346,7 @@ class ReadingTracker(
             db.addBookmark(BookmarkType.AYAH, surah, ayah, page, note)
         }
         refreshBookmarksCache()
+        onDataChanged?.invoke(true)
     }
 
     fun togglePageBookmark(page: Int, surah: Int, ayah: Int, note: String? = null) {
@@ -347,11 +356,13 @@ class ReadingTracker(
             db.addBookmark(BookmarkType.PAGE, surah, ayah, page, note)
         }
         refreshBookmarksCache()
+        onDataChanged?.invoke(true)
     }
 
     fun removeBookmark(id: String) {
         db.removeBookmark(id)
         refreshBookmarksCache()
+        onDataChanged?.invoke(true)
     }
 
     fun isAyahBookmarked(surah: Int, ayah: Int): Boolean = bookmarkedAyahs.contains(AyahKey(surah, ayah))

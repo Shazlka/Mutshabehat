@@ -1,2 +1,3 @@
-// Shared build settings. Signing.xcconfig is written by scripts/device.py (make device) and never committed.
+// Shared build settings. Signing.xcconfig and Config.xcconfig are local only and never committed.
 #include? "Signing.xcconfig"
+#include? "Config.xcconfig"

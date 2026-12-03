@@ -1,5 +1,19 @@
 # Qiraat iOS app — changelog
 
+## 2026-12-03 — Bundle Firebase key via Config.xcconfig & improve Firebase sign-in errors
+
+- **Cross-platform Khatma delta fingerprint alignment (`CloudProgress.swift`, `CloudProgressDelta.swift`, `FirebaseProgress.swift`, `CloudProgressTests.swift`):** Replaced `JSONEncoder(.sortedKeys)` hashing with a deterministic sorted-key RFC 8259 serializer matching Android byte-for-byte (resolving `KHATMA` table order and `/` escaping differences) and accepted legacy/pre-fix delta hashes during delta chain replay.
+
+- **Khatma Surah swipe vs back-navigation overlap (`ReadingStatisticsCards.swift`, `ReadingMemorizationFixesTests.swift`, `ReaderUITests.swift`):** Prevented `HorizontalPanGesture` on `SwipeableSurahProgressRow` from recognizing simultaneously with `NavigationStack` back-swipe/edge-pop pan gestures (`shouldRecognizeSimultaneouslyWith` → `false`, `shouldBeRequiredToFailBy` for competing `UIPanGestureRecognizer`s), and kept the revealed swipe action aligned to the exposed physical side in RTL layouts.
+- **Build wiring (`Base.xcconfig`, gitignored `Config.xcconfig`):** Included `Config.xcconfig` from `Base.xcconfig` so `make device`, `make run`, and Xcode builds automatically bundle `QiraatFirebaseAPIKey` from local secret config without committing keys, fixing iPhone installs that previously fell back to Neon Auth instead of Firebase.
+- **Firebase sign-in feedback (`FirebaseEmailAuth.swift`, `CloudAccount.swift`, `CloudAuthTests.swift`):** Parsed Firebase IdentityToolkit error codes (`EMAIL_EXISTS`, `WEAK_PASSWORD`, `INVALID_EMAIL`, `TOO_MANY_ATTEMPTS_TRY_LATER`, `USER_DISABLED`) into clear Arabic error messages instead of collapsing all 400/401 replies to invalid credentials, and trimmed stray directional/BOM characters around pasted emails.
+
+## 2026-12-02 — Delta Firebase sync, auto-merge, and live triggers
+
+- **Delta-only Firebase protocol (`CloudProgressDelta.swift`, `FirebaseProgress.swift`, `firestore.rules`):** Added `schemaVersion: 2` incremental deltas (`users/{uid}/progress/{dataset}/deltas/{rev}`) compressed with raw deflate (`QZD1`), compacted into checkpoints every 20 deltas with best-effort cleanup of superseded chunks/deltas, plus a single shared `users/{uid}/progress/meta` revision document so idle foreground polls use 1 read total instead of 2 per tick. Maintains `schemaVersion: 1` read compatibility and automatic `v1` fallback when `403 PERMISSION_DENIED` indicates older Firestore rules.
+- **3-way auto-merge & incremental SQLite writes (`CloudProgressDelta.swift`, `CloudProgress.swift`, `CloudAccount.swift`):** Concurrent offline changes merge row-by-row (respecting `reading_deletions` tombstones, 3-way `reading_activity_events` deletions, offline `khatma_number` UUID alignment, newer `memorization_ayahs.updated_at`, and `memorization_events` AUTOINCREMENT ID deduplication) instead of prompting to overwrite an entire dataset. Cached SQLite file stamps + local compressed snapshot baselines skip database reads on unchanged ticks and cache conflict revisions while unresolved.
+- **Immediate live triggers, background flush & UI fixes (`MushafLibrary.swift`, `MemorizationRuntime.swift`, `MemorizationStore.swift`, `ReadingTracker.swift`, `ReaderView.swift`, `ReadingDayDetailView.swift`, `ReadingStatisticsView.swift`, `MemorizationView.swift`):** Wired debounced push on Memorization updates (`1.5s`), coalesced `10s` batching during page dwell with `1.5s` flush on page completion/turn, `beginBackgroundTask` flush on backgrounding, screen-appear pull cooldowns, `.readingDatabaseDidUpdate` reload in `ReadingDayDetailView`, and `FirebaseEmailAuth.Failure` error mapping. Adaptive idle polling interval backs off `30s -> 60s -> 120s`.
+
 ## 2026-12-02 — Firebase mobile progress sync
 
 - Add opt-in Firebase email/password authentication and Firestore sync for account-scoped Khatma and memorization progress.

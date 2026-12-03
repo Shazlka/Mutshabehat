@@ -11,7 +11,9 @@ struct FirebaseEmailAuth {
         let expires: Int
     }
 
-    enum Failure: Error { case invalidCredentials, expired, unavailable }
+    enum Failure: Error, Equatable {
+        case invalidCredentials, invalidEmail, weakPassword, emailExists, rateLimited, userDisabled, expired, unavailable
+    }
 
     let key: String
     let send: Send
@@ -76,14 +78,34 @@ struct FirebaseEmailAuth {
         }
         let (status, data) = try await send(url, body, contentType)
         if status == 200 { return data }
-        if status == 400 || status == 401 {
-            if !refreshing { throw Failure.invalidCredentials }
-            let error = ((try? JSONSerialization.jsonObject(with: data)) as? [String: Any])?["error"] as? [String: Any]
-            let code = error?["message"] as? String ?? ""
+        throw Self.failure(status: status, data: data, refreshing: refreshing)
+    }
+
+    private static func failure(status: Int, data: Data, refreshing: Bool) -> Failure {
+        let error = ((try? JSONSerialization.jsonObject(with: data)) as? [String: Any])?["error"] as? [String: Any]
+        let raw = (error?["message"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let code = raw.split(separator: ":", maxSplits: 1).first.map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
+        if refreshing {
             if ["TOKEN_EXPIRED", "USER_DISABLED", "USER_NOT_FOUND", "INVALID_REFRESH_TOKEN"].contains(code) {
-                throw Failure.expired
+                return .expired
             }
+            return .unavailable
         }
-        throw Failure.unavailable
+        switch code {
+        case "EMAIL_EXISTS":
+            return .emailExists
+        case "INVALID_EMAIL", "MISSING_EMAIL":
+            return .invalidEmail
+        case "WEAK_PASSWORD":
+            return .weakPassword
+        case "TOO_MANY_ATTEMPTS_TRY_LATER":
+            return .rateLimited
+        case "USER_DISABLED":
+            return .userDisabled
+        case "OPERATION_NOT_ALLOWED", "API_KEY_INVALID", "INVALID_API_KEY":
+            return .unavailable
+        default:
+            return (status == 400 || status == 401) ? .invalidCredentials : .unavailable
+        }
     }
 }

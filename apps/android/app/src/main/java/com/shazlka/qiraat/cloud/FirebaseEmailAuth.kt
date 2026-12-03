@@ -8,6 +8,7 @@ import java.net.URLEncoder
 internal class FirebaseEmailAuth(private val key: String, private val transport: HttpTransport = UrlConnectionTransport) {
     data class Credential(val uid: String, val tokens: JSONObject)
     class SessionExpired : IllegalStateException()
+    class InvalidCredentials : IllegalStateException()
 
     suspend fun signIn(email: String, password: String, create: Boolean): Credential {
         val endpoint = if (create) "signUp" else "signInWithPassword"
@@ -22,6 +23,11 @@ internal class FirebaseEmailAuth(private val key: String, private val transport:
             contentType = "application/x-www-form-urlencoded", refreshing = true)
         require(value.getString("project_id") in setOf("194343406194", "qiraat-mobile-sync"))
         return credential(value, "user_id", "id_token", "refresh_token", "expires_in")
+    }
+
+    suspend fun sendVerification(idToken: String) {
+        val body = JSONObject().put("requestType", "VERIFY_EMAIL").put("idToken", idToken)
+        request("https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode", body.toString())
     }
 
     suspend fun sendReset(email: String) {
@@ -45,6 +51,9 @@ internal class FirebaseEmailAuth(private val key: String, private val transport:
         if (reply.status == 200) return@withContext JSONObject(reply.body)
         val code = runCatching { JSONObject(reply.body).getJSONObject("error").getString("message") }.getOrDefault("")
         if (recovery && code == "EMAIL_NOT_FOUND") return@withContext JSONObject()
+        if ((reply.status == 400 || reply.status == 401) && !refreshing) {
+            throw InvalidCredentials()
+        }
         if (refreshing && code in setOf("TOKEN_EXPIRED", "USER_DISABLED", "USER_NOT_FOUND", "INVALID_REFRESH_TOKEN")) {
             throw SessionExpired()
         }

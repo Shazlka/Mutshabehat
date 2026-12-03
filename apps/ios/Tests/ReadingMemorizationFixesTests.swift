@@ -1,6 +1,7 @@
 import Foundation
 import MushafCore
 import SQLite3
+import UIKit
 import XCTest
 @testable import Mutshabehat
 
@@ -153,5 +154,22 @@ final class ReadingMemorizationFixesTests: XCTestCase {
         XCTAssertEqual(formatter.calendar.identifier, .gregorian)
         let key = formatter.string(from: Date(timeIntervalSince1970: 1_700_000_000))
         XCTAssertNotNil(key.range(of: #"^[0-9]{4}-[0-9]{2}-[0-9]{2}$"#, options: .regularExpression))
+    }
+
+    @MainActor
+    func testHorizontalPanBlocksSimultaneousAndNavigationPopPans() {
+        let coordinator = HorizontalPanGesture.Coordinator()
+        let rowPan = UIPanGestureRecognizer()
+        let navPopPan = UIPanGestureRecognizer()
+        let edgePopPan = UIScreenEdgePanGestureRecognizer()
+        let tap = UITapGestureRecognizer()
+        let longPress = UILongPressGestureRecognizer()
+
+        XCTAssertFalse(coordinator.gestureRecognizer(rowPan, shouldRecognizeSimultaneouslyWith: navPopPan))
+        XCTAssertFalse(coordinator.gestureRecognizer(rowPan, shouldRecognizeSimultaneouslyWith: edgePopPan))
+        XCTAssertTrue(coordinator.gestureRecognizer(rowPan, shouldBeRequiredToFailBy: navPopPan))
+        XCTAssertTrue(coordinator.gestureRecognizer(rowPan, shouldBeRequiredToFailBy: edgePopPan))
+        XCTAssertFalse(coordinator.gestureRecognizer(rowPan, shouldBeRequiredToFailBy: tap))
+        XCTAssertFalse(coordinator.gestureRecognizer(rowPan, shouldBeRequiredToFailBy: longPress))
     }
 }

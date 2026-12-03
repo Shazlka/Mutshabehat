@@ -17,7 +17,10 @@ final class MushafLibrary {
     let cloudAccount: CloudAccount?
     let accountDirectory: URL?
     let readingDatabase: QuranReadingDatabase
-    lazy var readingTracker = accountDirectory == nil ? ReadingTracker.shared : ReadingTracker(database: readingDatabase)
+    private lazy var cloudReadingSync = CloudAccountReadingSync(account: cloudAccount, library: self)
+    lazy var readingTracker = accountDirectory == nil
+        ? ReadingTracker.shared
+        : ReadingTracker(database: readingDatabase, sync: cloudReadingSync)
     let database: MushafDatabase
     let fonts: QCFFontStore
     let surahs: [Surah]
@@ -143,6 +146,7 @@ final class MushafLibrary {
         let live = QiraatLiveSync.overlayDirectory
         qiraat = qiraatStore ?? (try? QiraatStore(directory: imported, overlayDirectory: live))
             ?? bundle.url(forResource: "Qiraat", withExtension: nil).flatMap { try? QiraatStore(directory: $0, overlayDirectory: live) }
+        cloudAccount?.attach(library: self)
     }
 
     private static var didRegisterHafsFont = false
@@ -243,5 +247,24 @@ final class MushafLibrary {
         if !keepLivePages { QiraatStore.removeLivePages(in: overlayDirectory) }
         qiraat = replacement
         NotificationCenter.default.post(name: .qiraatDatabaseDidUpdate, object: nil)
+    }
+}
+
+@MainActor
+private final class CloudAccountReadingSync: ReadingSyncing {
+    weak var account: CloudAccount?
+    weak var library: MushafLibrary?
+
+    init(account: CloudAccount?, library: MushafLibrary?) {
+        self.account = account
+        self.library = library
+    }
+
+    func scheduleDebouncedReadingPush() {
+        account?.scheduleSync(.khatma, library: library, delay: 10.0, coalesceWithoutReset: true)
+    }
+
+    func pushReadingToICloud() {
+        account?.scheduleSync(.khatma, library: library, delay: 1.5, coalesceWithoutReset: false)
     }
 }

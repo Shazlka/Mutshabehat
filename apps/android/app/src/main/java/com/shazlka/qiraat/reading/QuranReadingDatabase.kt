@@ -683,8 +683,12 @@ class QuranReadingDatabase private constructor(
     }
 
     @Synchronized
-    fun cloudSnapshot(replacement: ProgressSnapshot? = null): ProgressSnapshot {
-        if (replacement != null) ProgressDataset.KHATMA.replace(db, replacement)
+    fun cloudSnapshot(replacement: ProgressSnapshot? = null): ProgressSnapshot =
+        applyCloudChanges(replacement, current = null)
+
+    @Synchronized
+    fun applyCloudChanges(replacement: ProgressSnapshot?, current: ProgressSnapshot?): ProgressSnapshot {
+        if (replacement != null) ProgressDataset.KHATMA.replace(db, replacement, current)
         return ProgressDataset.KHATMA.capture(db)
     }
 

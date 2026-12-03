@@ -29,6 +29,7 @@ Usage:
 import argparse
 import os
 import re
+import shutil
 import subprocess
 import tempfile
 import zipfile
@@ -40,14 +41,30 @@ CLOUD = "com/shazlka/qiraat/cloud"
 READING = "com/shazlka/qiraat/reading"
 SDK = Path(os.environ.get("ANDROID_HOME", "/opt/homebrew/share/android-commandlinetools"))
 NEW_CLASSES = re.compile(
-    r"^(NativeSignIn|CloudAuth|HttpReply|HttpTransport|UrlConnectionTransport|LiveSync|SyncEngine|SnapshotIO|FirebaseProgress|FirebaseEmailAuth|FirebaseV13Bridge|"
+    r"^(NativeSignIn|CloudAuth|HttpReply|HttpTransport|UrlConnectionTransport|LiveSync|SyncEngine|SnapshotIO|"
+    r"FirebaseProgress|FirebaseEmailAuth|FirebaseV13Bridge|ProgressDelta|TableDelta|WireCompression|ProgressDeltaCodec|"
     r"ComposableSingletons\$NativeSignIn)"
 )
 READER_CLASSES = re.compile(r"^ReaderChromeTap")
 READING_CLASSES = re.compile(r"^(KhatmaStats|KhatmaTier|KhatmaHeat|KhatmaChart|KhatmaPlace|ComposableSingletons\$KhatmaStats)")
 
 
+def tool_env():
+    env = os.environ.copy()
+    if not env.get("JAVA_HOME"):
+        for candidate in (
+            "/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home",
+            "/opt/homebrew/opt/openjdk/libexec/openjdk.jdk/Contents/Home",
+        ):
+            if os.path.isdir(candidate):
+                env["JAVA_HOME"] = candidate
+                env["PATH"] = f"{candidate}/bin:" + env.get("PATH", "")
+                break
+    return env
+
+
 def run(*args, **kwargs):
+    kwargs.setdefault("env", tool_env())
     subprocess.run([str(a) for a in args], check=True, **kwargs)
 
 
@@ -224,7 +241,8 @@ def merge_new_classes(work, build_tools, android_jar):
         raise SystemExit("Run ./gradlew assembleDebug first: no compiled sign-in / statistics classes found")
     out = work / "newdex"
     out.mkdir()
-    run(build_tools / "d8", "--release", "--min-api", "26", "--lib", android_jar, "--output", out, *files)
+    d8_tool = shutil.which("d8") or str(build_tools / "d8")
+    run(d8_tool, "--release", "--min-api", "26", "--lib", android_jar, "--output", out, *files)
     return (out / "classes.dex").read_bytes()
 
 
@@ -298,38 +316,81 @@ def assemble(base, replacements, additions, destination):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--base", type=Path, required=True, help="the approved Qiraat Cloud Sync APK")
-    parser.add_argument("--apktool", type=Path, required=True, help="apktool jar")
+    parser.add_argument("--base", type=Path, required=True, help="the approved Qiraat Cloud Sync APK (v4 or v13 Firebase)")
+    parser.add_argument("--apktool", type=Path, required=False, help="apktool jar (required only when --base has no classes12.dex)")
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--java", type=Path, default=Path("java"))
     parser.add_argument("--build-tools", type=Path, default=next(iter(sorted((SDK / "build-tools").glob("*"))[-1:]), None))
     parser.add_argument("--android-jar", type=Path, default=SDK / "platforms/android-35/android.jar")
     parser.add_argument("--keystore", type=Path, default=Path.home() / ".android/debug.keystore")
     args = parser.parse_args()
-    apktool = (args.java, "-jar", args.apktool)
 
     with tempfile.TemporaryDirectory(prefix="qiraat-v4-patch-") as directory:
         work = Path(directory)
         with zipfile.ZipFile(args.base) as source:
-            if "classes12.dex" in source.namelist():
-                raise SystemExit("classes12.dex already exists in the base APK")
-        cloud = decode_shard(args.base, 6, work, apktool)
-        main_shard = decode_shard(args.base, 5, work, apktool)
-        reading = decode_shard(args.base, 9, work, apktool)
-        reader = decode_shard(args.base, 3, work, apktool)
-        patch_cloud(cloud)
-        patch_main(main_shard)
-        patch_reading(reading)
-        patch_reader(reader)
-        replacements = {
-            "classes5.dex": build_shard(main_shard, work, apktool),
-            "classes6.dex": build_shard(cloud, work, apktool),
-            "classes9.dex": build_shard(reading, work, apktool),
-            "classes3.dex": build_shard(reader, work, apktool),
-        }
-        additions = {"classes12.dex": merge_new_classes(work, args.build_tools, args.android_jar)}
-        (work / "classes12.dex").write_bytes(additions["classes12.dex"])
-        check_packaged(work, [cloud, main_shard, reading, reader], work / "classes12.dex", args.build_tools, args.base)
+            entries = source.namelist()
+            has_classes12 = "classes12.dex" in entries
+        new_dex = merge_new_classes(work, args.build_tools, args.android_jar)
+        (work / "classes12.dex").write_bytes(new_dex)
+        if has_classes12:
+            # Upgrading an already-patched v13 APK (e.g. Qiraat-v13-Firebase-Performance.apk):
+            # shards classes3/5/6/9 already carry the Firebase hooks, so only classes12.dex is replaced.
+            new_classes, new_methods = dex_classes(args.build_tools, work / "classes12.dex")
+            base_classes, base_methods = set(), set()
+            called_into_12 = set()
+            with zipfile.ZipFile(args.base) as source:
+                for entry in entries:
+                    if re.fullmatch(r"classes\d*\.dex", entry) and entry != "classes12.dex":
+                        target = work / f"base-{entry}"
+                        target.write_bytes(source.read(entry))
+                        fc, fm = dex_classes(args.build_tools, target)
+                        base_classes |= fc
+                        base_methods |= fm
+                        if entry in {"classes3.dex", "classes5.dex", "classes6.dex", "classes9.dex"}:
+                            dump = subprocess.run(
+                                [str(args.build_tools / "dexdump"), "-d", str(target)],
+                                capture_output=True, text=True, errors="replace",
+                            ).stdout
+                            for owner, name, proto in re.findall(r",\s*(L[^;\s]+;)\.([^:\s]+):(\([^)]*\)\S+)\s+//\s+method@", dump):
+                                if owner in new_classes:
+                                    called_into_12.add((owner, name, proto))
+            missing_in_12 = sorted(called_into_12 - new_methods)
+            if missing_in_12:
+                raise SystemExit("base APK calls members missing from new classes12.dex:\n  " + "\n  ".join(f"{o}.{n}{p}" for o, n, p in missing_in_12))
+            dump12 = subprocess.run([str(args.build_tools / "dexdump"), "-d", str(work / "classes12.dex")],
+                                    capture_output=True, text=True, errors="replace").stdout
+            problems = set()
+            for owner, name, proto in re.findall(r",\s*(L[^;\s]+;)\.([^:\s]+):(\([^)]*\)\S+)\s+//\s+method@", dump12):
+                if owner in new_classes or name in {"ordinal", "name", "hashCode", "equals", "toString", "compareTo", "getClass"}:
+                    continue
+                if owner.startswith(("Lcom/shazlka/", "Landroidx/", "Lkotlin/", "Lkotlinx/")):
+                    if (owner, name, proto) not in base_methods and (owner, name, proto) not in new_methods:
+                        if owner not in base_classes or owner.startswith("Lcom/shazlka/"):
+                            problems.add(f"{owner}.{name}{proto}")
+            if problems:
+                raise SystemExit("the new classes12.dex calls members missing from base APK:\n  " + "\n  ".join(sorted(problems)))
+            replacements = {"classes12.dex": new_dex}
+            additions = {}
+        else:
+            if not args.apktool:
+                raise SystemExit("--apktool is required when --base does not already contain classes12.dex")
+            apktool = (args.java, "-jar", args.apktool)
+            cloud = decode_shard(args.base, 6, work, apktool)
+            main_shard = decode_shard(args.base, 5, work, apktool)
+            reading = decode_shard(args.base, 9, work, apktool)
+            reader = decode_shard(args.base, 3, work, apktool)
+            patch_cloud(cloud)
+            patch_main(main_shard)
+            patch_reading(reading)
+            patch_reader(reader)
+            replacements = {
+                "classes5.dex": build_shard(main_shard, work, apktool),
+                "classes6.dex": build_shard(cloud, work, apktool),
+                "classes9.dex": build_shard(reading, work, apktool),
+                "classes3.dex": build_shard(reader, work, apktool),
+            }
+            additions = {"classes12.dex": new_dex}
+            check_packaged(work, [cloud, main_shard, reading, reader], work / "classes12.dex", args.build_tools, args.base)
         unsigned, aligned = work / "unsigned.apk", work / "aligned.apk"
         assemble(args.base, replacements, additions, unsigned)
         run(args.build_tools / "zipalign", "-P", "16", "-f", "4", unsigned, aligned)

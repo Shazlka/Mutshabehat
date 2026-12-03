@@ -12,9 +12,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -54,6 +56,18 @@ class MainActivity : ComponentActivity() {
                 factory = ViewModelProvider.AndroidViewModelFactory.getInstance(application),
             )
             val preparing = cloudAccount.preparing
+            val lifecycleOwner = LocalLifecycleOwner.current
+            DisposableEffect(lifecycleOwner, model, accountId, preparing) {
+                if (accountId == null || preparing) return@DisposableEffect onDispose {}
+                val observer = LifecycleEventObserver { _, event ->
+                    if (event == Lifecycle.Event.ON_PAUSE) {
+                        model.flushDwellForBackground()
+                        cloudAccount.flushPendingSync(model)
+                    }
+                }
+                lifecycleOwner.lifecycle.addObserver(observer)
+                onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+            }
             LaunchedEffect(model, preparing) {
                 if (accountId == null || preparing) return@LaunchedEffect
                 repeatOnLifecycle(Lifecycle.State.RESUMED) {
@@ -67,6 +81,11 @@ class MainActivity : ComponentActivity() {
                                 else -> true to null
                             }
                         },
+                        schedule = { dataset, delayMs, coalesce ->
+                            cloudAccount.scheduleSync(model, dataset, delayMs, coalesce)
+                        },
+                        flush = { cloudAccount.flushPendingSync(model) },
+                        screenSync = { dataset -> cloudAccount.syncOnScreenAppear(model, dataset) },
                     ) {
                         while (isActive) {
                             cloudAccount.sync(model)

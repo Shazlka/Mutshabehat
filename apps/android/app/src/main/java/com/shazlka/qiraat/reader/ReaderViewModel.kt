@@ -152,9 +152,17 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
 
                     readingDb = QuranReadingDatabase.open(progressFile("mushaf_reading.sqlite"))
                     quranIndex = QuranIndex.load(db)
-                    readingTracker = ReadingTracker(readingDb, viewModelScope)
+                    readingTracker = ReadingTracker(readingDb, viewModelScope).apply {
+                        if (cloudDirectory != null) {
+                            onDataChanged = { immediate -> com.shazlka.qiraat.cloud.LiveSync.scheduleKhatmaSync(coalesce = !immediate) }
+                        }
+                    }
                     memorizationDb = SQLiteMemorizationDatabase.open(progressFile("mushaf_memorization.sqlite"))
-                    memorizationStore = MemorizationStore(memorizationDb, quranIndex)
+                    memorizationStore = MemorizationStore(memorizationDb, quranIndex).apply {
+                        if (cloudDirectory != null) {
+                            onDataChanged = { com.shazlka.qiraat.cloud.LiveSync.scheduleMemorizationSync() }
+                        }
+                    }
                     backupService = BackupService(memorizationStore, readingDb, mutshabehatStore)
                 }
             }.onSuccess {
@@ -195,6 +203,18 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
         val ayah = database?.ayahLayout()?.firstOrNull { it.page == page }?.key ?: AyahKey(1, 1)
         readingTracker.togglePageBookmark(page, ayah.surah, ayah.ayah)
         isCurrentPageBookmarked = readingTracker.isPageBookmarked(page)
+    }
+
+    fun refreshBookmarkState() {
+        if (::readingTracker.isInitialized) {
+            isCurrentPageBookmarked = readingTracker.isPageBookmarked(currentPageNumber)
+        }
+    }
+
+    fun flushDwellForBackground() {
+        if (::readingTracker.isInitialized) {
+            readingTracker.flushCurrentPageDwell()
+        }
     }
 
     fun updateAppearance(newAppearance: MushafAppearance) {

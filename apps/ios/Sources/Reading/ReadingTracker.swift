@@ -193,8 +193,10 @@ final class ReadingTracker: ObservableObject {
             let targetCount = Int(Double(total) * ratio)
             if targetCount > creditedAyahsCount {
                 let ayahsToCredit = Array(currentPageAyahs.prefix(targetCount))
-                recordEarnedAyahs(ayahsToCredit, page: page, library: library, isFullPage: false, seconds: dwellSeconds)
-                creditedAyahsCount = targetCount
+                if recordEarnedAyahs(ayahsToCredit, page: page, library: library, isFullPage: false, seconds: dwellSeconds) {
+                    creditedAyahsCount = targetCount
+                    sync.pushReadingToICloud()
+                }
             }
         }
     }
@@ -235,6 +237,8 @@ final class ReadingTracker: ObservableObject {
             // Check Khatma completion (100%)
             if totalAyahsRead >= cachedTotalQuranAyahs {
                 triggerKhatmaCompletion()
+            } else if isFullPage {
+                sync.pushReadingToICloud()
             } else {
                 sync.scheduleDebouncedReadingPush()
             }

@@ -116,9 +116,126 @@ enum ProgressDataset: String, CaseIterable {
     }
 
     static func fingerprint(_ snapshot: ProgressSnapshot) throws -> String {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = .sortedKeys
-        return SHA256.hash(data: try encoder.encode(snapshot)).map { String(format: "%02x", $0) }.joined()
+        canonicalFingerprint(snapshot, sortedKeys: true, escapeSlash: false)
+    }
+
+    static func canonicalJson(_ snapshot: ProgressSnapshot, sortedKeys: Bool = true, escapeSlash: Bool = false) -> String {
+        var out = "{"
+        let keys = sortedKeys ? snapshot.keys.sorted() : Array(snapshot.keys)
+        for (tableIdx, table) in keys.enumerated() {
+            if tableIdx > 0 { out.append(",") }
+            appendJsonString(table, to: &out, escapeSlash: escapeSlash)
+            out.append(":[")
+            let rows = snapshot[table] ?? []
+            for (rowIdx, row) in rows.enumerated() {
+                if rowIdx > 0 { out.append(",") }
+                out.append("[")
+                for (colIdx, cell) in row.enumerated() {
+                    if colIdx > 0 { out.append(",") }
+                    if let cell {
+                        appendJsonString(cell, to: &out, escapeSlash: escapeSlash)
+                    } else {
+                        out.append("null")
+                    }
+                }
+                out.append("]")
+            }
+            out.append("]")
+        }
+        out.append("}")
+        return out
+    }
+
+    private static func appendJsonString(_ value: String, to out: inout String, escapeSlash: Bool) {
+        out.append("\"")
+        for scalar in value.unicodeScalars {
+            switch scalar.value {
+            case 0x22: out.append("\\\"")
+            case 0x5C: out.append("\\\\")
+            case 0x2F where escapeSlash: out.append("\\/")
+            case 0x08: out.append("\\b")
+            case 0x0C: out.append("\\f")
+            case 0x0A: out.append("\\n")
+            case 0x0D: out.append("\\r")
+            case 0x09: out.append("\\t")
+            case 0x00..<0x20:
+                out.append(String(format: "\\u%04x", scalar.value))
+            default:
+                out.unicodeScalars.append(scalar)
+            }
+        }
+        out.append("\"")
+    }
+
+    static func canonicalFingerprint(_ snapshot: ProgressSnapshot, sortedKeys: Bool = true, escapeSlash: Bool = false) -> String {
+        let json = canonicalJson(snapshot, sortedKeys: sortedKeys, escapeSlash: escapeSlash)
+        return SHA256.hash(data: Data(json.utf8)).map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// Writes only the rows that changed between `current` and `target` in one SQLite transaction.
+    /// Falls back to full table replacement when no prior snapshot exists or when most rows changed.
+    func applyChanges(from current: ProgressSnapshot?, to target: ProgressSnapshot, in db: OpaquePointer) throws {
+        guard let current else {
+            try replace(target, in: db)
+            return
+        }
+        let delta = try diff(from: current, to: target)
+        if delta.isEmpty { return }
+        let changedRows = delta.tables.values.reduce(0) { $0 + $1.upserts.count + $1.deletes.count }
+        let totalRows = max(1, target.values.reduce(0) { $0 + $1.count })
+        if changedRows * 2 > totalRows && totalRows > 50 {
+            try replace(target, in: db)
+            return
+        }
+        try validate(target)
+        try check(sqlite3_exec(db, "BEGIN IMMEDIATE", nil, nil, nil))
+        do {
+            for table in tables.reversed() {
+                guard let keys = delta.tables[table]?.deletes, !keys.isEmpty,
+                      let pkCols = Self.primaryKeyColumns[table],
+                      let colNames = Self.columns[table] else { continue }
+                let clause = pkCols.map { "\"\(colNames[$0])\" = ?" }.joined(separator: " AND ")
+                let sql = "DELETE FROM \(table) WHERE \(clause)"
+                for key in keys {
+                    var statement: OpaquePointer?
+                    defer { sqlite3_finalize(statement) }
+                    try check(sqlite3_prepare_v2(db, sql, -1, &statement, nil))
+                    for (idx, val) in key.enumerated() {
+                        let slot = Int32(idx + 1)
+                        if let val {
+                            try check(sqlite3_bind_text(statement, slot, val, -1, unsafeBitCast(-1, to: sqlite3_destructor_type.self)))
+                        } else {
+                            try check(sqlite3_bind_null(statement, slot))
+                        }
+                    }
+                    try check(sqlite3_step(statement), expected: SQLITE_DONE)
+                }
+            }
+            for table in tables {
+                guard let upserts = delta.tables[table]?.upserts, !upserts.isEmpty,
+                      let colNames = Self.columns[table] else { continue }
+                let placeholders = Array(repeating: "?", count: colNames.count).joined(separator: ",")
+                let sql = "INSERT OR REPLACE INTO \(table) (\(Self.list(table))) VALUES (\(placeholders))"
+                for row in upserts {
+                    var statement: OpaquePointer?
+                    defer { sqlite3_finalize(statement) }
+                    try check(sqlite3_prepare_v2(db, sql, -1, &statement, nil))
+                    for (idx, val) in row.enumerated() {
+                        let slot = Int32(idx + 1)
+                        if let val {
+                            try check(sqlite3_bind_text(statement, slot, val, -1, unsafeBitCast(-1, to: sqlite3_destructor_type.self)))
+                        } else {
+                            try check(sqlite3_bind_null(statement, slot))
+                        }
+                    }
+                    try check(sqlite3_step(statement), expected: SQLITE_DONE)
+                }
+            }
+            try check(sqlite3_exec(db, "COMMIT", nil, nil, nil))
+        } catch {
+            sqlite3_exec(db, "ROLLBACK", nil, nil, nil)
+            throw error
+        }
     }
 
     private func check(_ status: Int32, expected: Int32 = SQLITE_OK) throws {
@@ -127,21 +244,33 @@ enum ProgressDataset: String, CaseIterable {
 }
 
 extension QuranReadingDatabase {
-    func cloudSnapshot(replacing snapshot: ProgressSnapshot? = nil) throws -> ProgressSnapshot {
+    func cloudSnapshot(replacing snapshot: ProgressSnapshot? = nil, current: ProgressSnapshot? = nil) throws -> ProgressSnapshot {
         lock.lock()
         defer { lock.unlock() }
         guard let db else { throw CloudError.invalidData }
-        if let snapshot { try ProgressDataset.khatma.replace(snapshot, in: db) }
+        if let snapshot {
+            if let current {
+                try ProgressDataset.khatma.applyChanges(from: current, to: snapshot, in: db)
+            } else {
+                try ProgressDataset.khatma.replace(snapshot, in: db)
+            }
+        }
         return try ProgressDataset.khatma.capture(db)
     }
 }
 
 extension MemorizationDatabase {
-    func cloudSnapshot(replacing snapshot: ProgressSnapshot? = nil) throws -> ProgressSnapshot {
+    func cloudSnapshot(replacing snapshot: ProgressSnapshot? = nil, current: ProgressSnapshot? = nil) throws -> ProgressSnapshot {
         lock.lock()
         defer { lock.unlock() }
         let db = try writableDatabaseLocked()
-        if let snapshot { try ProgressDataset.memorization.replace(snapshot, in: db) }
+        if let snapshot {
+            if let current {
+                try ProgressDataset.memorization.applyChanges(from: current, to: snapshot, in: db)
+            } else {
+                try ProgressDataset.memorization.replace(snapshot, in: db)
+            }
+        }
         return try ProgressDataset.memorization.capture(db)
     }
 }

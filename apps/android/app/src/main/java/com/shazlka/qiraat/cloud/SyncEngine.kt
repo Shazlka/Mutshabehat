@@ -42,6 +42,31 @@ object SyncEngine {
 
     /** A cheap fingerprint of each dataset's database files (size and modification time) at the last completed pass. */
     private val stamps = mutableMapOf<String, Long?>()
+    private val cachedManifests = mutableMapOf<String, FirebaseProgress.Manifest>()
+    private var allowV2Writes = true
+    private var consecutiveNoChangePolls = 0
+
+    internal fun nextPollIntervalMs(): Long = when {
+        consecutiveNoChangePolls < 2 -> 30_000L
+        consecutiveNoChangePolls < 5 -> 60_000L
+        else -> 120_000L
+    }
+
+    internal fun noteLocalChange() {
+        consecutiveNoChangePolls = 0
+    }
+
+    /** Locally mutated datasets whose SQLite files differ from the last completed sync stamp (pure local stat, zero network). */
+    internal fun pendingLocalDatasets(account: Any, model: Any): List<ProgressDataset> {
+        if (!isSignedIn(account) || flag(account, "getPreparing")) return emptyList()
+        val directory = call(account, "getDirectory") as? File ?: return emptyList()
+        return ProgressDataset.values().filter { item ->
+            val cacheKey = "${directory.absolutePath}/${item.path}"
+            val previous = stamps[cacheKey] ?: return@filter false
+            val current = stamp(model, item) ?: return@filter false
+            current != previous
+        }
+    }
 
     private fun stamp(model: Any, item: ProgressDataset): Long? = runCatching {
         val store = checkNotNull(call(model, if (item == ProgressDataset.KHATMA) "getReadingDb" else "getMemorizationDb"))
@@ -76,18 +101,66 @@ object SyncEngine {
         setState(account, "setError", String::class.java, null)
         var failure: String? = null
         try {
+            val uid = call(account, "getId") as? String
+            val firebase = if (uid != null && FirebaseV13Bridge.enabled(account)) {
+                FirebaseProgress(uid, { forceRefresh ->
+                    if (call(account, "getId") != uid) throw SyncFailure(SIGN_IN)
+                    accessToken(account, forceRefresh)
+                }, transport)
+            } else null
+
+            // 1-read fast path across both datasets when idle.
+            if (firebase != null && dataset == null && !force && resolution == null && conflicts(account).isEmpty()) {
+                val metaRevs = runCatching { firebase.readMeta() }.getOrNull()
+                if (metaRevs != null) {
+                    val allIdle = ProgressDataset.values().all { item ->
+                        val cacheKey = "${directory.absolutePath}/${item.path}"
+                        val base = withContext(Dispatchers.IO) { readBaseline(File(directory, "${item.path}-baseline.json")) }
+                        val stamp = withContext(Dispatchers.IO) { stamp(model, item) }
+                        val hasCached = withContext(Dispatchers.IO) { snapshotCacheFile(directory, item).exists() }
+                        base != null && base.revision == (metaRevs[item] ?: 0) && stamp != null && stamps[cacheKey] == stamp && hasCached
+                    }
+                    if (allIdle) {
+                        touch(account)
+                        consecutiveNoChangePolls = (consecutiveNoChangePolls + 1).coerceAtMost(10)
+                        return true
+                    }
+                }
+            }
+
             val items = (dataset as? ProgressDataset)?.let(::listOf) ?: ProgressDataset.values().toList()
+            var anyChanged = false
             for (item in items) {
                 try {
-                    syncOne(account, model, item, (resolution as? Enum<*>)?.name, force, directory)
+                    var changed = false
+                    for (attempt in 0..1) {
+                        try {
+                            changed = syncOne(account, model, item, (resolution as? Enum<*>)?.name, force, directory, firebase)
+                            break
+                        } catch (race: FirebaseProgress.Changed) {
+                            if (attempt == 0 && !force && resolution == null) {
+                                cachedManifests.remove("${directory.absolutePath}/${item.path}")
+                                continue
+                            }
+                            throw SyncFailure(CHANGED)
+                        }
+                    }
+                    if (changed) anyChanged = true
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (error: Throwable) {
                     android.util.Log.w(TAG, "${item.path} failed: ${error.javaClass.simpleName}")
-                    failure = (error as? SyncFailure)?.text ?: (error.cause as? SyncFailure)?.text ?: FAILED
+                    failure = when {
+                        error is SyncFailure -> error.text
+                        error.cause is SyncFailure -> (error.cause as SyncFailure).text
+                        error is FirebaseProgress.Changed || error.cause is FirebaseProgress.Changed -> CHANGED
+                        else -> FAILED
+                    }
                     if (call(account, "getSession") == null) break
                 }
             }
+            consecutiveNoChangePolls = if (anyChanged) 0 else (consecutiveNoChangePolls + 1).coerceAtMost(10)
+            if (anyChanged) LiveSync.notifySynced()
         } finally {
             setState(account, "setError", String::class.java, failure)
             setState(account, "setBusy", java.lang.Boolean.TYPE, false)
@@ -99,18 +172,27 @@ object SyncEngine {
 
     private val refreshMutex = Mutex()
 
-    private suspend fun syncOne(account: Any, model: Any, item: ProgressDataset, choice: String?, force: Boolean, directory: File) {
+    private suspend fun syncOne(
+        account: Any,
+        model: Any,
+        item: ProgressDataset,
+        choice: String?,
+        force: Boolean,
+        directory: File,
+        sharedFirebase: FirebaseProgress? = null,
+    ): Boolean {
         val uid = call(account, "getId") as? String ?: throw SyncFailure(SIGN_IN)
-        val firebase = if (FirebaseV13Bridge.enabled(account)) {
+        val firebase = sharedFirebase ?: if (FirebaseV13Bridge.enabled(account)) {
             FirebaseProgress(uid, { forceRefresh ->
                 if (call(account, "getId") != uid) throw SyncFailure(SIGN_IN)
                 accessToken(account, forceRefresh)
-            })
+            }, transport)
         } else null
         var access = if (firebase == null) accessToken(account) else ""
         val endpoint = "${call(account, "getOrigin")}/v1/progress/${item.path}"
         val file = File(directory, "${item.path}-baseline.json")
         val base = withContext(Dispatchers.IO) { readBaseline(file) }
+        var cachedBase = withContext(Dispatchers.IO) { readCachedSnapshot(directory, item) }
         // While a conflict waits for an answer, only ask whether the cloud moved; do not download it again.
         val cacheKey = "${directory.absolutePath}/${item.path}"
         val openConflict = conflictRevisions[cacheKey]
@@ -119,66 +201,116 @@ object SyncEngine {
             openConflict != null -> openConflict
             else -> base?.revision ?: 0
         }
-        val remote = if (firebase != null) firebase.read(item, known) else {
+        val remoteRevision: Int
+        val remoteUnchanged: Boolean
+        var incoming: ProgressSnapshot?
+        if (firebase != null) {
+            val outcome = firebase.readResult(item, known, cachedBase)
+            outcome.manifest?.let { cachedManifests[cacheKey] = it }
+            remoteRevision = outcome.revision
+            remoteUnchanged = outcome.unchanged
+            incoming = outcome.snapshot
+        } else {
             val (result, currentAccess) = requestWithRefresh(account, access, "$endpoint?known=$known")
             access = currentAccess
-            result
+            remoteRevision = result.getInt("revision")
+            remoteUnchanged = result.optBoolean("unchanged")
+            incoming = withContext(Dispatchers.Default) { result.optJSONObject("snapshot")?.let(item::decode) }
         }
-        val remoteRevision = remote.getInt("revision")
 
-        // Nothing new in the cloud and nothing written on this device since the last pass: no need to read the whole
-        // database (a full khatma is tens of thousands of rows) every few seconds.
+        // Nothing new in the cloud and nothing written on this device since the last pass: skip reading SQLite.
         val stamp = withContext(Dispatchers.IO) { stamp(model, item) }
-        if (!force && choice == null && remote.optBoolean("unchanged") && stamp != null && stamps[cacheKey] == stamp &&
-            (base != null || openConflict != null)) {
+        if (!force && choice == null && remoteUnchanged && stamp != null && stamps[cacheKey] == stamp &&
+            ((base != null && cachedBase != null) || openConflict != null)) {
             if (openConflict == null) touch(account)
-            return
+            return false
         }
 
         val local = withContext(Dispatchers.IO) { snapshot(account, model, item, null) }
-        val hash = withContext(Dispatchers.Default) { item.fingerprint(local) }
-        val incoming = withContext(Dispatchers.Default) { remote.optJSONObject("snapshot")?.let(item::decode) }
+        val hash = withContext(Dispatchers.Default) { ProgressDeltaCodec.fingerprint(item, local) }
+        if (cachedBase == null && base != null && base.hash == hash) {
+            cachedBase = local
+            withContext(Dispatchers.IO) { writeCachedSnapshot(directory, item, local) }
+        }
         if (call(account, "getId") != uid) throw SyncFailure(SIGN_IN)
-        if (incoming != null) withContext(Dispatchers.IO) { rememberDeletions(directory, item, incoming) }
+        if (incoming != null) withContext(Dispatchers.IO) { rememberDeletions(directory, item, incoming!!) }
         val hasChanges = base?.let { it.hash != hash } ?: item.hasProgress(local)
 
-        if (remote.optBoolean("unchanged") && !hasChanges) {
+        if (remoteUnchanged && !hasChanges) {
             stamps[cacheKey] = stamp
             clearConflict(account, item, cacheKey)
             touch(account)
-            return
+            return false
         }
         val decision = choice?.takeIf { conflictRevisions[cacheKey] == remoteRevision }
         var revision = remoteRevision
-        var appliedHash = hash
+        var finalSnapshot = local
         val matches = incoming != null && withContext(Dispatchers.Default) { incoming == local }
         when {
             matches -> Unit
             incoming != null && (decision == "CLOUD" || !hasChanges) -> {
-                val applied = restore(account, model, item, uid, local, incoming)
-                appliedHash = withContext(Dispatchers.Default) { item.fingerprint(applied) }
+                finalSnapshot = restore(account, model, item, uid, local, incoming!!)
             }
             revision == 0 || decision == "DEVICE" || base?.revision == revision -> {
-                if (!hasChanges && revision == 0) return
-                val snapshot = withContext(Dispatchers.IO) { withCloudDeletions(directory, item, local) }
+                if (!hasChanges && revision == 0) return false
+                val outbound = withContext(Dispatchers.IO) { withCloudDeletions(directory, item, local) }
+                var previousForDelta = cachedBase
+                if (firebase != null && previousForDelta == null && revision > 0) {
+                    val fetched = firebase.readResult(item, 0, null)
+                    fetched.manifest?.let { cachedManifests[cacheKey] = it }
+                    if (fetched.revision == revision) previousForDelta = fetched.snapshot
+                }
+                finalSnapshot = outbound
                 revision = if (firebase != null) {
-                    val value = withContext(Dispatchers.Default) { item.encode(snapshot) }
-                    firebase.write(item, value, revision)
-                } else upload(account, item, snapshot, revision, endpoint, access)
+                    val out = firebase.writeDelta(item, outbound, previousForDelta, cachedManifests[cacheKey], revision, allowV2Writes)
+                    if (!out.usedV2) {
+                        allowV2Writes = false
+                        cachedManifests.remove(cacheKey)
+                    } else if (out.manifest != null) {
+                        cachedManifests[cacheKey] = out.manifest
+                    }
+                    out.revision
+                } else upload(account, item, outbound, revision, endpoint, access)
+            }
+            incoming != null && decision == null -> {
+                // Concurrent edits on both devices: 3-way semantic merge instead of dropping into a manual conflict.
+                val commonBase = cachedBase ?: ProgressDeltaCodec.emptySnapshot(item)
+                val merged = withContext(Dispatchers.Default) {
+                    ProgressDeltaCodec.merge(item, commonBase, local, incoming!!)
+                }
+                finalSnapshot = if (merged == local) local else restore(account, model, item, uid, local, merged)
+                if (merged != incoming) {
+                    val outbound = withContext(Dispatchers.IO) { withCloudDeletions(directory, item, finalSnapshot) }
+                    revision = if (firebase != null) {
+                        val out = firebase.writeDelta(item, outbound, incoming, cachedManifests[cacheKey], revision, allowV2Writes)
+                        if (!out.usedV2) {
+                            allowV2Writes = false
+                            cachedManifests.remove(cacheKey)
+                        } else if (out.manifest != null) {
+                            cachedManifests[cacheKey] = out.manifest
+                        }
+                        out.revision
+                    } else upload(account, item, outbound, revision, endpoint, access)
+                }
             }
             else -> {
                 conflictRevisions[cacheKey] = remoteRevision
                 stamps[cacheKey] = stamp
                 setConflict(account, item, incoming ?: emptyMap<String, List<List<String?>>>())
-                return
+                return true
             }
         }
-        withContext(Dispatchers.IO) { writeBaseline(file, revision, appliedHash) }
+        val appliedHash = withContext(Dispatchers.Default) { ProgressDeltaCodec.fingerprint(item, finalSnapshot) }
+        withContext(Dispatchers.IO) {
+            writeBaseline(file, revision, appliedHash)
+            writeCachedSnapshot(directory, item, finalSnapshot)
+        }
         // The database can change while the request is suspended. The next pass must fingerprint it
         // again before caching a stamp for the new revision.
         stamps.remove(cacheKey)
         clearConflict(account, item, cacheKey)
         touch(account)
+        return true
     }
 
     private suspend fun upload(
@@ -268,10 +400,34 @@ object SyncEngine {
         val merged = (cached + local.getValue("reading_deletions"))
             .sortedBy { it.lastOrNull().orEmpty() }
             .associateBy { it.dropLast(1) }
-        return local + ("reading_deletions" to merged.values.toList())
+        return local + ("reading_deletions" to ProgressDeltaCodec.sortRows(merged.values.toList()))
     }
 
     // MARK: Baseline
+
+    private fun snapshotCacheFile(directory: File, item: ProgressDataset) =
+        File(directory, "${item.path}-snapshot.bin")
+
+    private fun readCachedSnapshot(directory: File, item: ProgressDataset): ProgressSnapshot? = runCatching {
+        val raw = snapshotCacheFile(directory, item).takeIf { it.exists() }?.readBytes() ?: return null
+        val json = WireCompression.decompress(raw)
+        item.decode(JSONObject(String(json, Charsets.UTF_8)))
+    }.getOrNull()
+
+    private fun writeCachedSnapshot(directory: File, item: ProgressDataset, snapshot: ProgressSnapshot) {
+        runCatching {
+            val file = snapshotCacheFile(directory, item)
+            file.parentFile?.mkdirs()
+            val encoded = item.encode(snapshot).toString().toByteArray(Charsets.UTF_8)
+            val compressed = WireCompression.compress(encoded)
+            val tmp = File(file.parentFile, file.name + ".tmp")
+            tmp.writeBytes(compressed)
+            if (!tmp.renameTo(file)) {
+                file.delete()
+                tmp.renameTo(file)
+            }
+        }
+    }
 
     private fun readBaseline(file: File): Baseline? = runCatching {
         val value = JSONObject(file.readText())
@@ -507,13 +663,20 @@ object SyncEngine {
         val isKhatma = item == ProgressDataset.KHATMA
         val storeGetter = if (isKhatma) "getReadingDb" else "getMemorizationDb"
         val store = checkNotNull(call(model, storeGetter))
+        val applyChanges = store.javaClass.methods.firstOrNull {
+            it.name == "applyCloudChanges" && it.parameterTypes.size == 2
+        }
         val replace = store.javaClass.getMethod("cloudSnapshot", Map::class.java)
         @Suppress("UNCHECKED_CAST")
         val result = withContext(Dispatchers.IO) {
             synchronized(store) {
                 if (call(account, "getId") != uid || call(model, storeGetter) !== store) throw SyncFailure(CHANGED)
                 if (replace.invoke(store, null) != expected) throw SyncFailure(CHANGED)
-                replace.invoke(store, incoming) as ProgressSnapshot
+                if (applyChanges != null) {
+                    applyChanges.invoke(store, incoming, expected) as ProgressSnapshot
+                } else {
+                    replace.invoke(store, incoming) as ProgressSnapshot
+                }
             }
         }
         onMain {
@@ -523,6 +686,7 @@ object SyncEngine {
                 it.parameterCount == 0 && (it.name == "reload" || it.name == "reloadFromDatabase")
             }
             reload.invoke(tracker)
+            if (isKhatma) runCatching { optionalCall(model, "refreshBookmarkState") }
         }
         return result
     }

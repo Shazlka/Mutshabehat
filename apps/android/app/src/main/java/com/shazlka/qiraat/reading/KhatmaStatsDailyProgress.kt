@@ -17,18 +17,19 @@ internal fun loadDailyProgress(dbPath: String, index: QuranIndex): List<KhatmaSt
     SQLiteDatabase.openDatabase(dbPath, null, SQLiteDatabase.OPEN_READONLY).use { db ->
         return db.rawQuery(
             """
-            WITH entries AS (
+            WITH credits AS (
                 SELECT date(read_at, 'localtime') AS day, surah, ayah FROM khatma_read_ayahs
-                UNION ALL
-                SELECT date_string, NULL, NULL FROM reading_days
+            ), dates AS (
+                SELECT day FROM credits WHERE day IS NOT NULL
+                UNION SELECT date_string FROM reading_days
             )
-            SELECT e.day, e.surah, e.ayah, COALESCE(d.seconds_read, 0),
+            SELECT dates.day, c.surah, c.ayah, COALESCE(d.seconds_read, 0),
                    COALESCE(l.ayahs_read, 0), COALESCE(l.pages_read, 0)
-            FROM entries e
-            LEFT JOIN reading_days d ON d.date_string = e.day
-            LEFT JOIN reading_days_legacy l ON l.date_string = e.day
-            WHERE e.day IS NOT NULL
-            ORDER BY e.day DESC, e.surah, e.ayah
+            FROM dates
+            LEFT JOIN credits c ON c.day = dates.day
+            LEFT JOIN reading_days d ON d.date_string = dates.day
+            LEFT JOIN reading_days_legacy l ON l.date_string = dates.day
+            ORDER BY dates.day DESC, c.surah, c.ayah
             """.trimIndent(), null,
         ).use { cursor ->
             buildList {

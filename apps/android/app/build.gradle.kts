@@ -18,8 +18,8 @@ android {
         applicationId = "com.shazlka.qiraat"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = "0.4.3-native-auth"
+        versionCode = 6
+        versionName = "0.4.5-firebase-delta"
 
         for (name in listOf("QIRAAT_CLOUD_ORIGIN", "QIRAAT_CLOUD_ISSUER", "QIRAAT_CLOUD_CLIENT_ID")) {
             buildConfigField("String", name, publicConfig(name))
@@ -55,6 +55,7 @@ android {
         unitTests {
             isIncludeAndroidResources = true
             all {
+                it.maxHeapSize = "2048m"
                 val testHome = layout.buildDirectory.dir("robolectric-home").get().asFile
                 it.systemProperty("user.home", testHome.absolutePath)
                 it.doFirst { testHome.mkdirs() }

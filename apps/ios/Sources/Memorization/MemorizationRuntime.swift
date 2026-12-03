@@ -19,7 +19,13 @@ enum MemorizationRuntime {
             return store
         }
 #endif
-        return MemorizationStore(database: MemorizationDatabase(url: library.accountDirectory?.appending(path: "mushaf_memorization.sqlite")), index: index)
+        let store = MemorizationStore(database: MemorizationDatabase(url: library.accountDirectory?.appending(path: "mushaf_memorization.sqlite")), index: index)
+        if library.accountDirectory != nil, let account = library.cloudAccount {
+            store.onDataChanged = { [weak account, weak library] in
+                account?.scheduleSync(.memorization, library: library, delay: 1.5)
+            }
+        }
+        return store
     }
 
 #if DEBUG
