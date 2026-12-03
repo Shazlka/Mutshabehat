@@ -149,7 +149,7 @@ object SyncEngine {
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (error: Throwable) {
-                    android.util.Log.w(TAG, "${item.path} failed: ${error.javaClass.simpleName}")
+                    android.util.Log.w(TAG, "${item.path} failed: ${error.javaClass.simpleName}: ${error.message}", error)
                     failure = when {
                         error is SyncFailure -> error.text
                         error.cause is SyncFailure -> (error.cause as SyncFailure).text

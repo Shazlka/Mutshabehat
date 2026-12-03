@@ -157,11 +157,12 @@ final class ReadingMemorizationFixesTests: XCTestCase {
     }
 
     @MainActor
-    func testHorizontalPanBlocksSimultaneousAndNavigationPopPans() {
+    func testHorizontalPanBlocksNavigationPopWithoutBlockingScrollViews() {
         let coordinator = HorizontalPanGesture.Coordinator()
         let rowPan = UIPanGestureRecognizer()
         let navPopPan = UIPanGestureRecognizer()
         let edgePopPan = UIScreenEdgePanGestureRecognizer()
+        let scrollView = UIScrollView()
         let tap = UITapGestureRecognizer()
         let longPress = UILongPressGestureRecognizer()
 
@@ -169,6 +170,7 @@ final class ReadingMemorizationFixesTests: XCTestCase {
         XCTAssertFalse(coordinator.gestureRecognizer(rowPan, shouldRecognizeSimultaneouslyWith: edgePopPan))
         XCTAssertTrue(coordinator.gestureRecognizer(rowPan, shouldBeRequiredToFailBy: navPopPan))
         XCTAssertTrue(coordinator.gestureRecognizer(rowPan, shouldBeRequiredToFailBy: edgePopPan))
+        XCTAssertFalse(coordinator.gestureRecognizer(rowPan, shouldBeRequiredToFailBy: scrollView.panGestureRecognizer))
         XCTAssertFalse(coordinator.gestureRecognizer(rowPan, shouldBeRequiredToFailBy: tap))
         XCTAssertFalse(coordinator.gestureRecognizer(rowPan, shouldBeRequiredToFailBy: longPress))
     }

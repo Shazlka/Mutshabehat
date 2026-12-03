@@ -106,6 +106,10 @@ object SnapshotIO {
         }
     }
 
+    private fun bindTextOrNull(stmt: android.database.sqlite.SQLiteStatement, slot: Int, value: String?) {
+        if (value == null) stmt.bindNull(slot) else stmt.bindString(slot, value)
+    }
+
     @JvmStatic
     fun replace(dataset: ProgressDataset, db: SQLiteDatabase, snapshot: ProgressSnapshot) {
         replace(dataset, db, snapshot, current = null)
@@ -148,17 +152,62 @@ object SnapshotIO {
                         val upserts = delta.tables[table]?.upserts.orEmpty()
                         if (upserts.isEmpty()) continue
                         val names = columns.getValue(table)
-                        val stmt = db.compileStatement(
-                            "INSERT OR REPLACE INTO $table (${names.joinToString(", ") { "\"$it\"" }}) VALUES (${names.joinToString(",") { "?" }})",
+                        val pkCols = ProgressDeltaCodec.primaryKeyColumns.getValue(table)
+                        val pkSet = pkCols.toSet()
+                        val nonPkCols = names.indices.filter { it !in pkSet }
+                        val insertSql =
+                            "INSERT INTO $table (${names.joinToString(", ") { "\"$it\"" }}) VALUES (${names.joinToString(",") { "?" }})"
+                        val updateSql = if (nonPkCols.isEmpty() || pkCols.isEmpty()) null else {
+                            val sets = nonPkCols.joinToString(", ") { "\"${names[it]}\" = ?" }
+                            val where = pkCols.joinToString(" AND ") { "\"${names[it]}\" IS ?" }
+                            "UPDATE $table SET $sets WHERE $where"
+                        }
+                        val clearEventIdStmt = if (table == "memorization_events") {
+                            db.compileStatement("DELETE FROM memorization_events WHERE id = ? AND NOT (batch_id IS ? AND surah IS ? AND ayah IS ?)")
+                        } else null
+                        val updateStmt = updateSql?.let(db::compileStatement)
+                        val insertStmt = db.compileStatement(
+                            if (updateSql == null) "INSERT OR IGNORE INTO $table (${names.joinToString(", ") { "\"$it\"" }}) VALUES (${names.joinToString(",") { "?" }})"
+                            else insertSql,
                         )
-                        stmt.use {
+                        try {
                             for (row in upserts) {
                                 require(row.size == names.size)
                                 if (table == "memorization_meta") require(row.firstOrNull() in metadata)
-                                it.clearBindings()
-                                row.forEachIndexed { idx, v -> if (v == null) it.bindNull(idx + 1) else it.bindString(idx + 1, v) }
-                                it.executeInsert()
+                                if (clearEventIdStmt != null && row[0] != null) {
+                                    clearEventIdStmt.clearBindings()
+                                    bindTextOrNull(clearEventIdStmt, 1, row[0])
+                                    bindTextOrNull(clearEventIdStmt, 2, row[1])
+                                    bindTextOrNull(clearEventIdStmt, 3, row[2])
+                                    bindTextOrNull(clearEventIdStmt, 4, row[3])
+                                    clearEventIdStmt.executeUpdateDelete()
+                                }
+                                val updated = if (updateStmt != null) {
+                                    updateStmt.clearBindings()
+                                    var slot = 1
+                                    for (idx in nonPkCols) bindTextOrNull(updateStmt, slot++, row[idx])
+                                    for (idx in pkCols) bindTextOrNull(updateStmt, slot++, row[idx])
+                                    updateStmt.executeUpdateDelete() > 0
+                                } else false
+                                if (!updated) {
+                                    insertStmt.clearBindings()
+                                    row.forEachIndexed { idx, v -> bindTextOrNull(insertStmt, idx + 1, v) }
+                                    insertStmt.executeInsert()
+                                }
                             }
+                        } finally {
+                            clearEventIdStmt?.close()
+                            updateStmt?.close()
+                            insertStmt.close()
+                        }
+                    }
+                    for (table in writable) {
+                        val filter = if (table == "memorization_meta") " WHERE key IN (${metadata.joinToString(",") { "'$it'" }})" else ""
+                        val actual = db.rawQuery("SELECT COUNT(*) FROM $table$filter", null).use {
+                            it.moveToFirst(); it.getInt(0)
+                        }
+                        check(actual == snapshot.getValue(table).size) {
+                            "Post-upsert row count mismatch on $table: $actual != ${snapshot.getValue(table).size}"
                         }
                     }
                     db.setTransactionSuccessful()

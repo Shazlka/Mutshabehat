@@ -347,9 +347,10 @@ struct WeeklyStreakTrackerCard: View {
 
 // MARK: - Horizontal pan
 
-/// A UIKit pan that begins only when the finger moves mostly sideways. A vertical drag never starts it so the
-/// surrounding scroll view handles vertical scrolling without delay, while competing horizontal pans (including
-/// NavigationStack's interactive back-swipe) wait for it to fail and never run simultaneously with it.
+/// A UIKit pan that begins only when the finger moves mostly sideways while no enclosing scroll view is moving.
+/// The enclosing scroll view's pan recognizer never waits on it (keeping vertical scrolling instant and jank-free),
+/// while competing non-scroll horizontal pans (such as NavigationStack's interactive back-swipe) wait for it to fail
+/// and never run simultaneously with it.
 struct HorizontalPanGesture: UIGestureRecognizerRepresentable {
     /// Horizontal translation since the pan began.
     let onChanged: (CGFloat) -> Void
@@ -357,8 +358,21 @@ struct HorizontalPanGesture: UIGestureRecognizerRepresentable {
     let onEnded: (_ committed: Bool) -> Void
 
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        private static func hasMovingScrollView(from view: UIView?) -> Bool {
+            var current = view
+            while let candidate = current {
+                if let scrollView = candidate as? UIScrollView,
+                   scrollView.isDragging || scrollView.isDecelerating {
+                    return true
+                }
+                current = candidate.superview
+            }
+            return false
+        }
+
         func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
             guard let pan = gestureRecognizer as? UIPanGestureRecognizer else { return true }
+            if Self.hasMovingScrollView(from: pan.view) { return false }
             let velocity = pan.velocity(in: pan.view)
             return abs(velocity.x) > abs(velocity.y) * 1.5
         }
@@ -370,7 +384,9 @@ struct HorizontalPanGesture: UIGestureRecognizerRepresentable {
 
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
                                shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
-            other is UIPanGestureRecognizer
+            // Never delay a ScrollView's pan recognizer (that freezes vertical scrolling inside LazyVStack);
+            // only require non-scroll horizontal pans (NavigationStack back-swipe) to wait on this row swipe.
+            other is UIPanGestureRecognizer && !(other.view is UIScrollView)
         }
     }
 
@@ -460,9 +476,11 @@ struct SwipeableSurahProgressRow: View {
                         },
                         onEnded: { committed in
                             let triggered = committed && abs(dragOffset) >= actionThreshold
-                            withMotion {
-                                dragOffset = 0
-                                hasPassedThreshold = false
+                            if dragOffset != 0 || hasPassedThreshold {
+                                withMotion {
+                                    dragOffset = 0
+                                    hasPassedThreshold = false
+                                }
                             }
                             if triggered {
                                 UINotificationFeedbackGenerator().notificationOccurred(.success)

@@ -69,6 +69,46 @@ final class CloudProgressTests: XCTestCase {
         XCTAssertEqual(applied, updated)
     }
 
+    func testIncrementalSQLiteApplyChangesNeverTriggersCascadeDeleteWhenUpdatingKhatmaRows() throws {
+        let file = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).sqlite")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let db = QuranReadingDatabase(url: file)
+        let khatma = db.getOrCreateActiveKhatma()
+        _ = db.recordReadAyahs(khatmaId: khatma.id, items: [(1, 1, 1), (1, 2, 1), (1, 3, 1), (1, 4, 1)])
+        let initial = try db.cloudSnapshot()
+
+        // Android sends "0" instead of "0.0" for percent_complete; incremental update to khatmas must update in-place
+        // without firing ON DELETE CASCADE on khatma_read_ayahs.
+        var target = initial
+        target["khatmas"] = initial["khatmas"]?.map { row in
+            var copy = row
+            copy[5] = "0"
+            return copy
+        }
+        let after = try db.cloudSnapshot(replacing: target, current: initial)
+        XCTAssertEqual(after["khatma_read_ayahs"]?.count, 4)
+        XCTAssertEqual(after["khatma_read_ayahs"], initial["khatma_read_ayahs"])
+    }
+
+    func testIncrementalSQLiteApplyChangesPreservesMemorizationEventsWhenUpdatingBatch() throws {
+        let file = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).sqlite")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let db = MemorizationDatabase(url: file)
+        var initial = try db.cloudSnapshot()
+        initial["memorization_batches"] = [["batch-1", "100", "update", "الفاتحة", "{}", "2", "ios", "1", "2", nil, nil]]
+        initial["memorization_events"] = [
+            ["1", "batch-1", "1", "1", "100", nil, "2", nil, "3", nil, "{}"],
+            ["2", "batch-1", "1", "2", "100", nil, "2", nil, "3", nil, "{}"],
+        ]
+        _ = try db.cloudSnapshot(replacing: initial)
+
+        var target = initial
+        target["memorization_batches"] = [["batch-1", "100", "update", "الفاتحة (معدّل)", "{}", "2", "ios", "1", "2", nil, nil]]
+        let after = try db.cloudSnapshot(replacing: target, current: initial)
+        XCTAssertEqual(after["memorization_events"]?.count, 2)
+        XCTAssertEqual(after["memorization_batches"]?.first?[3], "الفاتحة (معدّل)")
+    }
+
     func testThreeWayMergeForMemorizationDeduplicatesEventIDsAndKeepsNewerAyah() throws {
         let base = ProgressDataset.memorization.emptySnapshot()
         var local = base

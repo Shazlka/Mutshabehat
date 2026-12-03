@@ -214,27 +214,81 @@ enum ProgressDataset: String, CaseIterable {
             for table in tables {
                 guard let upserts = delta.tables[table]?.upserts, !upserts.isEmpty,
                       let colNames = Self.columns[table] else { continue }
+                let pkCols = Self.primaryKeyColumns[table] ?? []
+                let pkSet = Set(pkCols)
+                let nonPkCols = colNames.indices.filter { !pkSet.contains($0) }
                 let placeholders = Array(repeating: "?", count: colNames.count).joined(separator: ",")
-                let sql = "INSERT OR REPLACE INTO \(table) (\(Self.list(table))) VALUES (\(placeholders))"
-                for row in upserts {
-                    var statement: OpaquePointer?
-                    defer { sqlite3_finalize(statement) }
-                    try check(sqlite3_prepare_v2(db, sql, -1, &statement, nil))
-                    for (idx, val) in row.enumerated() {
-                        let slot = Int32(idx + 1)
-                        if let val {
-                            try check(sqlite3_bind_text(statement, slot, val, -1, unsafeBitCast(-1, to: sqlite3_destructor_type.self)))
-                        } else {
-                            try check(sqlite3_bind_null(statement, slot))
-                        }
-                    }
-                    try check(sqlite3_step(statement), expected: SQLITE_DONE)
+                let insertSQL = "INSERT INTO \(table) (\(Self.list(table))) VALUES (\(placeholders))"
+                let updateSQL: String? = if nonPkCols.isEmpty || pkCols.isEmpty {
+                    nil
+                } else {
+                    "UPDATE \(table) SET \(nonPkCols.map { "\"\(colNames[$0])\" = ?" }.joined(separator: ", ")) WHERE \(pkCols.map { "\"\(colNames[$0])\" IS ?" }.joined(separator: " AND "))"
                 }
+                for row in upserts {
+                    if table == "memorization_events", let rowID = row.first ?? nil {
+                        // memorization_events has AUTOINCREMENT SQLite PK `id` while synced logically by (batch_id, surah, ayah).
+                        var clearIDStmt: OpaquePointer?
+                        defer { sqlite3_finalize(clearIDStmt) }
+                        let clearSQL = "DELETE FROM memorization_events WHERE id = ? AND NOT (batch_id IS ? AND surah IS ? AND ayah IS ?)"
+                        try check(sqlite3_prepare_v2(db, clearSQL, -1, &clearIDStmt, nil))
+                        try bindValue(rowID, to: clearIDStmt, slot: 1)
+                        try bindValue(row[1], to: clearIDStmt, slot: 2)
+                        try bindValue(row[2], to: clearIDStmt, slot: 3)
+                        try bindValue(row[3], to: clearIDStmt, slot: 4)
+                        try check(sqlite3_step(clearIDStmt), expected: SQLITE_DONE)
+                    }
+                    var updatedExisting = false
+                    if let updateSQL {
+                        var updStmt: OpaquePointer?
+                        defer { sqlite3_finalize(updStmt) }
+                        try check(sqlite3_prepare_v2(db, updateSQL, -1, &updStmt, nil))
+                        var slot: Int32 = 1
+                        for idx in nonPkCols {
+                            try bindValue(row[idx], to: updStmt, slot: slot)
+                            slot += 1
+                        }
+                        for idx in pkCols {
+                            try bindValue(row[idx], to: updStmt, slot: slot)
+                            slot += 1
+                        }
+                        try check(sqlite3_step(updStmt), expected: SQLITE_DONE)
+                        updatedExisting = sqlite3_changes(db) > 0
+                    }
+                    if !updatedExisting {
+                        var insStmt: OpaquePointer?
+                        defer { sqlite3_finalize(insStmt) }
+                        let sql = (nonPkCols.isEmpty || pkCols.isEmpty)
+                            ? "INSERT OR IGNORE INTO \(table) (\(Self.list(table))) VALUES (\(placeholders))"
+                            : insertSQL
+                        try check(sqlite3_prepare_v2(db, sql, -1, &insStmt, nil))
+                        for (idx, val) in row.enumerated() {
+                            try bindValue(val, to: insStmt, slot: Int32(idx + 1))
+                        }
+                        try check(sqlite3_step(insStmt), expected: SQLITE_DONE)
+                    }
+                }
+            }
+            for table in tables {
+                let filter = table == "memorization_meta" ? " WHERE key IN ('milestones_seen','quran_completed_at')" : ""
+                var countStmt: OpaquePointer?
+                defer { sqlite3_finalize(countStmt) }
+                try check(sqlite3_prepare_v2(db, "SELECT COUNT(*) FROM \(table)\(filter)", -1, &countStmt, nil))
+                guard sqlite3_step(countStmt) == SQLITE_ROW else { throw CloudError.invalidData }
+                let actual = Int(sqlite3_column_int64(countStmt, 0))
+                guard actual == target[table, default: []].count else { throw CloudError.invalidData }
             }
             try check(sqlite3_exec(db, "COMMIT", nil, nil, nil))
         } catch {
             sqlite3_exec(db, "ROLLBACK", nil, nil, nil)
             throw error
+        }
+    }
+
+    private func bindValue(_ val: String?, to statement: OpaquePointer?, slot: Int32) throws {
+        if let val {
+            try check(sqlite3_bind_text(statement, slot, val, -1, unsafeBitCast(-1, to: sqlite3_destructor_type.self)))
+        } else {
+            try check(sqlite3_bind_null(statement, slot))
         }
     }
 

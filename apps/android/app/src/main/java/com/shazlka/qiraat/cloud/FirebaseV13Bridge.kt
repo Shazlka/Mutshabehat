@@ -6,7 +6,14 @@ import org.json.JSONObject
 
 internal object FirebaseV13Bridge {
     private const val ISSUER = "https://qiraat-mobile-sync.firebaseapp.com"
-    val auth by lazy { FirebaseEmailAuth(BuildConfig.QIRAAT_FIREBASE_API_KEY) }
+    val auth by lazy {
+        val key = BuildConfig.QIRAAT_FIREBASE_API_KEY.ifEmpty {
+            runCatching {
+                BuildConfig::class.java.getField("QIRAAT_FIREBASE_API_KEY").get(null) as? String
+            }.getOrNull().orEmpty()
+        }
+        FirebaseEmailAuth(key)
+    }
 
     fun enabled(account: Any): Boolean =
         account.javaClass.methods.firstOrNull { it.name == "getIssuer" && it.parameterCount == 0 }?.invoke(account) == ISSUER

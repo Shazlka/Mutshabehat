@@ -411,6 +411,14 @@ final class ReaderUITests: XCTestCase {
         let row1 = app.descendants(matching: .any)["surah-progress-row-1"]
         XCTAssertTrue(row1.waitForExistence(timeout: 4))
 
+        // Vertical scroll starting directly on a surah row must scroll down and back up cleanly without freezing
+        row1.swipeUp()
+        let lowerRow = app.descendants(matching: .any)["surah-progress-row-6"]
+        XCTAssertTrue(lowerRow.waitForExistence(timeout: 4))
+        XCTAssertTrue(app.navigationBars["إحصائيات القراءة والختمة"].exists)
+        lowerRow.swipeDown()
+        XCTAssertTrue(row1.waitForExistence(timeout: 4))
+
         // Fast horizontal swipe right must toggle the row without popping back to Settings
         row1.swipeRight()
         Thread.sleep(forTimeInterval: 0.5)

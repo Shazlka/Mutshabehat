@@ -12,10 +12,16 @@ import org.robolectric.RobolectricTestRunner
 /** The database layouts found on real devices: they must neither fail to sync nor swap values between devices. */
 @RunWith(RobolectricTestRunner::class)
 class SnapshotIOTest {
-    private fun database(readingDaysSwapped: Boolean, olderDeletions: Boolean): SQLiteDatabase {
+    private fun database(readingDaysSwapped: Boolean, olderDeletions: Boolean, foreignKeys: Boolean = false): SQLiteDatabase {
         val db = SQLiteDatabase.create(null)
+        if (foreignKeys) db.execSQL("PRAGMA foreign_keys = ON;")
         db.execSQL("CREATE TABLE khatmas (id TEXT PRIMARY KEY, khatma_number INTEGER NOT NULL, started_at TEXT NOT NULL, completed_at TEXT, status TEXT NOT NULL, percent_complete REAL NOT NULL DEFAULT 0.0)")
-        db.execSQL("CREATE TABLE khatma_read_ayahs (khatma_id TEXT NOT NULL, surah INTEGER NOT NULL, ayah INTEGER NOT NULL, page INTEGER NOT NULL, read_at TEXT NOT NULL, PRIMARY KEY (khatma_id, surah, ayah))")
+        db.execSQL(
+            if (foreignKeys)
+                "CREATE TABLE khatma_read_ayahs (khatma_id TEXT NOT NULL, surah INTEGER NOT NULL, ayah INTEGER NOT NULL, page INTEGER NOT NULL, read_at TEXT NOT NULL, PRIMARY KEY (khatma_id, surah, ayah), FOREIGN KEY (khatma_id) REFERENCES khatmas(id) ON DELETE CASCADE)"
+            else
+                "CREATE TABLE khatma_read_ayahs (khatma_id TEXT NOT NULL, surah INTEGER NOT NULL, ayah INTEGER NOT NULL, page INTEGER NOT NULL, read_at TEXT NOT NULL, PRIMARY KEY (khatma_id, surah, ayah))",
+        )
         db.execSQL(
             if (readingDaysSwapped)
                 "CREATE TABLE reading_days (date_string TEXT PRIMARY KEY, ayahs_read INTEGER NOT NULL, pages_read INTEGER NOT NULL, last_read_at TEXT NOT NULL, seconds_read INTEGER NOT NULL DEFAULT 0)"
@@ -70,5 +76,21 @@ class SnapshotIOTest {
         val bad = empty() + ("reading_days" to listOf<List<String?>>(listOf("2026-10-02", "1")))
         assertThrows(IllegalArgumentException::class.java) { SnapshotIO.replace(ProgressDataset.KHATMA, db, bad) }
         assertEquals(1L, db.rawQuery("SELECT count(*) FROM reading_days WHERE date_string = '2026-01-01'", null).use { it.moveToFirst(); it.getLong(0) })
+    }
+
+    @Test
+    fun incrementalReplaceUpdatesKhatmasInPlaceWithoutForeignKeyCascadeDelete() {
+        val db = database(readingDaysSwapped = false, olderDeletions = false, foreignKeys = true)
+        val initial = empty() +
+            ("khatmas" to listOf(listOf("k1", "1", "2026-10-02T00:00:00Z", null, "active", "0"))) +
+            ("khatma_read_ayahs" to (1..10).map { ayah -> listOf("k1", "1", ayah.toString(), "1", "2026-10-02T00:01:00Z") })
+        SnapshotIO.replace(ProgressDataset.KHATMA, db, initial)
+
+        val current = SnapshotIO.capture(ProgressDataset.KHATMA, db)
+        val updated = current + ("khatmas" to listOf(listOf("k1", "1", "2026-10-02T00:00:00Z", null, "active", "0.0")))
+        SnapshotIO.replace(ProgressDataset.KHATMA, db, updated, current = current)
+
+        val after = SnapshotIO.capture(ProgressDataset.KHATMA, db)
+        assertEquals(10, after.getValue("khatma_read_ayahs").size)
     }
 }
