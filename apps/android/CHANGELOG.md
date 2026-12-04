@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-04 — Speed & Modularization Tasks T0-2 and T1-1 (Reflection contract test + remove per-swipe `ayahLayout()` scan)
+
+- **Sync reflection contract guardrail (`SyncReflectionContractTest.kt`):** Added JVM unit test verifying the `ReaderViewModel`, `QuranReadingDatabase`, `SQLiteMemorizationDatabase`, `ReadingTracker`, `MemorizationStore`, `CloudAccount`, `CloudAccount$Session`, and `BuildConfig` members accessed via reflection by `SyncEngine`, `LiveSync`, `FirebaseV13Bridge`, and `NativeSignIn`.
+- **Eliminate 77k-word SQLite scan on every page turn and bookmark toggle (`ReaderViewModel.kt`, `ReaderScreen.kt`, `SettingsUi.kt`):** Replaced `database?.ayahLayout()` in `ReaderViewModel.onPageSelected` and `togglePageBookmark` with O(1) `quranIndex.ayatOnPage(page)` lookups; cached `surahs` and `juzStartPages` once during `ReaderViewModel` initialization on `Dispatchers.IO` and switched composition callers (`ReaderScreen`, `SettingsUi`) to use the cached state instead of querying SQLite on the Main thread.
+- **Equivalence unit test (`QuranIndexEquivalenceTest.kt`):** Added Robolectric + pure-index tests verifying `QuranIndex.ayatOnPage(page)` matches `MushafDatabase.ayahLayout().filter { it.page == page }.map { it.key }` (exact order and first bookmark ayah) on pages 1, 2, 50, 604, across all 604 pages of the bundled `mushaf.sqlite`, and for out-of-range fallback behavior.
+
 ## 2026-12-03 — Patch v13-Firebase-Performance base APK with Delta Sync & local change watcher (`Qiraat-v14-Firebase-DeltaSync.apk`)
 
 - **Cross-platform Khatma delta fingerprint & sorting fix (`ProgressDelta.kt`, `FirebaseProgress.kt`, `SyncEngine.kt`, `CloudProgress.kt`):** Fixed `khatma failed: IllegalArgumentException` at `tryReadDeltaChain` caused by `SyncEngine.withCloudDeletions` leaving `reading_deletions` sorted by `deleted_at` instead of canonical row order and by `CloudProgress.kt` vs iOS `JSONEncoder(.sortedKeys)` differing in `KHATMA` key order (`khatmas` vs `khatma_read_ayahs`) and `/` escaping. Unified both platforms on one canonical sorted-key RFC 8259 SHA-256 fingerprint while accepting legacy/pre-fix delta hashes on read.

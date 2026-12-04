@@ -324,7 +324,7 @@ private fun ReadyReader(model: ReaderViewModel, initialPage: Int) {
                         AppTab.MEMORIZATION -> {
                             MemorizationDashboardScreen(
                                 store = model.memorizationStore,
-                                surahs = model.database?.surahs().orEmpty(),
+                                surahs = model.surahs,
                                 onOpenInMushaf = { page ->
                                     tab = AppTab.READER
                                     scope.launch { pagerState.animateScrollToPage(page - 1) }
@@ -378,8 +378,8 @@ private fun ReadyReader(model: ReaderViewModel, initialPage: Int) {
         }
         if (showIndexDialog || showBookmarksDialog) {
             IndexDialog(
-                surahs = model.database?.surahs().orEmpty(),
-                juzStartPages = model.database?.juzStartPages().orEmpty(),
+                surahs = model.surahs,
+                juzStartPages = model.juzStartPages,
                 bookmarks = model.readingTracker.allBookmarks(),
                 onSelectPage = { page ->
                     tab = AppTab.READER

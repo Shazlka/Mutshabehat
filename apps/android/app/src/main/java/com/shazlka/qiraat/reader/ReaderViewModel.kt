@@ -21,6 +21,7 @@ import com.shazlka.qiraat.core.QiraatReferenceStore
 import com.shazlka.qiraat.core.QiraatSearchIndex
 import com.shazlka.qiraat.core.QiraatStore
 import com.shazlka.qiraat.core.ReadingPosition
+import com.shazlka.qiraat.core.Surah
 import com.shazlka.qiraat.core.UsulCategory
 import com.shazlka.qiraat.core.UsulIndex
 import com.shazlka.qiraat.memorization.MemorizationStore
@@ -58,6 +59,10 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
         cloudDirectory?.let { File(it, name) } ?: getApplication<Application>().getDatabasePath(name)
 
     var state: ReaderState by mutableStateOf(ReaderState.Loading)
+        private set
+    var surahs: List<Surah> by mutableStateOf(emptyList())
+        private set
+    var juzStartPages: Map<Int, Int> by mutableStateOf(emptyMap())
         private set
     var surahAyahCounts: Map<Int, Int> by mutableStateOf(emptyMap())
         private set
@@ -129,10 +134,13 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
             runCatching {
                 withContext(Dispatchers.IO) {
                     val db = MushafDatabase.open(MushafDatabase.installBundledDatabase(application))
-                    val surahs = db.surahs()
+                    val loadedSurahs = db.surahs()
+                    val loadedJuzStartPages = db.juzStartPages()
                     database = db
-                    surahAyahCounts = surahs.associate { it.number to it.ayahCount }
-                    surahNames = surahs.associate { it.number to it.name }
+                    surahs = loadedSurahs
+                    juzStartPages = loadedJuzStartPages
+                    surahAyahCounts = loadedSurahs.associate { it.number to it.ayahCount }
+                    surahNames = loadedSurahs.associate { it.number to it.name }
                     qiraatStore = QiraatStore.fromAssets(application.assets)
                     matnLibrary = MatnLibrary.fromAssets(application.assets)
                     references = QiraatReferenceStore.fromAssets(application.assets)
@@ -192,7 +200,7 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
     private fun onPageSelected(page: Int) {
         currentPageNumber = page
         if (::readingTracker.isInitialized) {
-            val ayahsOnPage = database?.ayahLayout()?.filter { it.page == page }?.map { it.key }.orEmpty()
+            val ayahsOnPage = if (::quranIndex.isInitialized) quranIndex.ayatOnPage(page) else emptyList()
             readingTracker.pageDidChange(page, ayahsOnPage)
             isCurrentPageBookmarked = readingTracker.isPageBookmarked(page)
         }
@@ -200,7 +208,7 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
 
     fun togglePageBookmark(page: Int) {
         if (!::readingTracker.isInitialized) return
-        val ayah = database?.ayahLayout()?.firstOrNull { it.page == page }?.key ?: AyahKey(1, 1)
+        val ayah = (if (::quranIndex.isInitialized) quranIndex.ayatOnPage(page).firstOrNull() else null) ?: AyahKey(1, 1)
         readingTracker.togglePageBookmark(page, ayah.surah, ayah.ayah)
         isCurrentPageBookmarked = readingTracker.isPageBookmarked(page)
     }

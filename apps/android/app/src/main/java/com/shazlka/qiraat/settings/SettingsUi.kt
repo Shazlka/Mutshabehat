@@ -47,7 +47,7 @@ fun SettingsScreen(
         SettingsSubScreen.READING_STATS -> {
             ReadingStatisticsScreen(
                 tracker = model.readingTracker,
-                surahs = model.database?.surahs().orEmpty(),
+                surahs = model.surahs,
                 surahAyahCounts = model.surahAyahCounts,
                 currentPage = model.currentPageNumber,
                 onNavigateToPage = { page ->
