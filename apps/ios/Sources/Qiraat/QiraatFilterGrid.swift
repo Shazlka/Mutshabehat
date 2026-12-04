@@ -37,9 +37,11 @@ struct QiraatFilterGrid: View {
                 }
             }
         }
+        .onAppear { PerfSignpost.event("screen.qiraatFilter") }
     }
 
     private func choose(_ filter: QiraatFilter) {
+        PerfSignpost.event("picker.qiraatSelect")
         selection = filter
         dismiss()
     }

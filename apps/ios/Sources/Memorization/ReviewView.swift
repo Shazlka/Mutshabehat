@@ -61,6 +61,7 @@ struct ReviewView: View {
         .environment(\.layoutDirection, language.layoutDirection)
         .presentationDetents([.large])
         .presentationSizing(.page)
+        .onAppear { PerfSignpost.event("screen.memorizationReview") }
     }
 
     private func resultButton(_ result: ReviewResult, ar: String, en: String, identifier: String) -> some View {

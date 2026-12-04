@@ -126,6 +126,7 @@ struct QiraatSearchView: View {
         }
         .environment(\.layoutDirection, .rightToLeft)
         .accessibilityIdentifier("qiraat-search")
+        .onAppear { PerfSignpost.event("screen.qiraatSearch") }
     }
 
     @ViewBuilder private var controls: some View {

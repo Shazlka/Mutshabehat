@@ -175,6 +175,7 @@ struct ICloudSyncSettingsView: View {
             Text(alertMessage)
         }
         .onAppear {
+            PerfSignpost.event("screen.icloudSyncSettings")
             syncService.refreshConnectionStatus()
         }
     }

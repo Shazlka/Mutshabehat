@@ -95,6 +95,7 @@ struct QiraatPageSummaryView: View {
             guard notification.userInfo?["page"] as? Int != nil else { return }
             liveRevision &+= 1
         }
+        .onAppear { PerfSignpost.event("screen.qiraatPageSummary") }
     }
 
     private func row(_ item: QiraatPageSummaryItem) -> some View {

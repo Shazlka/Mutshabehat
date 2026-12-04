@@ -93,6 +93,7 @@ struct AyahStatusListView: View {
         .accessibilityIdentifier("memo-ayah-list")
         .navigationTitle(navigationTitle)
         .navigationBarTitleDisplayMode(.inline)
+        .onAppear { PerfSignpost.event("screen.memorizationAyahList") }
     }
 
     // MARK: - Filters

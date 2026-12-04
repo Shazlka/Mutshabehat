@@ -347,6 +347,7 @@ struct MutshabehatGroupEditorView: View {
                 Text(validationError ?? "")
             }
             .onAppear {
+                PerfSignpost.event("screen.mutshabehatEditor")
                 loadInitialState()
             }
         }

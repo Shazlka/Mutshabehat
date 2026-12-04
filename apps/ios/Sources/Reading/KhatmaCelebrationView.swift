@@ -96,6 +96,7 @@ struct KhatmaCelebrationView: View {
                 .padding(.bottom, 20)
             }
         }
+        .onAppear { PerfSignpost.event("screen.khatmaCelebration") }
     }
 
     private func formatDate(_ date: Date) -> String {

@@ -35,3 +35,48 @@ Raw files (not in the repo): `~/Backups/qiraat-perf-traces/` (watchdog log, simu
 | Reopen Reading Statistics (warm) | ~780 ms | ~100 ms |
 
 The remaining cold-open cost is one-time SwiftUI type setup (`swift_conformsToProtocol`), not app code.
+
+## Signpost names
+
+- `screen.search` — `apps/ios/Sources/Reader/AyahSearchView.swift`
+- `search.query` — `apps/ios/Sources/Reader/AyahSearchView.swift`
+- `screen.themeSettings` — `apps/ios/Sources/Reader/ReaderSettingsView.swift`
+- `screen.languageSettings` — `apps/ios/Sources/Reader/ReaderSettingsView.swift`
+- `screen.usulCategoriesSettings` — `apps/ios/Sources/Reader/ReaderSettingsView.swift`
+- `screen.reviewEditor` — `apps/ios/Sources/Reader/ReaderSettingsView.swift`
+- `screen.surahBannerSettings` — `apps/ios/Sources/Reader/SurahBannerSettingsView.swift`
+- `screen.acknowledgements` — `apps/ios/Sources/Reader/AcknowledgementsView.swift`
+- `screen.developerDataSettings` — `apps/ios/Sources/Reader/DeveloperDataTransfer.swift`
+- `screen.bookmarks` — `apps/ios/Sources/Reading/BookmarksView.swift`
+- `screen.addReadingSession` — `apps/ios/Sources/Reading/AddReadingSessionView.swift`
+- `screen.khatmaCelebration` — `apps/ios/Sources/Reading/KhatmaCelebrationView.swift`
+- `screen.ayahSheet` — `apps/ios/Sources/Memorization/AyahSheet.swift`
+- `screen.pageSheet` — `apps/ios/Sources/Memorization/PageSheet.swift`
+- `screen.memorizationUpdate` — `apps/ios/Sources/Memorization/UpdateSheet.swift`
+- `screen.memorizationReview` — `apps/ios/Sources/Memorization/ReviewView.swift`
+- `screen.memorizationSurahList` — `apps/ios/Sources/Memorization/SurahListView.swift`
+- `screen.memorizationSurahDetail` — `apps/ios/Sources/Memorization/SurahDetailView.swift`
+- `screen.memorizationPageGrid` — `apps/ios/Sources/Memorization/PageGridView.swift`
+- `screen.memorizationAyahList` — `apps/ios/Sources/Memorization/AyahStatusListView.swift`
+- `screen.memorizationHistory` — `apps/ios/Sources/Memorization/HistoryView.swift`
+- `screen.memorizationAddGoal` — `apps/ios/Sources/Memorization/GoalsSection.swift`
+- `screen.qiraatFilter` — `apps/ios/Sources/Qiraat/QiraatFilterGrid.swift`
+- `screen.qiraatPicker` — `apps/ios/Sources/Qiraat/QiraatReaderPicker.swift`
+- `picker.qiraatSelect` — `apps/ios/Sources/Qiraat/QiraatFilterGrid.swift`, `apps/ios/Sources/Qiraat/QiraatReaderPicker.swift`, `apps/ios/Sources/Qiraat/QiraatCompareView.swift`
+- `screen.qiraatPageSummary` — `apps/ios/Sources/Qiraat/QiraatPageSummaryView.swift`
+- `screen.qiraatSearch` — `apps/ios/Sources/Qiraat/QiraatSearchView.swift`
+- `screen.qiraatNoteEditor` — `apps/ios/Sources/Qiraat/QiraatNoteButton.swift`
+- `screen.usulIndex` — `apps/ios/Sources/Qiraat/UsulIndexView.swift`
+- `screen.usulPlaces` — `apps/ios/Sources/Qiraat/UsulIndexView.swift`
+- `screen.mutoonChapters` — `apps/ios/Sources/Qiraat/MutoonView.swift`
+- `screen.mutoonChapter` — `apps/ios/Sources/Qiraat/MutoonView.swift`
+- `screen.mutoonVerse` — `apps/ios/Sources/Qiraat/MutoonView.swift`
+- `screen.mutoonSymbol` — `apps/ios/Sources/Qiraat/MutoonView.swift`
+- `screen.mutshabehatPersonalDetail` — `apps/ios/Sources/Mutshabehat/MutshabehatGroupDetailViews.swift`
+- `screen.mutshabehatAutomatedDetail` — `apps/ios/Sources/Mutshabehat/MutshabehatGroupDetailViews.swift`
+- `screen.mutshabehatEditor` — `apps/ios/Sources/Mutshabehat/MutshabehatGroupEditorView.swift`
+- `screen.mutshabehatSearch` — `apps/ios/Sources/Mutshabehat/MutshabehatQuranSearchView.swift`
+- `screen.mutshabehatAutoColor` — `apps/ios/Sources/Mutshabehat/AutoColorPickerView.swift`
+- `screen.mutshabehatWordLinker` — `apps/ios/Sources/Mutshabehat/WordLinkerView.swift`
+- `screen.restore` — `apps/ios/Sources/Backup/BackupSettingsView.swift`
+- `screen.icloudSyncSettings` — `apps/ios/Sources/Sync/ICloudSyncSettingsView.swift`

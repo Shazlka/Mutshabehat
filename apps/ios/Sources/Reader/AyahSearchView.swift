@@ -244,6 +244,7 @@ struct AyahSearchView: View {
                 selectedVariant = nil
             }
         }
+        .onAppear { PerfSignpost.event("screen.search") }
     }
 
     private var displayedResults: [AyahSearchResult] {
@@ -266,6 +267,7 @@ struct AyahSearchView: View {
             return
         }
 
+        PerfSignpost.event("search.query")
         let rawResults = library.searchAyaat(matching: query, mode: mode)
 
         // Rank results: exact root/unprefixed matches first, followed by surah/ayah order

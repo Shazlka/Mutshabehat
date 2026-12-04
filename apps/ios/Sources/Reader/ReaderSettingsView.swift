@@ -296,6 +296,7 @@ struct SettingsView: View {
 #if DEBUG
             .fullScreenCover(isPresented: $showingReviewEditor) {
                 ReviewEditorEntry(host: .make(library: library))
+                    .onAppear { PerfSignpost.event("screen.reviewEditor") }
             }
 #endif
             .sheet(isPresented: $showingQiraatPicker) {
@@ -353,6 +354,7 @@ struct ThemeSettingsView: View {
         }
         .navigationTitle("المظهر")
         .navigationBarTitleDisplayMode(.inline)
+        .onAppear { PerfSignpost.event("screen.themeSettings") }
     }
 }
 
@@ -376,6 +378,7 @@ struct LanguageSettingsView: View {
         }
         .navigationTitle("اللغة")
         .navigationBarTitleDisplayMode(.inline)
+        .onAppear { PerfSignpost.event("screen.languageSettings") }
     }
 }
 
@@ -436,6 +439,7 @@ struct UsulCategoriesSettingsView: View {
         }
         .navigationTitle(isEnglish ? "Usul categories" : "أبواب الأصول")
         .navigationBarTitleDisplayMode(.inline)
+        .onAppear { PerfSignpost.event("screen.usulCategoriesSettings") }
         .task {
             guard categories == nil, let store = library.qiraat else { return }
             let found = await Task.detached(priority: .utility) { store.usulCategories() }.value

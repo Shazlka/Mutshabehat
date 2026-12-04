@@ -107,6 +107,7 @@ public struct AutoColorPickerView: View {
                 }
             }
             .onAppear {
+                PerfSignpost.event("screen.mutshabehatAutoColor")
                 if verses.count > 1 {
                     indexA = 0
                     indexB = 1

@@ -112,7 +112,10 @@ struct BookmarksView: View {
                     Button("إغلاق") { dismiss() }
                 }
             }
-            .onAppear(perform: loadBookmarks)
+            .onAppear {
+                PerfSignpost.event("screen.bookmarks")
+                loadBookmarks()
+            }
             .onChange(of: filter) { _, _ in loadBookmarks() }
             .onChange(of: searchQuery) { _, _ in loadBookmarks() }
         }

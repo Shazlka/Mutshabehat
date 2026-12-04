@@ -98,6 +98,7 @@ struct PersonalGroupDetailView: View {
                 }
             }
         }
+        .onAppear { PerfSignpost.event("screen.mutshabehatPersonalDetail") }
     }
 
 }
@@ -177,6 +178,7 @@ struct AutomatedGroupDetailView: View {
         .background(Color(uiColor: .systemGroupedBackground))
         .navigationTitle(group.title.isEmpty ? "تفاصيل المتشابهة الآلية" : group.title)
         .navigationBarTitleDisplayMode(.inline)
+        .onAppear { PerfSignpost.event("screen.mutshabehatAutomatedDetail") }
     }
 
 }

@@ -42,6 +42,7 @@ struct AcknowledgementsView: View {
         .navigationTitle("شكر وتراخيص")
         .navigationBarTitleDisplayMode(.inline)
         .accessibilityIdentifier("acknowledgements-view")
+        .onAppear { PerfSignpost.event("screen.acknowledgements") }
     }
 
     /// Catalog keys (Arabic), resolved in the app's language through the environment locale.

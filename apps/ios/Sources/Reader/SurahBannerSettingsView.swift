@@ -33,6 +33,7 @@ struct SurahBannerSettingsView: View {
         }
         .navigationTitle(language == .english ? "Surah banner" : "شكل ترويسة السورة")
         .navigationBarTitleDisplayMode(.inline)
+        .onAppear { PerfSignpost.event("screen.surahBannerSettings") }
     }
 }
 

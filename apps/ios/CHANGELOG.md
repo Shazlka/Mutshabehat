@@ -1,5 +1,9 @@
 # Qiraat iOS app — changelog
 
+## 2026-12-04 — Performance signposts on remaining screens, search query and reader pickers
+
+- Added `PerfSignpost.event("screen.<name>")` in `.onAppear` across the 40 remaining presented screens and sheets (search, bookmarks, reading session/khatma celebration, memorization sub-screens/sheets, Qiraat/Mutoon sub-screens, Mutshabehat detail/editor sheets, settings sub-screens, backup restore, iCloud sync, and acknowledgements), plus `search.query` in `AyahSearchView` and `picker.qiraatSelect` in the Qiraat reader pickers (`QiraatFilterGrid`, `QiraatReaderPicker`, `QiraatCompareView`). Documented all added names in `docs/modularization/baseline/perf.md`; no logic, layout or string changes.
+
 ## 2026-12-04 — Reading Statistics opens and scrolls without rebuilding every surah
 
 - Reading Statistics now builds surah rows lazily and stops recomputing filters and the reading position on every render, fixing 0.5 s freezes on open and after sync.

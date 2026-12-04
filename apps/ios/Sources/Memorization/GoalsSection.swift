@@ -139,6 +139,7 @@ private struct AddGoalSheet: View {
             }
         }
         .environment(\.layoutDirection, language.layoutDirection)
+        .onAppear { PerfSignpost.event("screen.memorizationAddGoal") }
     }
 
     private func save() {

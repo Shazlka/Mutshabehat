@@ -385,6 +385,7 @@ struct AddReadingSessionView: View {
                 }
             }
         }
+        .onAppear { PerfSignpost.event("screen.addReadingSession") }
     }
 
     private func saveSession() {

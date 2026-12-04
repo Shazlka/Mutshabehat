@@ -47,6 +47,7 @@ struct PageSheet: View {
         .environment(\.layoutDirection, language.layoutDirection)
         .presentationDetents([.large])
         .presentationSizing(.page)
+        .onAppear { PerfSignpost.event("screen.pageSheet") }
     }
 
     // MARK: Sections
