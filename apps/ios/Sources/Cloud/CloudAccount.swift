@@ -410,8 +410,8 @@ final class CloudAccount {
                    let mBase = readBaseline(in: directory, dataset: .memorization),
                    kBase.revision == (metaRevs[.khatma] ?? 0),
                    mBase.revision == (metaRevs[.memorization] ?? 0),
-                   readCachedSnapshot(in: directory, dataset: .khatma) != nil,
-                   readCachedSnapshot(in: directory, dataset: .memorization) != nil {
+                   await readCachedSnapshot(in: directory, dataset: .khatma) != nil,
+                   await readCachedSnapshot(in: directory, dataset: .memorization) != nil {
                     lastSync = Date()
                     consecutiveNoChangePolls = min(consecutiveNoChangePolls + 1, 10)
                     return
@@ -473,7 +473,7 @@ final class CloudAccount {
         let endpoint = config.origin.appending(path: "v1/progress/\(item.rawValue)")
         let file = directory.appending(path: "\(item.rawValue)-baseline.json")
         let base = readBaseline(in: directory, dataset: item)
-        var cachedBaseSnapshot = readCachedSnapshot(in: directory, dataset: item)
+        var cachedBaseSnapshot = await readCachedSnapshot(in: directory, dataset: item)
         let currentStamp = databaseStamp(item, library: library)
         let openConflict = conflicts[item]
         let knownRevision = importGuest ? 0 : (openConflict ?? base?.revision ?? 0)
@@ -499,16 +499,17 @@ final class CloudAccount {
             return false
         }
 
-        let local = try snapshot(item, library: library)
-        let hash = try ProgressDataset.fingerprint(local)
+        // Keep the stamp tied to the database state this capture can contain; never refresh it after an await.
+        var syncedStamp = databaseStamp(item, library: library)
+        let (local, hash) = try await captureLocal(item, library: library)
         if cachedBaseSnapshot == nil, let base, base.fingerprint == hash {
             cachedBaseSnapshot = local
-            writeCachedSnapshot(local, in: directory, dataset: item)
+            await writeCachedSnapshot(local, in: directory, dataset: item)
         }
 
         let hasLocalChanges = base.map { $0.fingerprint != hash } ?? item.hasProgress(local)
         if remote.unchanged == true, !hasLocalChanges {
-            if let currentStamp { stamps[item] = currentStamp }
+            if let syncedStamp { stamps[item] = syncedStamp }
             conflicts[item] = nil
             return false
         }
@@ -521,12 +522,21 @@ final class CloudAccount {
             guard remote.snapshot == nil, !hasLocalChanges else { throw CloudError.changed }
             let guest: ProgressSnapshot
             switch item {
-            case .khatma: guest = try QuranReadingDatabase.shared.cloudSnapshot()
-            case .memorization: guest = try MemorizationDatabase().cloudSnapshot()
+            case .khatma:
+                let database = QuranReadingDatabase.shared
+                guest = try await Task.detached(priority: .utility) {
+                    try database.readOnlyCloudSnapshot()
+                }.value
+            case .memorization:
+                let database = MemorizationDatabase()
+                guest = try await Task.detached(priority: .utility) {
+                    try database.readOnlyCloudSnapshot()
+                }.value
             }
             guard item.hasProgress(guest) else { return false }
             guard try snapshot(item, library: library) == local else { throw CloudError.changed }
             finalSnapshot = try snapshot(item, library: library, replacing: guest, current: local)
+            syncedStamp = databaseStamp(item, library: library)
             revision = try await upload(
                 finalSnapshot, previousSnapshot: item.emptySnapshot(), item: item,
                 revision: revision, endpoint: endpoint, config: config, token: token, firebase: firebase
@@ -536,6 +546,7 @@ final class CloudAccount {
         } else if let incoming = remote.snapshot, choice == .cloud || !hasLocalChanges {
             guard try snapshot(item, library: library) == local else { throw CloudError.changed }
             finalSnapshot = try snapshot(item, library: library, replacing: incoming, current: local)
+            syncedStamp = databaseStamp(item, library: library)
         } else if remote.revision == 0 || choice == .device || base?.revision == remote.revision {
             if !hasLocalChanges && remote.revision == 0 { return false }
             var previousForDelta = cachedBaseSnapshot
@@ -557,9 +568,12 @@ final class CloudAccount {
             let commonBase = cachedBaseSnapshot ?? item.emptySnapshot()
             let merged = try item.merge(base: commonBase, local: local, remote: incoming)
             guard try snapshot(item, library: library) == local else { throw CloudError.changed }
-            finalSnapshot = merged == local
-                ? local
-                : try snapshot(item, library: library, replacing: merged, current: local)
+            if merged == local {
+                finalSnapshot = local
+            } else {
+                finalSnapshot = try snapshot(item, library: library, replacing: merged, current: local)
+                syncedStamp = databaseStamp(item, library: library)
+            }
             if merged != incoming {
                 revision = try await upload(
                     finalSnapshot, previousSnapshot: incoming, item: item,
@@ -571,11 +585,13 @@ final class CloudAccount {
             return true
         }
 
-        let appliedHash = try ProgressDataset.fingerprint(finalSnapshot)
+        let appliedHash = try await Task.detached(priority: .utility) {
+            try ProgressDataset.fingerprint(finalSnapshot)
+        }.value
         let baseline = Baseline(revision: revision, fingerprint: appliedHash)
         try JSONEncoder().encode(baseline).write(to: file, options: .atomic)
-        writeCachedSnapshot(finalSnapshot, in: directory, dataset: item)
-        stamps[item] = databaseStamp(item, library: library)
+        await writeCachedSnapshot(finalSnapshot, in: directory, dataset: item)
+        stamps[item] = syncedStamp
         conflicts[item] = nil
         return true
     }
@@ -589,21 +605,28 @@ final class CloudAccount {
         directory.appending(path: "\(dataset.rawValue)-snapshot.bin")
     }
 
-    private func readCachedSnapshot(in directory: URL, dataset: ProgressDataset) -> ProgressSnapshot? {
-        guard let raw = try? Data(contentsOf: snapshotCacheFile(in: directory, dataset: dataset)),
-              let decompressed = try? WireCompression.decompress(raw),
-              let snapshot = try? JSONDecoder().decode(ProgressSnapshot.self, from: decompressed) else {
-            return nil
-        }
-        return snapshot
+    private func readCachedSnapshot(in directory: URL, dataset: ProgressDataset) async -> ProgressSnapshot? {
+        let file = snapshotCacheFile(in: directory, dataset: dataset)
+        return await Task.detached(priority: .utility) {
+            guard let raw = try? Data(contentsOf: file),
+                  let decompressed = try? WireCompression.decompress(raw),
+                  let snapshot = try? JSONDecoder().decode(ProgressSnapshot.self, from: decompressed) else {
+                return nil
+            }
+            return snapshot
+        }.value
     }
 
-    private func writeCachedSnapshot(_ snapshot: ProgressSnapshot, in directory: URL, dataset: ProgressDataset) {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys]
-        guard let encoded = try? encoder.encode(snapshot) else { return }
-        let compressed = WireCompression.compress(encoded)
-        try? compressed.write(to: snapshotCacheFile(in: directory, dataset: dataset), options: .atomic)
+    private func writeCachedSnapshot(_ snapshot: ProgressSnapshot, in directory: URL,
+                                     dataset: ProgressDataset) async {
+        let file = snapshotCacheFile(in: directory, dataset: dataset)
+        await Task.detached(priority: .utility) {
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.sortedKeys]
+            guard let encoded = try? encoder.encode(snapshot) else { return }
+            let compressed = WireCompression.compress(encoded)
+            try? compressed.write(to: file, options: .atomic)
+        }.value
     }
 
     private func databaseStamp(_ dataset: ProgressDataset, library: MushafLibrary) -> UInt64? {
@@ -646,6 +669,24 @@ final class CloudAccount {
             let result = try store.database.cloudSnapshot(replacing: value, current: current)
             if value != nil { store.reloadFromDatabase() }
             return result
+        }
+    }
+
+    private func captureLocal(_ item: ProgressDataset,
+                              library: MushafLibrary) async throws -> (snapshot: ProgressSnapshot, fingerprint: String) {
+        switch item {
+        case .khatma:
+            let database = library.readingDatabase
+            return try await Task.detached(priority: .utility) {
+                let snapshot = try database.readOnlyCloudSnapshot()
+                return (snapshot, try ProgressDataset.fingerprint(snapshot))
+            }.value
+        case .memorization:
+            guard let database = library.memorizationStore?.database else { throw CloudError.invalidData }
+            return try await Task.detached(priority: .utility) {
+                let snapshot = try database.readOnlyCloudSnapshot()
+                return (snapshot, try ProgressDataset.fingerprint(snapshot))
+            }.value
         }
     }
 

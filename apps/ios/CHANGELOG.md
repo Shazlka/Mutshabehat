@@ -1,5 +1,10 @@
 # Qiraat iOS app — changelog
 
+## 2026-12-04 — Speed: cloud sync snapshot work moved off the main actor
+
+- **`Cloud/CloudAccount.swift`:** Reading/memorization capture plus fingerprints, final fingerprints, guest capture, and compressed snapshot-cache reads/writes now run in awaited utility-priority detached tasks. The locked change re-checks and SQLite applies remain adjacent on the main actor. File stamps now describe the snapshot actually synced, so a local write during upload cannot be hidden by the next unchanged-cloud fast path.
+- **`Tests/CloudSyncOffMainTests.swift` (5 tests):** Pins reading and memorization baseline/cache/upload equivalence, <80 ms main-actor latency with a two-year reading history, preservation of a local write made while capture is running, and next-sync upload of a write made while the prior upload is awaiting its response.
+
 ## 2026-12-04 — Speed groundwork: cloud snapshots can read through an independent SQLite connection
 
 - **`Cloud/CloudProgress.swift`:** Added `readOnlyCloudSnapshot()` for the reading and memorization databases. Each call opens its own read-only, no-mutex SQLite connection, captures one deferred-transaction snapshot, and closes it without taking either database's shared lock; cloud-sync callers are intentionally unchanged in this step.
