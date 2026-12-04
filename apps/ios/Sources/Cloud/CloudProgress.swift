@@ -297,7 +297,36 @@ enum ProgressDataset: String, CaseIterable {
     }
 }
 
+fileprivate func captureReadOnlySnapshot(at fileURL: URL, dataset: ProgressDataset) throws -> ProgressSnapshot {
+    var connection: OpaquePointer?
+    let flags = SQLITE_OPEN_READONLY | SQLITE_OPEN_NOMUTEX
+    guard sqlite3_open_v2(fileURL.path, &connection, flags, nil) == SQLITE_OK, let connection else {
+        if let connection { sqlite3_close_v2(connection) }
+        throw CloudError.invalidData
+    }
+    defer { sqlite3_close_v2(connection) }
+
+    guard sqlite3_busy_timeout(connection, 2_000) == SQLITE_OK,
+          sqlite3_exec(connection, "BEGIN DEFERRED;", nil, nil, nil) == SQLITE_OK else {
+        throw CloudError.invalidData
+    }
+    do {
+        let snapshot = try dataset.capture(connection)
+        guard sqlite3_exec(connection, "COMMIT;", nil, nil, nil) == SQLITE_OK else {
+            throw CloudError.invalidData
+        }
+        return snapshot
+    } catch {
+        sqlite3_exec(connection, "ROLLBACK;", nil, nil, nil)
+        throw error
+    }
+}
+
 extension QuranReadingDatabase {
+    nonisolated func readOnlyCloudSnapshot() throws -> ProgressSnapshot {
+        try captureReadOnlySnapshot(at: fileURL, dataset: .khatma)
+    }
+
     func cloudSnapshot(replacing snapshot: ProgressSnapshot? = nil, current: ProgressSnapshot? = nil) throws -> ProgressSnapshot {
         lock.lock()
         defer { lock.unlock() }
@@ -314,6 +343,10 @@ extension QuranReadingDatabase {
 }
 
 extension MemorizationDatabase {
+    nonisolated func readOnlyCloudSnapshot() throws -> ProgressSnapshot {
+        try captureReadOnlySnapshot(at: fileURL, dataset: .memorization)
+    }
+
     func cloudSnapshot(replacing snapshot: ProgressSnapshot? = nil, current: ProgressSnapshot? = nil) throws -> ProgressSnapshot {
         lock.lock()
         defer { lock.unlock() }

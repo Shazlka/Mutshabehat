@@ -1,5 +1,10 @@
 # Qiraat iOS app — changelog
 
+## 2026-12-04 — Speed groundwork: cloud snapshots can read through an independent SQLite connection
+
+- **`Cloud/CloudProgress.swift`:** Added `readOnlyCloudSnapshot()` for the reading and memorization databases. Each call opens its own read-only, no-mutex SQLite connection, captures one deferred-transaction snapshot, and closes it without taking either database's shared lock; cloud-sync callers are intentionally unchanged in this step.
+- **`Tests/ReadOnlyCloudSnapshotTests.swift` (6 tests):** Pins exact snapshot and fingerprint equivalence for richly seeded reading and memorization databases, committed-write visibility, independence from the shared lock, missing-file failure, and detached-background-task use.
+
 ## 2026-12-04 — Speed: reading streaks computed ~150x faster (page turns and reading credits)
 
 - **`Reading/QuranReadingDatabase+Activity.swift`:** `recalculateStreaks(asOf:)` ran a `DateFormatter` parse and a `Calendar` day diff for every reading day in history, on the main thread, after every reading credit (`ReadingTracker.refreshStats()`). With 2 years of history that took ~65 ms on the simulator (more on an iPhone). The math is now a pure function, `streaks(sortedDayStrings:today:)`, using integer civil-day numbers: ~0.4 ms for 730 days, and `refreshStats()` went from ~65 ms to ~0.8 ms. Same SQL, same `longest_streak` metadata write, same results (including how the lenient formatter rolls dates like "02-30" over).
