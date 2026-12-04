@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Same as the v14 production app: the artwork centred on the navy icon background, no inset. -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:left="18dp" android:top="18dp" android:right="18dp" android:bottom="18dp">
-        <bitmap android:gravity="fill" android:src="@drawable/qiraat_app_icon" />
+    <item>
+        <bitmap android:gravity="center" android:src="@drawable/qiraat_app_icon" />
     </item>
 </layer-list>
