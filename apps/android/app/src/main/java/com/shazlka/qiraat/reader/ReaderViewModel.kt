@@ -1,8 +1,10 @@
 package com.shazlka.qiraat.reader
 
 import android.app.Application
+import android.util.Log
 import com.shazlka.qiraat.cloud.CloudAccount
 import java.io.File
+import java.util.concurrent.atomic.AtomicReference
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -36,8 +38,13 @@ import com.shazlka.qiraat.search.QuranSearchMode
 import com.shazlka.qiraat.settings.AppLanguage
 import com.shazlka.qiraat.settings.MushafAppearance
 import com.shazlka.qiraat.settings.SettingsPreferences
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 
 sealed interface ReaderState {
@@ -108,12 +115,32 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
         private set
     lateinit var qiraatStore: QiraatStore
         private set
-    lateinit var matnLibrary: MatnLibrary
-        private set
-    lateinit var references: QiraatReferenceStore
-        private set
-    lateinit var mutshabehatStore: MutshabehatStore
-        private set
+
+    // Deferred background stores/services: loaded off-Main right after the critical set so cold start reaches Ready immediately.
+    private val closeLock = Any()
+    @Volatile private var cleared = false
+
+    private val matnLibraryDeferred = CompletableDeferred<MatnLibrary>()
+    @Volatile private var loadedMatnLibrary: MatnLibrary? = null
+    val matnLibraryOrNull: MatnLibrary?
+        get() = loadedMatnLibrary
+    val matnLibrary: MatnLibrary
+        get() = loadedMatnLibrary ?: runBlocking { matnLibraryDeferred.await() }
+    suspend fun awaitMatnLibrary(): MatnLibrary = loadedMatnLibrary ?: matnLibraryDeferred.await()
+
+    private val referencesDeferred = CompletableDeferred<QiraatReferenceStore>()
+    @Volatile private var loadedReferences: QiraatReferenceStore? = null
+    val referencesOrNull: QiraatReferenceStore?
+        get() = loadedReferences
+    val references: QiraatReferenceStore
+        get() = loadedReferences ?: runBlocking { referencesDeferred.await() }
+    suspend fun awaitReferences(): QiraatReferenceStore = loadedReferences ?: referencesDeferred.await()
+
+    private val mutshabehatStoreDeferred = CompletableDeferred<MutshabehatStore>()
+    @Volatile private var loadedMutshabehatStore: MutshabehatStore? = null
+    val mutshabehatStore: MutshabehatStore
+        get() = loadedMutshabehatStore ?: runBlocking { mutshabehatStoreDeferred.await() }
+    suspend fun awaitMutshabehatStore(): MutshabehatStore = loadedMutshabehatStore ?: mutshabehatStoreDeferred.await()
 
     // Phase 4 Stores & Services
     lateinit var readingDb: QuranReadingDatabase
@@ -126,62 +153,327 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
         private set
     lateinit var memorizationStore: MemorizationStore
         private set
-    lateinit var backupService: BackupService
-        private set
+
+    private val backupServiceDeferred = CompletableDeferred<BackupService>()
+    @Volatile private var loadedBackupService: BackupService? = null
+    val backupService: BackupService
+        get() = loadedBackupService ?: runBlocking { backupServiceDeferred.await() }
+    suspend fun awaitBackupService(): BackupService = loadedBackupService ?: backupServiceDeferred.await()
+
+    private data class MushafBundle(
+        val db: MushafDatabase,
+        val surahs: List<Surah>,
+        val juzStartPages: Map<Int, Int>,
+        val quranIndex: QuranIndex,
+    )
+
+    private data class PrefsBundle(
+        val settingsPreferences: SettingsPreferences,
+        val qiraatEnabled: Boolean,
+        val qiraatFilter: QiraatFilter,
+        val hidesUsul: Boolean,
+        val hiddenUsulCategories: Set<String>,
+        val appearance: MushafAppearance,
+        val language: AppLanguage,
+        val keepScreenAwake: Boolean,
+        val autoHideFooter: Boolean,
+        val initialPage: Int,
+    )
+
+    private data class CriticalLoadResult(
+        val mushaf: MushafBundle,
+        val prefs: PrefsBundle,
+    )
 
     init {
+        val initStartNs = System.nanoTime()
         viewModelScope.launch {
-            runCatching {
-                withContext(Dispatchers.IO) {
-                    val db = MushafDatabase.open(MushafDatabase.installBundledDatabase(application))
-                    val loadedSurahs = db.surahs()
-                    val loadedJuzStartPages = db.juzStartPages()
-                    database = db
-                    surahs = loadedSurahs
-                    juzStartPages = loadedJuzStartPages
-                    surahAyahCounts = loadedSurahs.associate { it.number to it.ayahCount }
-                    surahNames = loadedSurahs.associate { it.number to it.name }
-                    qiraatStore = QiraatStore.fromAssets(application.assets)
-                    matnLibrary = MatnLibrary.fromAssets(application.assets)
-                    references = QiraatReferenceStore.fromAssets(application.assets)
-                    mutshabehatStore = SQLiteMutshabehatStore.open(application)
-                    qiraatEnabled = qiraatPreferences.enabled
-                    qiraatFilter = qiraatPreferences.filter
-                    hidesUsul = qiraatPreferences.hidesUsul
-                    hiddenUsulCategories = qiraatPreferences.hiddenCategories
-                    applyVisibility()
+            try {
+                val loaded = withContext(Dispatchers.IO) {
+                    val openedMushaf = AtomicReference<MushafDatabase?>(null)
+                    val openedQiraat = AtomicReference<QiraatStore?>(null)
+                    val openedReading = AtomicReference<QuranReadingDatabase?>(null)
+                    val openedMemorization = AtomicReference<SQLiteMemorizationDatabase?>(null)
+                    try {
+                        val (mushafBundle, loadedQiraatStore, prefs, readingPair, loadedMemorizationDb, loadedMemorizationStore) =
+                            coroutineScope {
+                                val mushafDeferred = async(Dispatchers.IO) {
+                                    val openStart = System.nanoTime()
+                                    val db = MushafDatabase.open(MushafDatabase.installBundledDatabase(application))
+                                    openedMushaf.set(db)
+                                    logPerf("mushaf_open", elapsedMs(openStart), elapsedMs(initStartNs))
 
-                    // Phase 4 Services Initialization
-                    settingsPreferences = SettingsPreferences(application.getSharedPreferences("reader_settings", 0))
-                    appearance = settingsPreferences.appearance
-                    language = settingsPreferences.language
-                    keepScreenAwake = settingsPreferences.keepScreenAwake
-                    autoHideFooter = settingsPreferences.autoHideFooter
+                                    val metaStart = System.nanoTime()
+                                    val loadedSurahs = db.surahs()
+                                    val loadedJuzStartPages = db.juzStartPages()
+                                    logPerf("mushaf_meta", elapsedMs(metaStart), elapsedMs(initStartNs))
 
-                    readingDb = QuranReadingDatabase.open(progressFile("mushaf_reading.sqlite"))
-                    quranIndex = QuranIndex.load(db)
-                    readingTracker = ReadingTracker(readingDb, viewModelScope).apply {
-                        if (cloudDirectory != null) {
-                            onDataChanged = { immediate -> com.shazlka.qiraat.cloud.LiveSync.scheduleKhatmaSync(coalesce = !immediate) }
+                                    val indexStart = System.nanoTime()
+                                    val loadedIndex = QuranIndex.load(db)
+                                    logPerf("quran_index", elapsedMs(indexStart), elapsedMs(initStartNs))
+
+                                    MushafBundle(db, loadedSurahs, loadedJuzStartPages, loadedIndex)
+                                }
+                                val qiraatDeferred = async(Dispatchers.IO) {
+                                    val start = System.nanoTime()
+                                    QiraatStore.fromAssets(application.assets).also {
+                                        openedQiraat.set(it)
+                                        logPerf("qiraat_store", elapsedMs(start), elapsedMs(initStartNs))
+                                    }
+                                }
+                                val prefsDeferred = async(Dispatchers.IO) {
+                                    val start = System.nanoTime()
+                                    val settings = SettingsPreferences(application.getSharedPreferences("reader_settings", 0))
+                                    PrefsBundle(
+                                        settingsPreferences = settings,
+                                        qiraatEnabled = qiraatPreferences.enabled,
+                                        qiraatFilter = qiraatPreferences.filter,
+                                        hidesUsul = qiraatPreferences.hidesUsul,
+                                        hiddenUsulCategories = qiraatPreferences.hiddenCategories,
+                                        appearance = settings.appearance,
+                                        language = settings.language,
+                                        keepScreenAwake = settings.keepScreenAwake,
+                                        autoHideFooter = settings.autoHideFooter,
+                                        initialPage = ReadingPosition(preferences).page,
+                                    ).also {
+                                        logPerf("prefs", elapsedMs(start), elapsedMs(initStartNs))
+                                    }
+                                }
+                                val readingDeferred = async(Dispatchers.IO) {
+                                    val start = System.nanoTime()
+                                    val db = QuranReadingDatabase.open(progressFile("mushaf_reading.sqlite"))
+                                    openedReading.set(db)
+                                    val tracker = ReadingTracker(db, viewModelScope).apply {
+                                        if (cloudDirectory != null) {
+                                            onDataChanged = { immediate -> com.shazlka.qiraat.cloud.LiveSync.scheduleKhatmaSync(coalesce = !immediate) }
+                                        }
+                                    }
+                                    logPerf("reading_db_and_tracker", elapsedMs(start), elapsedMs(initStartNs))
+                                    db to tracker
+                                }
+                                val memorizationDbDeferred = async(Dispatchers.IO) {
+                                    val start = System.nanoTime()
+                                    SQLiteMemorizationDatabase.open(progressFile("mushaf_memorization.sqlite")).also {
+                                        openedMemorization.set(it)
+                                        logPerf("memorization_db", elapsedMs(start), elapsedMs(initStartNs))
+                                    }
+                                }
+                                val memorizationStoreDeferred = async(Dispatchers.IO) {
+                                    val memDb = memorizationDbDeferred.await()
+                                    val index = mushafDeferred.await().quranIndex
+                                    val start = System.nanoTime()
+                                    MemorizationStore(memDb, index).apply {
+                                        if (cloudDirectory != null) {
+                                            onDataChanged = { com.shazlka.qiraat.cloud.LiveSync.scheduleMemorizationSync() }
+                                        }
+                                    }.also {
+                                        logPerf("memorization_store", elapsedMs(start), elapsedMs(initStartNs))
+                                    }
+                                }
+
+                                CriticalComponents(
+                                    mushaf = mushafDeferred.await(),
+                                    qiraatStore = qiraatDeferred.await(),
+                                    prefs = prefsDeferred.await(),
+                                    reading = readingDeferred.await(),
+                                    memorizationDb = memorizationDbDeferred.await(),
+                                    memorizationStore = memorizationStoreDeferred.await(),
+                                )
+                            }
+
+                        loadedQiraatStore.hidesUsul = prefs.hidesUsul
+                        loadedQiraatStore.hiddenUsulCategories = prefs.hiddenUsulCategories
+
+                        val shouldAbort = synchronized(closeLock) {
+                            if (cleared) {
+                                true
+                            } else {
+                                database = mushafBundle.db
+                                qiraatStore = loadedQiraatStore
+                                settingsPreferences = prefs.settingsPreferences
+                                readingDb = readingPair.first
+                                quranIndex = mushafBundle.quranIndex
+                                readingTracker = readingPair.second
+                                memorizationDb = loadedMemorizationDb
+                                memorizationStore = loadedMemorizationStore
+                                false
+                            }
                         }
-                    }
-                    memorizationDb = SQLiteMemorizationDatabase.open(progressFile("mushaf_memorization.sqlite"))
-                    memorizationStore = MemorizationStore(memorizationDb, quranIndex).apply {
-                        if (cloudDirectory != null) {
-                            onDataChanged = { com.shazlka.qiraat.cloud.LiveSync.scheduleMemorizationSync() }
+                        if (shouldAbort) {
+                            runCatching { openedMushaf.getAndSet(null)?.close() }
+                            runCatching { openedQiraat.getAndSet(null)?.close() }
+                            runCatching { openedReading.getAndSet(null)?.close() }
+                            runCatching { openedMemorization.getAndSet(null)?.close() }
+                            throw CancellationException("ReaderViewModel cleared during init")
                         }
+
+                        // Launch non-critical loads on Dispatchers.IO immediately so synchronous getters can never deadlock on Main.
+                        startBackgroundLoads(application, readingPair.first, loadedMemorizationStore, initStartNs)
+
+                        CriticalLoadResult(mushafBundle, prefs)
+                    } catch (error: Throwable) {
+                        if (database == null) runCatching { openedMushaf.getAndSet(null)?.close() }
+                        if (!::qiraatStore.isInitialized) runCatching { openedQiraat.getAndSet(null)?.close() }
+                        if (!::readingDb.isInitialized) runCatching { openedReading.getAndSet(null)?.close() }
+                        if (!::memorizationDb.isInitialized) runCatching { openedMemorization.getAndSet(null)?.close() }
+                        if (error is CancellationException) {
+                            cancelPendingDeferreds()
+                        } else {
+                            failBackgroundDeferreds(error)
+                        }
+                        throw error
                     }
-                    backupService = BackupService(memorizationStore, readingDb, mutshabehatStore)
                 }
-            }.onSuccess {
-                val initialPage = ReadingPosition(preferences).page
+
+                val loadedSurahs = loaded.mushaf.surahs
+                surahs = loadedSurahs
+                juzStartPages = loaded.mushaf.juzStartPages
+                surahAyahCounts = loadedSurahs.associate { it.number to it.ayahCount }
+                surahNames = loadedSurahs.associate { it.number to it.name }
+                qiraatEnabled = loaded.prefs.qiraatEnabled
+                qiraatFilter = loaded.prefs.qiraatFilter
+                hidesUsul = loaded.prefs.hidesUsul
+                hiddenUsulCategories = loaded.prefs.hiddenUsulCategories
+                applyVisibility()
+                appearance = loaded.prefs.appearance
+                language = loaded.prefs.language
+                keepScreenAwake = loaded.prefs.keepScreenAwake
+                autoHideFooter = loaded.prefs.autoHideFooter
+
+                val initialPage = loaded.prefs.initialPage
                 currentPageNumber = initialPage
                 state = ReaderState.Ready(initialPage)
+                logPerf("ready", elapsedMs(initStartNs), elapsedMs(initStartNs), "page=$initialPage")
                 if (!cloudAccount.preparing) onPageSelected(initialPage)
-            }.onFailure { error ->
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Throwable) {
+                logPerf("failed", elapsedMs(initStartNs), elapsedMs(initStartNs), error.message ?: "error")
                 state = ReaderState.Failed(error.message ?: "تعذر فتح بيانات المصحف")
             }
         }
+    }
+
+    private data class CriticalComponents(
+        val mushaf: MushafBundle,
+        val qiraatStore: QiraatStore,
+        val prefs: PrefsBundle,
+        val reading: Pair<QuranReadingDatabase, ReadingTracker>,
+        val memorizationDb: SQLiteMemorizationDatabase,
+        val memorizationStore: MemorizationStore,
+    )
+
+    private fun startBackgroundLoads(
+        application: Application,
+        loadedReadingDb: QuranReadingDatabase,
+        loadedMemorizationStore: MemorizationStore,
+        initStartNs: Long,
+    ) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val start = System.nanoTime()
+                val loaded = QiraatReferenceStore.fromAssets(application.assets)
+                logPerf("references_bg", elapsedMs(start), elapsedMs(initStartNs), "count=${loaded.count}")
+                loadedReferences = loaded
+                referencesDeferred.complete(loaded)
+            } catch (cancelled: CancellationException) {
+                referencesDeferred.cancel(cancelled)
+                throw cancelled
+            } catch (_: Throwable) {
+                val fallback = QiraatReferenceStore.empty()
+                loadedReferences = fallback
+                referencesDeferred.complete(fallback)
+            }
+        }
+
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val start = System.nanoTime()
+                val loaded = MatnLibrary.fromAssets(application.assets)
+                logPerf("matn_library_bg", elapsedMs(start), elapsedMs(initStartNs), "works=${loaded.works.size}")
+                loadedMatnLibrary = loaded
+                matnLibraryDeferred.complete(loaded)
+            } catch (cancelled: CancellationException) {
+                matnLibraryDeferred.cancel(cancelled)
+                throw cancelled
+            } catch (_: Throwable) {
+                val fallback = MatnLibrary.empty()
+                loadedMatnLibrary = fallback
+                matnLibraryDeferred.complete(fallback)
+            }
+        }
+
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val start = System.nanoTime()
+                val store = SQLiteMutshabehatStore.open(application)
+                val shouldClose = synchronized(closeLock) {
+                    if (cleared) {
+                        true
+                    } else {
+                        loadedMutshabehatStore = store
+                        false
+                    }
+                }
+                if (shouldClose) {
+                    runCatching { store.close() }
+                    mutshabehatStoreDeferred.cancel()
+                    backupServiceDeferred.cancel()
+                    return@launch
+                }
+                val backup = BackupService(loadedMemorizationStore, loadedReadingDb, store)
+                loadedBackupService = backup
+                logPerf("mutshabehat_bg", elapsedMs(start), elapsedMs(initStartNs))
+                mutshabehatStoreDeferred.complete(store)
+                backupServiceDeferred.complete(backup)
+            } catch (cancelled: CancellationException) {
+                mutshabehatStoreDeferred.cancel(cancelled)
+                backupServiceDeferred.cancel(cancelled)
+                throw cancelled
+            } catch (error: Throwable) {
+                mutshabehatStoreDeferred.completeExceptionally(error)
+                backupServiceDeferred.completeExceptionally(error)
+            }
+        }
+    }
+
+    private fun failBackgroundDeferreds(error: Throwable) {
+        if (!matnLibraryDeferred.isCompleted) {
+            val empty = MatnLibrary.empty()
+            loadedMatnLibrary = empty
+            matnLibraryDeferred.complete(empty)
+        }
+        if (!referencesDeferred.isCompleted) {
+            val empty = QiraatReferenceStore.empty()
+            loadedReferences = empty
+            referencesDeferred.complete(empty)
+        }
+        if (!mutshabehatStoreDeferred.isCompleted) {
+            mutshabehatStoreDeferred.completeExceptionally(error)
+        }
+        if (!backupServiceDeferred.isCompleted) {
+            backupServiceDeferred.completeExceptionally(error)
+        }
+    }
+
+    private fun cancelPendingDeferreds() {
+        if (!matnLibraryDeferred.isCompleted) matnLibraryDeferred.cancel()
+        if (!referencesDeferred.isCompleted) referencesDeferred.cancel()
+        if (!mutshabehatStoreDeferred.isCompleted) mutshabehatStoreDeferred.cancel()
+        if (!backupServiceDeferred.isCompleted) backupServiceDeferred.cancel()
+    }
+
+    private fun elapsedMs(startNs: Long): Long = (System.nanoTime() - startNs) / 1_000_000L
+
+    private fun logPerf(step: String, durationMs: Long, totalElapsedMs: Long, detail: String? = null) {
+        val suffix = if (detail != null) " [$detail]" else ""
+        runCatching {
+            Log.d(PERF_TAG, "$step=${durationMs}ms (t+${totalElapsedMs}ms)$suffix")
+        }
+    }
+
+    companion object {
+        private const val PERF_TAG = "QiraatPerf"
     }
 
     suspend fun page(number: Int): MushafPage = withContext(Dispatchers.IO) {
@@ -297,14 +589,21 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     override fun onCleared() {
+        val storeToClose: MutshabehatStore?
+        synchronized(closeLock) {
+            cleared = true
+            storeToClose = loadedMutshabehatStore
+            loadedMutshabehatStore = null
+        }
         if (::readingTracker.isInitialized) {
             readingTracker.flushCurrentPageDwell()
         }
         database?.close()
         if (::qiraatStore.isInitialized) qiraatStore.close()
-        if (::mutshabehatStore.isInitialized) (mutshabehatStore as? java.io.Closeable)?.close()
+        runCatching { (storeToClose as? java.io.Closeable)?.close() }
         if (::readingDb.isInitialized) readingDb.close()
         if (::memorizationDb.isInitialized) memorizationDb.close()
+        cancelPendingDeferreds()
         super.onCleared()
     }
 }

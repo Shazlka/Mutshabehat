@@ -20,7 +20,7 @@ import com.shazlka.qiraat.memorization.MemorizationHistoryScreen
 import com.shazlka.qiraat.reader.QiraatPickerDialog
 import com.shazlka.qiraat.reader.ReaderViewModel
 import com.shazlka.qiraat.reading.BookmarksScreen
-import com.shazlka.qiraat.reading.ReadingStatisticsScreen
+import com.shazlka.qiraat.reading.KhatmaStatsScreen
 
 private enum class SettingsSubScreen {
     NONE,
@@ -45,7 +45,7 @@ fun SettingsScreen(
 
     when (subScreen) {
         SettingsSubScreen.READING_STATS -> {
-            ReadingStatisticsScreen(
+            KhatmaStatsScreen(
                 tracker = model.readingTracker,
                 surahs = model.surahs,
                 surahAyahCounts = model.surahAyahCounts,
@@ -55,6 +55,7 @@ fun SettingsScreen(
                     onNavigateToPage(page)
                 },
                 onBack = { subScreen = SettingsSubScreen.NONE },
+                quranIndex = model.quranIndex,
             )
             return
         }

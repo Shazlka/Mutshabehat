@@ -29,6 +29,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.shazlka.qiraat.core.MUSHAF_PAGE_COUNT
 import com.shazlka.qiraat.core.MushafPage
 import com.shazlka.qiraat.core.PageLayoutConstants
+import com.shazlka.qiraat.core.QcfFontStore
 import com.shazlka.qiraat.core.QiraatPageSummary
 import com.shazlka.qiraat.core.Rect
 import com.shazlka.qiraat.core.Spread
@@ -37,8 +38,10 @@ import com.shazlka.qiraat.memorization.MemorizationStatus
 import com.shazlka.qiraat.reading.KhatmaCelebrationDialog
 import com.shazlka.qiraat.settings.SettingsScreen
 import com.shazlka.qiraat.ui.QiraatTheme
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun ReaderScreen(model: ReaderViewModel = viewModel()) {
@@ -91,7 +94,9 @@ private fun ReadyReader(model: ReaderViewModel, initialPage: Int) {
     LaunchedEffect(pagerState.currentPage) {
         val page = pagerState.currentPage + 1
         model.savePage(page)
-        model.fontStore.prewarm(com.shazlka.qiraat.core.QcfFontStore.neighbourhood(page))
+        withContext(Dispatchers.IO) {
+            model.fontStore.prewarm(QcfFontStore.neighbourhood(page))
+        }
     }
 
     LaunchedEffect(pagerState.isScrollInProgress) {

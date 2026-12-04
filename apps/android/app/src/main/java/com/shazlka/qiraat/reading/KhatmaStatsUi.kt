@@ -63,6 +63,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -154,6 +155,27 @@ fun KhatmaStatsScreen(
     onNavigateToPage: (Int) -> Unit,
     onBack: () -> Unit,
 ) {
+    KhatmaStatsScreen(
+        tracker = tracker,
+        surahs = surahs,
+        surahAyahCounts = surahAyahCounts,
+        currentPage = currentPage,
+        onNavigateToPage = onNavigateToPage,
+        onBack = onBack,
+        quranIndex = null,
+    )
+}
+
+@Composable
+fun KhatmaStatsScreen(
+    tracker: ReadingTracker,
+    surahs: List<Surah>,
+    surahAyahCounts: Map<Int, Int>,
+    currentPage: Int,
+    onNavigateToPage: (Int) -> Unit,
+    onBack: () -> Unit,
+    quranIndex: QuranIndex?,
+) {
     val context = LocalContext.current
     val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     val c = remember(dark) { KhatmaStatsColors(dark) }
@@ -190,8 +212,8 @@ fun KhatmaStatsScreen(
     }
 
     var loadError by remember { mutableStateOf(false) }
-    val index by produceState<QuranIndex?>(null, context, tick) {
-        if (value == null) {
+    val fallbackIndex by produceState<QuranIndex?>(null, quranIndex, context, tick) {
+        if (quranIndex == null && value == null) {
             try {
                 value = withContext(Dispatchers.IO) {
                     MushafDatabase.open(MushafDatabase.installBundledDatabase(context)).use(QuranIndex::load)
@@ -204,7 +226,7 @@ fun KhatmaStatsScreen(
             }
         }
     }
-    val loadedIndex = index
+    val loadedIndex = quranIndex ?: fallbackIndex
     LaunchedEffect(tracker) {
         LiveSync.syncScreenOnAppear(ProgressDataset.KHATMA)
     }
@@ -214,8 +236,11 @@ fun KhatmaStatsScreen(
     val stats by produceState<KhatmaStatsData?>(null, khatmaId, statsKey, loadedIndex, surahs, tracker) {
         if (loadedIndex != null) {
             try {
-                loadError = false
-                value = withContext(Dispatchers.IO) { loadKhatmaStats(tracker, surahs, loadedIndex) }
+                if (loadError) loadError = false
+                val loaded = withContext(Dispatchers.IO) { loadKhatmaStats(tracker, surahs, loadedIndex) }
+                if (loaded != value) {
+                    value = loaded
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -297,8 +322,7 @@ fun KhatmaStatsScreen(
                 item {
                     SurahSection(
                         c = c,
-                        completedCount = data.surahs.count { it.isCompleted },
-                        all = data.surahs,
+                        counts = data.surahCounts,
                         search = search,
                         onSearch = { search = it },
                         filter = filter,
@@ -356,13 +380,12 @@ fun KhatmaStatsScreen(
             },
             onSavePageSession = { fromPage, toPage, duration ->
                 saveEdit {
-                    val pageAyahs = khatmaStatsResolvePageAyahs(context)
                     tracker.recordManualPageRangeSession(
                         fromPage = fromPage,
                         toPage = toPage,
                         sessionDate = Instant.now(),
                         durationMinutes = duration,
-                        pageAyahsResolver = pageAyahs,
+                        pageAyahsResolver = loadedIndex::ayatOnPage,
                     )
                 }
             },
@@ -377,6 +400,7 @@ fun KhatmaStatsScreen(
             tracker = tracker,
             surahs = surahs,
             surahAyahCounts = surahAyahCounts,
+            quranIndex = loadedIndex,
             onDismiss = { selectedDayForDetail = null },
             onSavedAndSynced = { tick++ },
         )
@@ -385,7 +409,8 @@ fun KhatmaStatsScreen(
 
 // MARK: - Palette (the iOS AppColors, light and dark)
 
-private class KhatmaStatsColors(val dark: Boolean) {
+@Immutable
+private data class KhatmaStatsColors(val dark: Boolean) {
     val progress = if (dark) Color(0xFF5FD38D) else Color(0xFF1A7340)
     val progressFill = if (dark) Color(0xFF23854D) else Color(0xFF1A7340)
     val caution = if (dark) Color(0xFFF7A65E) else Color(0xFFA14D07)
@@ -501,14 +526,46 @@ private fun lifetimeDuration(seconds: Int): String {
 
 private val arabicLocale = Locale("ar")
 
-private fun fullDate(date: LocalDate): String =
-    "${date.dayOfWeek.getDisplayName(DateTextStyle.FULL, arabicLocale)} ${date.dayOfMonth} ${date.month.getDisplayName(DateTextStyle.FULL, arabicLocale)}"
+private fun fullDate(date: LocalDate): String = khatmaStatsFormatFullDate(date)
 
 private fun shortWeekday(day: DayOfWeek): String = day.getDisplayName(DateTextStyle.SHORT, arabicLocale)
 
 // MARK: - Data
 
-private class KhatmaStatsData(
+@Immutable
+internal data class KhatmaStatsSurahCounts(
+    val all: Int,
+    val remaining: Int,
+    val completed: Int,
+    val started: Int,
+) {
+    fun count(filter: SurahProgressFilter): Int = when (filter) {
+        SurahProgressFilter.ALL -> all
+        SurahProgressFilter.REMAINING -> remaining
+        SurahProgressFilter.COMPLETED -> completed
+        SurahProgressFilter.STARTED -> started
+    }
+
+    companion object {
+        fun from(surahs: List<SurahProgress>): KhatmaStatsSurahCounts {
+            var completed = 0
+            var started = 0
+            for (surah in surahs) {
+                if (surah.isCompleted) completed++
+                else if (surah.isStarted) started++
+            }
+            return KhatmaStatsSurahCounts(
+                all = surahs.size,
+                remaining = surahs.size - completed,
+                completed = completed,
+                started = started,
+            )
+        }
+    }
+}
+
+@Immutable
+internal data class KhatmaStatsData(
     val totalQuranAyahs: Int,
     val ayahsRead: Int,
     val pagesRead: Int,
@@ -520,55 +577,146 @@ private class KhatmaStatsData(
     val weekly: List<WeeklyDayStatus>,
     val days: List<KhatmaStatsDailyProgress>,
     val surahs: List<SurahProgress>,
+    val surahCounts: KhatmaStatsSurahCounts = KhatmaStatsSurahCounts.from(surahs),
 )
 
 private const val TOTAL_PAGES = 604
 
-/** The Mushaf page count of the khatma, from the page stored with each read ayah (the iOS `readPagesCount`). */
-private fun readPagesCount(tracker: ReadingTracker, khatmaId: String, ayahsRead: Int): Int = try {
-    SQLiteDatabase.openDatabase(tracker.db.databaseFile.path, null, SQLiteDatabase.OPEN_READONLY).use { database ->
-        database.rawQuery("SELECT COUNT(DISTINCT page) FROM khatma_read_ayahs WHERE khatma_id = ?", arrayOf(khatmaId)).use { cursor ->
-            if (cursor.moveToFirst()) cursor.getInt(0) else 0
+private inline fun <T> withReadOnlyTransaction(dbPath: String, block: (SQLiteDatabase) -> T): T {
+    val db = SQLiteDatabase.openDatabase(dbPath, null, SQLiteDatabase.OPEN_READONLY)
+    return try {
+        runCatching { db.rawQuery("PRAGMA busy_timeout = 2000", null).use { it.moveToFirst() } }
+        db.rawQuery("BEGIN DEFERRED", null).use { it.moveToFirst() }
+        try {
+            val result = block(db)
+            db.rawQuery("COMMIT", null).use { it.moveToFirst() }
+            result
+        } catch (failure: Throwable) {
+            runCatching { db.rawQuery("ROLLBACK", null).use { it.moveToFirst() } }
+            throw failure
         }
+    } finally {
+        db.close()
+    }
+}
+
+/** The Mushaf page count of the khatma, from the page stored with each read ayah (the iOS `readPagesCount`). */
+private fun readPagesCount(db: SQLiteDatabase, khatmaId: String, ayahsRead: Int): Int = try {
+    db.rawQuery("SELECT COUNT(DISTINCT page) FROM khatma_read_ayahs WHERE khatma_id = ?", arrayOf(khatmaId)).use { cursor ->
+        if (cursor.moveToFirst()) cursor.getInt(0) else 0
     }
 } catch (_: Exception) {
     ayahsRead * TOTAL_PAGES / 6236
 }
 
+private fun loadWeeklyDays(db: SQLiteDatabase, today: LocalDate = LocalDate.now()): List<WeeklyDayStatus> {
+    val sevenDaysAgo = today.minusDays(6)
+    val startStr = sevenDaysAgo.format(DateTimeFormatter.ISO_LOCAL_DATE)
+    val endStr = today.format(DateTimeFormatter.ISO_LOCAL_DATE)
+    val readSet = mutableSetOf<String>()
+    val secondsMap = mutableMapOf<String, Int>()
+    db.rawQuery(
+        "SELECT date_string, seconds_read, ayahs_read, pages_read FROM reading_days WHERE date_string >= ? AND date_string <= ?",
+        arrayOf(startStr, endStr),
+    ).use { cursor ->
+        while (cursor.moveToNext()) {
+            val dateStr = cursor.getString(0)
+            readSet.add(dateStr)
+            var sec = cursor.getInt(1)
+            val ayahs = cursor.getInt(2)
+            val pages = cursor.getInt(3)
+            if (sec == 0) {
+                if (ayahs > 0) sec = ayahs * 20
+                else if (pages > 0) sec = pages * 75
+            }
+            secondsMap[dateStr] = sec
+        }
+    }
+    return (0..6).map { offset ->
+        val d = sevenDaysAgo.plusDays(offset.toLong())
+        val dateStr = d.format(DateTimeFormatter.ISO_LOCAL_DATE)
+        WeeklyDayStatus(
+            dateString = dateStr,
+            dayNameAr = d.dayOfWeek.getDisplayName(DateTextStyle.FULL, arabicLocale),
+            dayNumber = ArabicDigits.formatWhole(d.dayOfMonth.toLong()),
+            isRead = readSet.contains(dateStr),
+            isToday = d == today,
+            readingSeconds = secondsMap[dateStr] ?: 0,
+        )
+    }
+}
+
+private fun loadLifetimeReadAyahsCount(db: SQLiteDatabase): Int =
+    db.rawQuery("SELECT COUNT(*) FROM khatma_read_ayahs", null).use { cursor ->
+        if (cursor.moveToFirst()) cursor.getInt(0) else 0
+    }
+
+private fun loadLifetimeReadingSeconds(db: SQLiteDatabase): Int =
+    db.rawQuery(
+        "SELECT COALESCE(SUM(seconds_read), 0), COALESCE(SUM(ayahs_read), 0), COALESCE(SUM(pages_read), 0) FROM reading_days",
+        null,
+    ).use { cursor ->
+        if (cursor.moveToFirst()) {
+            val totalSec = cursor.getInt(0)
+            val fallbackAyahs = cursor.getInt(1)
+            val fallbackPages = cursor.getInt(2)
+            if (totalSec > 0) totalSec
+            else if (fallbackAyahs > 0) fallbackAyahs * 20
+            else if (fallbackPages > 0) fallbackPages * 75
+            else 0
+        } else 0
+    }
+
 /** 0…100 counted in Mushaf pages, and below 100 until every ayah has been read (the iOS `KhatmaProgress.percent`). */
 internal fun khatmaPercent(pagesRead: Int, allAyahsRead: Boolean): Double =
     if (allAyahsRead) 100.0 else min(min(max(pagesRead, 0), TOTAL_PAGES).toDouble() / TOTAL_PAGES * 100, 99.0)
 
-private fun loadKhatmaStats(tracker: ReadingTracker, surahs: List<Surah>, index: QuranIndex): KhatmaStatsData {
+internal fun loadKhatmaStats(
+    tracker: ReadingTracker,
+    surahs: List<Surah>,
+    index: QuranIndex,
+    today: LocalDate = LocalDate.now(),
+): KhatmaStatsData {
     val khatma = tracker.activeKhatma
     val ayahsRead = tracker.totalAyahsRead
     val total = surahs.sumOf { it.ayahCount }.takeIf { it > 0 } ?: 6236
-    val pages = readPagesCount(tracker, khatma.id, ayahsRead)
-    val surahCounts = SQLiteDatabase.openDatabase(tracker.db.databaseFile.path, null, SQLiteDatabase.OPEN_READONLY).use { db ->
-        db.rawQuery("SELECT surah, COUNT(*) FROM khatma_read_ayahs WHERE khatma_id = ? GROUP BY surah", arrayOf(khatma.id)).use { data ->
+    return withReadOnlyTransaction(tracker.db.databaseFile.path) { db ->
+        val pages = readPagesCount(db, khatma.id, ayahsRead)
+        val surahReadCounts = db.rawQuery(
+            "SELECT surah, COUNT(*) FROM khatma_read_ayahs WHERE khatma_id = ? GROUP BY surah",
+            arrayOf(khatma.id),
+        ).use { data ->
             buildMap { while (data.moveToNext()) put(data.getInt(0), data.getInt(1)) }
         }
+        val lifetimeAyahs = max(ayahsRead, loadLifetimeReadAyahsCount(db))
+        val lifetimeSeconds = loadLifetimeReadingSeconds(db)
+        val weekly = loadWeeklyDays(db, today)
+        val days = loadDailyProgress(db, index)
+        val surahProgress = surahs.map { surah ->
+            SurahProgress(surah.number, surah.name, surahReadCounts[surah.number] ?: 0, surah.ayahCount, surah.firstPage)
+        }
+        val percent = khatmaPercent(pages, ayahsRead >= total)
+        KhatmaStatsData(
+            totalQuranAyahs = total,
+            ayahsRead = ayahsRead,
+            pagesRead = pages,
+            percent = percent,
+            lifetimeAyahs = lifetimeAyahs,
+            lifetimeSeconds = lifetimeSeconds,
+            completedKhatmas = tracker.completedKhatmasCount,
+            totalDays = tracker.totalReadingDays,
+            weekly = weekly,
+            days = days,
+            surahs = surahProgress,
+            surahCounts = KhatmaStatsSurahCounts.from(surahProgress),
+        )
     }
-    val percent = khatmaPercent(pages, ayahsRead >= total)
-    return KhatmaStatsData(
-        totalQuranAyahs = total,
-        ayahsRead = ayahsRead,
-        pagesRead = pages,
-        percent = percent,
-        lifetimeAyahs = max(ayahsRead, tracker.db.lifetimeReadAyahsCount()),
-        lifetimeSeconds = tracker.db.lifetimeReadingSeconds(),
-        completedKhatmas = tracker.completedKhatmasCount,
-        totalDays = tracker.totalReadingDays,
-        weekly = tracker.currentWeekReadingDays(),
-        days = loadDailyProgress(tracker.db.databaseFile.path, index),
-        surahs = surahs.map { surah ->
-            SurahProgress(surah.number, surah.name, surahCounts[surah.number] ?: 0, surah.ayahCount, surah.firstPage)
-        },
-    )
 }
 
-private class KhatmaPlace(val surahName: String, val ayah: Int?, val page: Int)
+@Immutable
+internal data class KhatmaPlace(val surahName: String, val ayah: Int?, val page: Int)
 
+/** The page's first line, which may continue an ayah begun on the previous page (`pages.first_ayah_key`). */
 private fun currentPlace(context: Context, page: Int, surahs: List<Surah>): KhatmaPlace? {
     val fallback = surahs.lastOrNull { it.firstPage <= page } ?: surahs.firstOrNull() ?: return null
     return try {
@@ -787,13 +935,19 @@ private enum class KhatmaChartRange(val days: Int, val title: String, val stride
     D7(7, "٧ أيام", 1), D14(14, "١٤ يومًا", 2), D30(30, "٣٠ يومًا", 5)
 }
 
-private class KhatmaChartPoint(
-    val date: LocalDate, val key: String, val ayahs: Int, val pages: Double, val juz: Double,
-    val seconds: Int, val isLegacy: Boolean,
+@Immutable
+private data class KhatmaChartPoint(
+    val date: LocalDate,
+    val key: String,
+    val ayahs: Int,
+    val pages: Double,
+    val juz: Double,
+    val seconds: Int,
+    val isLegacy: Boolean,
 ) {
     fun value(metric: KhatmaChartMetric): Double = when (metric) {
         KhatmaChartMetric.AYAHS -> ayahs.toDouble()
-        KhatmaChartMetric.PAGES -> pages.toDouble()
+        KhatmaChartMetric.PAGES -> pages
         KhatmaChartMetric.JUZ -> juz
     }
 }
@@ -837,11 +991,11 @@ private fun DailyChart(c: KhatmaStatsColors, days: List<KhatmaStatsDailyProgress
     var selected by remember { mutableStateOf<String?>(null) }
 
     val points = remember(range, days) { chartPoints(range, days) }
-    val selectedPoint = points.firstOrNull { it.key == selected }
+    val selectedPoint = remember(points, selected) { points.firstOrNull { it.key == selected } }
     val tint = metric.tint(c)
-    val total = points.sumOf { it.value(metric) }
+    val total = remember(points, metric) { points.sumOf { it.value(metric) } }
     val average = if (points.isEmpty()) 0.0 else total / points.size
-    val peak = points.maxOfOrNull { it.value(metric) } ?: 0.0
+    val peak = remember(points, metric) { points.maxOfOrNull { it.value(metric) } ?: 0.0 }
 
     Column(Modifier.padding(horizontal = 16.dp).fillMaxWidth().card(c, 18).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -980,8 +1134,8 @@ private fun BarChart(
     onTap: (String) -> Unit,
 ) {
     val density = LocalDensity.current
-    val maximum = axisMaximum(points, metric)
-    val step = axisStep(maximum)
+    val maximum = remember(points, metric) { axisMaximum(points, metric) }
+    val step = remember(maximum) { axisStep(maximum) }
     val labelPaint = remember(c.dark, density.density) {
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = c.secondary.toArgb()
@@ -989,6 +1143,47 @@ private fun BarChart(
         }
     }
     val leftPad = with(density) { 34.dp.toPx() }
+    val topPad = with(density) { 6.dp.toPx() }
+    val bottomPad = with(density) { 22.dp.toPx() }
+    val chartHeightPx = with(density) { 190.dp.toPx() }
+    val bottomY = chartHeightPx - bottomPad
+    val gridPathEffect = remember(density.density) {
+        with(density) { PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 3.dp.toPx())) }
+    }
+    val gridLineColor = remember(c) { c.secondary.copy(alpha = 0.2f) }
+    val solidBarBrush = remember(tint, topPad, bottomY) {
+        Brush.verticalGradient(
+            colors = listOf(tint, tint.copy(alpha = 0.78f)),
+            startY = topPad,
+            endY = bottomY,
+        )
+    }
+    val dimmedBarBrush = remember(tint, topPad, bottomY) {
+        Brush.verticalGradient(
+            colors = listOf(tint.copy(alpha = 0.35f), tint.copy(alpha = 0.35f * 0.78f)),
+            startY = topPad,
+            endY = bottomY,
+        )
+    }
+    val gridTicks = remember(maximum, step) {
+        val precision = if (maximum < 0.1) 3 else 2
+        buildList {
+            var tick = 0.0
+            while (tick <= maximum + 1e-9) {
+                add(tick to number(tick, precision))
+                tick += step
+            }
+        }
+    }
+    val dayLabels = remember(points, range) {
+        points.mapIndexed { index, point ->
+            if (index % range.stride == 0) {
+                if (range == KhatmaChartRange.D7) shortWeekday(point.date.dayOfWeek) else point.date.dayOfMonth.toString()
+            } else {
+                null
+            }
+        }
+    }
     Canvas(
         Modifier.fillMaxWidth().height(190.dp).pointerInput(points, selected) {
             detectTapGestures { offset ->
@@ -998,52 +1193,54 @@ private fun BarChart(
             }
         },
     ) {
-        val top = 6.dp.toPx()
-        val bottom = size.height - 22.dp.toPx()
+        val top = topPad
+        val bottom = size.height - bottomPad
         val plotHeight = bottom - top
         val slot = (size.width - leftPad) / points.size
         val native = drawContext.canvas.nativeCanvas
+        val strokeWidth = 0.5.dp.toPx()
+        val labelOffsetX = leftPad - 6.dp.toPx()
+        val labelOffsetY = 4.dp.toPx()
 
         // Dashed grid lines and the value axis.
-        var tick = 0.0
-        while (tick <= maximum + 1e-9) {
+        labelPaint.textAlign = Paint.Align.RIGHT
+        for ((tick, label) in gridTicks) {
             val y = bottom - (tick / maximum * plotHeight).toFloat()
             drawLine(
-                color = c.secondary.copy(alpha = 0.2f),
+                color = gridLineColor,
                 start = Offset(leftPad, y),
                 end = Offset(size.width, y),
-                strokeWidth = 0.5.dp.toPx(),
-                pathEffect = PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 3.dp.toPx())),
+                strokeWidth = strokeWidth,
+                pathEffect = gridPathEffect,
             )
-            labelPaint.textAlign = Paint.Align.RIGHT
-            native.drawText(number(tick, if (maximum < 0.1) 3 else 2), leftPad - 6.dp.toPx(), y + 4.dp.toPx(), labelPaint)
-            tick += step
+            native.drawText(label, labelOffsetX, y + labelOffsetY, labelPaint)
         }
 
         // Bars: the picked day stays solid, the others fade.
         val barWidth = slot * if (range == KhatmaChartRange.D30) 0.62f else 0.66f
         val radius = if (range == KhatmaChartRange.D30) 2.5.dp.toPx() else 5.dp.toPx()
+        val cornerRadius = CornerRadius(radius, radius)
         points.forEachIndexed { index, point ->
             val value = point.value(metric)
             if (value > 0) {
                 val h = (value / maximum * plotHeight).toFloat()
                 val x = leftPad + slot * index + (slot - barWidth) / 2
-                val alpha = if (selected == null || selected == point.key) 1f else 0.35f
+                val brush = if (selected == null || selected == point.key) solidBarBrush else dimmedBarBrush
                 drawRoundRect(
-                    brush = Brush.verticalGradient(listOf(tint.copy(alpha = alpha), tint.copy(alpha = alpha * 0.78f)), startY = bottom - h, endY = bottom),
+                    brush = brush,
                     topLeft = Offset(x, bottom - h),
                     size = Size(barWidth, h),
-                    cornerRadius = CornerRadius(radius, radius),
+                    cornerRadius = cornerRadius,
                 )
             }
         }
 
         // Day labels.
         labelPaint.textAlign = Paint.Align.CENTER
-        points.forEachIndexed { index, point ->
-            if (index % range.stride == 0) {
-                val text = if (range == KhatmaChartRange.D7) shortWeekday(point.date.dayOfWeek) else point.date.dayOfMonth.toString()
-                native.drawText(text, leftPad + slot * index + slot / 2, size.height - 4.dp.toPx(), labelPaint)
+        val dayLabelY = size.height - 4.dp.toPx()
+        dayLabels.forEachIndexed { index, text ->
+            if (text != null) {
+                native.drawText(text, leftPad + slot * index + slot / 2, dayLabelY, labelPaint)
             }
         }
     }
@@ -1070,7 +1267,7 @@ private fun DailyHistory(c: KhatmaStatsColors, days: List<KhatmaStatsDailyProgre
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     StatsText(
-                        runCatching { fullDate(LocalDate.parse(day.dateString)) }.getOrDefault(day.dateString),
+                        day.formattedDate,
                         15f, c.label, Modifier.weight(1f), FontWeight.Medium, 1,
                     )
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -1090,8 +1287,7 @@ private fun DailyHistory(c: KhatmaStatsColors, days: List<KhatmaStatsDailyProgre
 @Composable
 private fun SurahSection(
     c: KhatmaStatsColors,
-    completedCount: Int,
-    all: List<SurahProgress>,
+    counts: KhatmaStatsSurahCounts,
     search: String,
     onSearch: (String) -> Unit,
     filter: SurahProgressFilter,
@@ -1103,7 +1299,7 @@ private fun SurahSection(
                 StatsText("الختم على حسب السورة", 20f, c.label, weight = FontWeight.Bold)
                 StatsText("متابعة إنجاز كل سورة والمتبقي منها", 12f, c.secondary)
             }
-            StatsText("$completedCount / 114", 15f, c.progress, weight = FontWeight.Bold)
+            StatsText("${counts.completed} / 114", 15f, c.progress, weight = FontWeight.Bold)
         }
 
         Row(
@@ -1129,12 +1325,7 @@ private fun SurahSection(
 
         Row(Modifier.padding(horizontal = 16.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             SurahProgressFilter.entries.forEach { option ->
-                val count = when (option) {
-                    SurahProgressFilter.ALL -> all.size
-                    SurahProgressFilter.REMAINING -> all.count { !it.isCompleted }
-                    SurahProgressFilter.COMPLETED -> all.count { it.isCompleted }
-                    SurahProgressFilter.STARTED -> all.count { it.isStarted }
-                }
+                val count = counts.count(option)
                 val on = option == filter
                 Row(
                     Modifier.weight(1f).clip(CircleShape).background(if (on) c.progressFill else c.card).clickable { onFilter(option) }
@@ -1275,7 +1466,7 @@ private fun SurahRowContent(c: KhatmaStatsColors, progress: SurahProgress) {
 
 // MARK: - Day detail (completed surahs, sessions, add/delete, save & sync)
 
-internal class KhatmaStatsCompletedSurah(
+internal data class KhatmaStatsCompletedSurah(
     val surahNumber: Int,
     val ayahs: List<Int>,
     val pages: List<Int>,
@@ -1284,7 +1475,7 @@ internal class KhatmaStatsCompletedSurah(
     val maxPage: Int get() = pages.lastOrNull() ?: minPage
 }
 
-internal class KhatmaStatsDayEvent(
+internal data class KhatmaStatsDayEvent(
     val id: String,
     val ayahsRead: Int,
     val pagesRead: Int,
@@ -1292,7 +1483,7 @@ internal class KhatmaStatsDayEvent(
     val recordedAt: String,
 )
 
-internal class KhatmaStatsPendingAdd(
+internal data class KhatmaStatsPendingAdd(
     val id: String,
     val label: String,
     val items: List<Triple<Int, Int, Int>>,
@@ -1300,7 +1491,7 @@ internal class KhatmaStatsPendingAdd(
     val durationMinutes: Int,
 )
 
-internal class KhatmaStatsDayDetailData(
+internal data class KhatmaStatsDayDetailData(
     val dateString: String,
     val completedSurahs: List<KhatmaStatsCompletedSurah>,
     val events: List<KhatmaStatsDayEvent>,
@@ -1335,14 +1526,45 @@ internal fun khatmaStatsDayJuz(ayahs: Int, pages: Int): Double = when {
     else -> 0.0
 }
 
-internal fun khatmaStatsResolvePageAyahs(context: Context): (Int) -> List<AyahKey> = { page ->
-    try {
-        MushafDatabase.open(MushafDatabase.installBundledDatabase(context)).use { db ->
-            db.page(page).lines.flatMap { it.words }.map { it.ayahKey }.distinct()
+internal fun khatmaStatsResolvePageRangeItems(
+    fromPage: Int,
+    toPage: Int,
+    quranIndex: QuranIndex,
+): List<Triple<Int, Int, Int>> {
+    val p1 = min(fromPage, toPage).coerceIn(1, TOTAL_PAGES)
+    val p2 = max(fromPage, toPage).coerceIn(1, TOTAL_PAGES)
+    return buildList {
+        for (p in p1..p2) {
+            for (k in quranIndex.ayatOnPage(p)) {
+                add(Triple(k.surah, k.ayah, p))
+            }
         }
-    } catch (_: Exception) {
-        emptyList()
     }
+}
+
+internal fun khatmaStatsResolveSurahRangeItems(
+    fromSurah: Int,
+    fromAyah: Int,
+    toSurah: Int,
+    toAyah: Int,
+    surahAyahCounts: Map<Int, Int>,
+    quranIndex: QuranIndex,
+): List<Triple<Int, Int, Int>>? {
+    val s1 = min(fromSurah, toSurah).coerceIn(1, 114)
+    val s2 = max(fromSurah, toSurah).coerceIn(1, 114)
+    return runCatching {
+        buildList {
+            for (s in s1..s2) {
+                val maxA = surahAyahCounts[s] ?: 0
+                val a1 = if (s == s1) max(1, fromAyah) else 1
+                val a2 = if (s == s2) min(maxA, toAyah) else maxA
+                for (a in a1..a2) {
+                    val page = checkNotNull(quranIndex.page(AyahKey(s, a)))
+                    add(Triple(s, a, page))
+                }
+            }
+        }
+    }.getOrNull()
 }
 
 internal object KhatmaStatsDayStore {
@@ -1357,7 +1579,7 @@ internal object KhatmaStatsDayStore {
         val events = mutableListOf<KhatmaStatsDayEvent>()
         var legacy: KhatmaStatsDayEvent? = null
 
-        SQLiteDatabase.openDatabase(dbPath, null, SQLiteDatabase.OPEN_READONLY).use { db ->
+        withReadOnlyTransaction(dbPath) { db ->
             db.rawQuery(
                 "SELECT surah, ayah, page, read_at FROM khatma_read_ayahs WHERE khatma_id = ? ORDER BY surah ASC, ayah ASC",
                 arrayOf(khatmaId),
@@ -1626,10 +1848,10 @@ private fun KhatmaStatsDayDetailDialog(
     tracker: ReadingTracker,
     surahs: List<Surah>,
     surahAyahCounts: Map<Int, Int>,
+    quranIndex: QuranIndex,
     onDismiss: () -> Unit,
     onSavedAndSynced: () -> Unit,
 ) {
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val khatma = tracker.activeKhatma
     val syncRev by LiveSync.syncRevision.collectAsState()
@@ -1637,7 +1859,13 @@ private fun KhatmaStatsDayDetailDialog(
     val dataKey = listOf(editRevision, tracker.totalAyahsRead, tracker.currentStreak, tracker.totalReadingDays, syncRev)
     val dayPath = tracker.db.databaseFile.path
     val day by produceState<KhatmaStatsDayDetailData?>(null, dateString, khatma.id, dayPath, dataKey) {
-        value = withContext(Dispatchers.IO) { KhatmaStatsDayStore.load(dayPath, khatma.id, dateString) }
+        val loaded = withContext(Dispatchers.IO) { KhatmaStatsDayStore.load(dayPath, khatma.id, dateString) }
+        if (loaded != value) {
+            value = loaded
+        }
+    }
+    val formattedDate = remember(dateString, progress?.formattedDate) {
+        progress?.formattedDate ?: khatmaStatsFormatFullDate(dateString)
     }
     val initial = day
     if (initial == null) {
@@ -1700,7 +1928,7 @@ private fun KhatmaStatsDayDetailDialog(
                     Column(Modifier.fillMaxWidth().card(c, 16).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             StatsText(
-                                runCatching { fullDate(LocalDate.parse(dateString)) }.getOrDefault(dateString),
+                                formattedDate,
                                 16f, c.label, Modifier.weight(1f), FontWeight.Bold,
                             )
                             if (hasChanges) {
@@ -1862,44 +2090,49 @@ private fun KhatmaStatsDayDetailDialog(
                                     saving = true
                                     statusText = null
                                     statusError = false
-                                    if (hasChanges) {
-                                        val ok = withContext(Dispatchers.IO) {
-                                            KhatmaStatsDayStore.applyEdits(
-                                                dbPath = tracker.db.databaseFile.path,
-                                                khatmaId = khatma.id,
-                                                khatmaNumber = khatma.khatmaNumber,
-                                                dateString = dateString,
-                                                removedSurahs = initial.completedSurahs.filter { it.surahNumber in removedSurahs },
-                                                removedEventIds = removedEvents,
-                                                removeLegacy = removeLegacy,
-                                                additions = pendingAdditions,
-                                            )
+                                    try {
+                                        if (hasChanges) {
+                                            val ok = withContext(Dispatchers.IO) {
+                                                val applied = KhatmaStatsDayStore.applyEdits(
+                                                    dbPath = tracker.db.databaseFile.path,
+                                                    khatmaId = khatma.id,
+                                                    khatmaNumber = khatma.khatmaNumber,
+                                                    dateString = dateString,
+                                                    removedSurahs = initial.completedSurahs.filter { it.surahNumber in removedSurahs },
+                                                    removedEventIds = removedEvents,
+                                                    removeLegacy = removeLegacy,
+                                                    additions = pendingAdditions,
+                                                )
+                                                if (applied) {
+                                                    tracker.refreshStats()
+                                                }
+                                                applied
+                                            }
+                                            if (!ok) {
+                                                statusError = true
+                                                statusText = "تعذر حفظ التعديلات محليًا."
+                                                return@launch
+                                            }
+                                            editRevision++
+                                            removedSurahs = emptySet()
+                                            removedEvents = emptySet()
+                                            removeLegacy = false
+                                            pendingAdditions = emptyList()
                                         }
-                                        if (!ok) {
-                                            saving = false
-                                            statusError = true
-                                            statusText = "تعذر حفظ التعديلات محليًا."
-                                            return@launch
-                                        }
-                                        tracker.refreshStats()
-                                        editRevision++
-                                        removedSurahs = emptySet()
-                                        removedEvents = emptySet()
-                                        removeLegacy = false
-                                        pendingAdditions = emptyList()
-                                    }
-                                    onSavedAndSynced()
-                                    val (synced, syncError) = LiveSync.syncKhatmaNow()
-                                    saving = false
-                                    statusError = syncError != null
-                                    statusText = when {
-                                        syncError != null -> "تم الحفظ محليًا. $syncError"
-                                        synced -> "تم الحفظ والمزامنة بنجاح"
-                                        else -> "تم الحفظ محليًا."
-                                    }
-                                    if (synced || syncError == null) {
                                         onSavedAndSynced()
-                                        onDismiss()
+                                        val (synced, syncError) = LiveSync.syncKhatmaNow()
+                                        statusError = syncError != null
+                                        statusText = when {
+                                            syncError != null -> "تم الحفظ محليًا. $syncError"
+                                            synced -> "تم الحفظ والمزامنة بنجاح"
+                                            else -> "تم الحفظ محليًا."
+                                        }
+                                        if (synced || syncError == null) {
+                                            onSavedAndSynced()
+                                            onDismiss()
+                                        }
+                                    } finally {
+                                        saving = false
                                     }
                                 }
                             }
@@ -1934,69 +2167,77 @@ private fun KhatmaStatsDayDetailDialog(
             surahAyahCounts = surahAyahCounts,
             onDismiss = { showAddDialog = false },
             onSaveSession = { fromS, fromA, toS, toA, mins ->
-                showAddDialog = false
-                saving = true
-                scope.launch {
-                    val s1 = min(fromS, toS).coerceIn(1, 114)
-                    val s2 = max(fromS, toS).coerceIn(1, 114)
-                    val items = withContext(Dispatchers.IO) {
-                        runCatching {
-                            MushafDatabase.open(MushafDatabase.installBundledDatabase(context)).use { db ->
-                                buildList {
-                                    for (s in s1..s2) {
-                                        val maxA = surahAyahCounts[s] ?: 0
-                                        val a1 = if (s == s1) max(1, fromA) else 1
-                                        val a2 = if (s == s2) min(maxA, toA) else maxA
-                                        for (a in a1..a2) {
-                                            val page = checkNotNull(db.pageOf(AyahKey(s, a)))
-                                            add(Triple(s, a, page))
-                                        }
-                                    }
-                                }
+                if (!saving) {
+                    saving = true
+                    scope.launch {
+                        try {
+                            val s1 = min(fromS, toS).coerceIn(1, 114)
+                            val s2 = max(fromS, toS).coerceIn(1, 114)
+                            val items = withContext(Dispatchers.IO) {
+                                khatmaStatsResolveSurahRangeItems(s1, fromA, s2, toA, surahAyahCounts, quranIndex)
                             }
-                        }.getOrNull()
+                            if (items.isNullOrEmpty()) {
+                                statusError = true
+                                statusText = "تعذر تحديد صفحات الآيات. حاول مرة أخرى."
+                                return@launch
+                            }
+                            val s1Name = surahs.firstOrNull { it.number == s1 }?.name ?: s1.toString()
+                            val s2Name = surahs.firstOrNull { it.number == s2 }?.name ?: s2.toString()
+                            val desc = if (s1 == s2) "$s1Name (${indic(fromA)}–${indic(toA)})" else "$s1Name – $s2Name"
+                            pendingAdditions = pendingAdditions + KhatmaStatsPendingAdd(
+                                id = UUID.randomUUID().toString(),
+                                label = "$desc • ${indic(mins)} د",
+                                items = items,
+                                pageCount = items.map { it.third }.toSet().size,
+                                durationMinutes = mins,
+                            )
+                            statusError = false
+                            statusText = null
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            statusError = true
+                            statusText = "تعذر تحديد صفحات الآيات. حاول مرة أخرى."
+                        } finally {
+                            saving = false
+                            showAddDialog = false
+                        }
                     }
-                    saving = false
-                    if (items.isNullOrEmpty()) {
-                        statusError = true
-                        statusText = "تعذر تحديد صفحات الآيات. حاول مرة أخرى."
-                        return@launch
-                    }
-                    val s1Name = surahs.firstOrNull { it.number == s1 }?.name ?: s1.toString()
-                    val s2Name = surahs.firstOrNull { it.number == s2 }?.name ?: s2.toString()
-                    val desc = if (s1 == s2) "$s1Name (${indic(fromA)}–${indic(toA)})" else "$s1Name – $s2Name"
-                    pendingAdditions = pendingAdditions + KhatmaStatsPendingAdd(
-                        id = UUID.randomUUID().toString(),
-                        label = "$desc • ${indic(mins)} د",
-                        items = items,
-                        pageCount = items.map { it.third }.toSet().size,
-                        durationMinutes = mins,
-                    )
-                    statusText = null
                 }
             },
             onSavePageSession = { fromP, toP, mins ->
-                val p1 = min(fromP, toP).coerceIn(1, 604)
-                val p2 = max(fromP, toP).coerceIn(1, 604)
-                val resolver = khatmaStatsResolvePageAyahs(context)
-                val items = mutableListOf<Triple<Int, Int, Int>>()
-                for (p in p1..p2) {
-                    for (k in resolver(p)) {
-                        items.add(Triple(k.surah, k.ayah, p))
+                if (!saving) {
+                    saving = true
+                    scope.launch {
+                        try {
+                            val p1 = min(fromP, toP).coerceIn(1, TOTAL_PAGES)
+                            val p2 = max(fromP, toP).coerceIn(1, TOTAL_PAGES)
+                            val items = withContext(Dispatchers.IO) {
+                                khatmaStatsResolvePageRangeItems(p1, p2, quranIndex)
+                            }
+                            if (items.isNotEmpty()) {
+                                val desc = if (p1 == p2) "صفحة ${indic(p1)}" else "الصفحات ${indic(p1)}–${indic(p2)}"
+                                pendingAdditions = pendingAdditions + KhatmaStatsPendingAdd(
+                                    id = UUID.randomUUID().toString(),
+                                    label = "$desc • ${indic(mins)} د",
+                                    items = items,
+                                    pageCount = p2 - p1 + 1,
+                                    durationMinutes = mins,
+                                )
+                                statusError = false
+                                statusText = null
+                            }
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            statusError = true
+                            statusText = "تعذر تحديد آيات الصفحات. حاول مرة أخرى."
+                        } finally {
+                            saving = false
+                            showAddDialog = false
+                        }
                     }
                 }
-                if (items.isNotEmpty()) {
-                    val desc = if (p1 == p2) "صفحة ${indic(p1)}" else "الصفحات ${indic(p1)}–${indic(p2)}"
-                    pendingAdditions = pendingAdditions + KhatmaStatsPendingAdd(
-                        id = UUID.randomUUID().toString(),
-                        label = "$desc • ${indic(mins)} د",
-                        items = items,
-                        pageCount = p2 - p1 + 1,
-                        durationMinutes = mins,
-                    )
-                    statusText = null
-                }
-                showAddDialog = false
             },
         )
     }

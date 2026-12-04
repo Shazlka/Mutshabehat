@@ -48,15 +48,22 @@ object QiraatThemeColors {
 }
 
 /**
- * Loads the bundled KFGQPC Uthmanic Script HAFS font for true Arabic Quran typography.
+ * Reuses the process-wide cached KFGQPC Uthmanic Script HAFS font for true Arabic Quran typography,
+ * loading it off the Main thread on first access if prewarm has not populated the cache yet.
  */
 @Composable
 fun rememberUthmanicFont(): FontFamily {
     val context = LocalContext.current
-    return remember {
-        runCatching {
-            FontFamily(Typeface.createFromAsset(context.assets, "fonts/uthmanic_hafs.otf"))
-        }.getOrDefault(FontFamily.Default)
+    var typeface by remember { mutableStateOf<Typeface?>(QcfFontStore.cachedUthmanicHafsTypeface()) }
+    LaunchedEffect(typeface) {
+        if (typeface == null) {
+            typeface = runCatching {
+                QcfFontStore.uthmanicHafsTypefaceOffMain(context.assets)
+            }.getOrNull()
+        }
+    }
+    return remember(typeface) {
+        typeface?.let { FontFamily(it) } ?: FontFamily.Default
     }
 }
 
@@ -197,12 +204,15 @@ fun QiraatWordSheet(
                         color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.padding(top = 4.dp)
                     )
+                    val referenceStore by produceState(initialValue = model.referencesOrNull, model) {
+                        if (this.value == null) this.value = model.awaitReferences()
+                    }
                     value.selection.variants.forEach { variant ->
                         VariantCard(
                             variant = variant,
                             catalog = catalog,
                             filter = filter,
-                            references = model.references.references(variant),
+                            references = referenceStore?.references(variant).orEmpty(),
                             uthmanicFont = uthmanicFont
                         )
                     }
@@ -1578,23 +1588,41 @@ fun QiraatHub(model: ReaderViewModel, onClose: () -> Unit, onNavigate: (Int) -> 
                         }
                     }
                 }
-                2 -> if (matn == null) {
-                    LazyColumn {
-                        items(QiraatMatn.entries) { work ->
-                            val loaded = model.matnLibrary.work(work)
-                            ListItem(
-                                headlineContent = { Text(work.labelAr) },
-                                supportingContent = { Text(loaded?.let { "${it.title} · ${it.verseCount} بيت" } ?: "غير متوفر") },
-                                modifier = Modifier.clickable(enabled = loaded != null) { matn = work }
+                2 -> {
+                    val loadedMatnLibrary by produceState(initialValue = model.matnLibraryOrNull, model) {
+                        if (value == null) value = model.awaitMatnLibrary()
+                    }
+                    val library = loadedMatnLibrary
+                    if (library == null) {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                    } else if (matn == null) {
+                        LazyColumn {
+                            items(QiraatMatn.entries) { work ->
+                                val loaded = library.work(work)
+                                ListItem(
+                                    headlineContent = { Text(work.labelAr) },
+                                    supportingContent = { Text(loaded?.let { "${it.title} · ${it.verseCount} بيت" } ?: "غير متوفر") },
+                                    modifier = Modifier.clickable(enabled = loaded != null) { matn = work }
+                                )
+                            }
+                        }
+                    } else MatnViewer(library, matn!!) { matn = null }
+                }
+                else -> {
+                    val loadedReferences by produceState(initialValue = model.referencesOrNull, model) {
+                        if (value == null) value = model.awaitReferences()
+                    }
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        val refStore = loadedReferences
+                        if (refStore == null) {
+                            CircularProgressIndicator()
+                        } else {
+                            Text(
+                                "${refStore.count} شاهدًا مرتبطًا بمواضع الفرش\nتظهر الشواهد داخل بطاقة الكلمة.",
+                                textAlign = TextAlign.Center
                             )
                         }
                     }
-                } else MatnViewer(model.matnLibrary, matn!!) { matn = null }
-                else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(
-                        "${model.references.count} شاهدًا مرتبطًا بمواضع الفرش\nتظهر الشواهد داخل بطاقة الكلمة.",
-                        textAlign = TextAlign.Center
-                    )
                 }
             }
         }
