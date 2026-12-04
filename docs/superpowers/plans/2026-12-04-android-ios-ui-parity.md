@@ -183,3 +183,9 @@ Manual khatma import/export (JSON), SAF backup picker, Keystore credential file,
 5. **Tablet/iPad rails:** replicate the iPad landscape action rail on Android tablets, or keep the current spread layout only?
 6. **Web live-sync of Qiraat data:** iOS fetches updates online; Android only has bundled data. Add it (functional parity) or keep offline-only?
 7. **Android-only features** in Appendix C: keep as is, or also add to iOS?
+
+## Decisions (Amr, 2026-12-04) — plan APPROVED
+1. Page turn on Android: normal slide (no curl). Task 4 becomes "slide animation/feel identical to iOS slide option"; curl dropped.
+2. Keep Android system back and add iOS-style draggable sheets.
+3. Blur surfaces on Android 12+ with solid fallback.
+4–7 not answered; default to recommendations: match iOS edge-to-edge look; keep current tablet spread (no rails) for now; keep Android offline-only for Qiraat data (flagged, no feature removed); keep Android-only features (Appendix C).
