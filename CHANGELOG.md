@@ -4,6 +4,14 @@
 - All other GitHub branches were removed after being saved as `archive/<name>` tags; `main` (web) and the protected `qiraat_apk` remain.
 - Verified: iOS simulator build succeeds; Android 149 unit tests and debug build pass. Handoff: `apps/ios/HANDOFF.md`, top section.
 
+## 2026-12-04 — Parity Task 2: checklist, capture harness; build 0.4.6-parity (7) on the Samsung
+
+- `docs/parity/PARITY_CHECKLIST.md` has one row per iOS inventory ID (397 rows, all still VERIFY); `scripts/parity_check.py` fails on missing, unknown or duplicate IDs (4 tests in `scripts/test_parity_check.py`). The inventory states 98 RDR rows but has 89, so features are 366, not 375, plus 31 INV/TMR/UNDO rows.
+- `docs/parity/CAPTURE_LIST.md`, `apps/android/scripts/capture_parity.sh` (emulator only) and `capture_parity_ios.sh` (simulator only, Arabic by default).
+- Android versionCode 7 / `0.4.6-parity`, release build, installed on the Galaxy A24 as an update. Compared with the installed v6: same signer and cloud config, same assets apart from the baseline profile, only added classes are `Tokens`/`TokenColor`. Data backup taken first (all databases pass SQLite integrity check): `~/Backups/qiraat-samsung-20261204-2107-pre-v7` (needed a temporary debuggable install, never launched, then replaced by the release build).
+- Verified: 151/151 Android unit tests; iOS simulator Debug build succeeds. Checklist and capture script written by Codex; review, build, install by Claude.
+- Seen on the phone, not yet fixed: statistics screen shows `%٠,٠` for the khatma percentage while the header ring shows 68% (4247/6236 ayahs), and the screen has two title bars.
+
 ## 2026-12-04 — Android: source caught up to the v14 app; full build replaces the patched APK
 
 - Reader header ring, surah banners, index search; reading cards and iOS khatma sync; v14 settings and cloud account screen; live sync wiring; data-safety fixes for partial snapshots and khatma merge; reader model survives rotation. Details in `apps/android/CHANGELOG.md`.

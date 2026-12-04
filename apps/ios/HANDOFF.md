@@ -33,6 +33,10 @@ The repository-root `HANDOFF.md` describes the web application and production ba
 
 ---
 
+## Android parity (2026-12-04)
+
+Plan: `docs/superpowers/plans/2026-12-04-android-ios-ui-parity.md`. Tasks 1 (tokens) and 2 harness (checklist, capture scripts) are done; still open in Task 2: side-by-side captures and filling the VERIFY rows. Samsung runs 0.4.6-parity (7); backup `~/Backups/qiraat-samsung-20261204-2107-pre-v7`. Android cannot be downgraded in place: roll back by building the older code with a higher versionCode.
+
 ## Cloud Auth & Live Sync Handoff (2026-11-25)
 
 Fixed OAuth token refresh, session expiry recovery, and login edge cases across both mobile clients on `ios/main`:
