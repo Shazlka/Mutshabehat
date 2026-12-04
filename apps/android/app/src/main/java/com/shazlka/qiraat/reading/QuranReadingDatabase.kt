@@ -13,6 +13,8 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.UUID
+import org.json.JSONArray
+import org.json.JSONObject
 
 interface ReadingStore : Closeable {
     val databaseFile: File
@@ -66,6 +68,10 @@ interface ReadingStore : Closeable {
     fun allBookmarks(type: BookmarkType? = null, query: String? = null): List<QuranBookmark>
 
     fun exportDatabase(): ByteArray
+    fun exportDatabaseFile(destFile: File): File
+    fun exportSyncJson(): String
+    fun mergeDatabase(sourceFile: File): KhatmaSyncSummary
+    fun mergeSyncJson(jsonString: String): KhatmaSyncSummary
     fun importDatabase(bytes: ByteArray)
 }
 
@@ -665,6 +671,449 @@ class QuranReadingDatabase private constructor(
         db.rawQuery("PRAGMA wal_checkpoint(TRUNCATE);", null).use { it.moveToFirst() }
         return databaseFile.readBytes()
     }
+
+    @Synchronized
+    override fun exportDatabaseFile(destFile: File): File {
+        db.rawQuery("PRAGMA wal_checkpoint(TRUNCATE);", null).use { it.moveToFirst() }
+        destFile.parentFile?.mkdirs()
+        databaseFile.copyTo(destFile, overwrite = true)
+        return destFile
+    }
+
+    @Synchronized
+    override fun exportSyncJson(): String = databaseJson(db).toString(2)
+
+    @Synchronized
+    override fun mergeDatabase(sourceFile: File): KhatmaSyncSummary {
+        require(sourceFile.isFile) { "Database file does not exist" }
+        if (isJsonSyncFile(sourceFile)) {
+            return mergeSyncJson(sourceFile.readText(Charsets.UTF_8))
+        }
+        val source = SQLiteDatabase.openDatabase(sourceFile.path, null, SQLiteDatabase.OPEN_READONLY)
+        return source.use { mergeDatabaseLocked(it) }
+    }
+
+    private fun mergeDatabaseLocked(source: SQLiteDatabase): KhatmaSyncSummary {
+        var khatmasMerged = 0
+        var ayahsMerged = 0
+        var daysMerged = 0
+        var bookmarksMerged = 0
+
+        inTransaction {
+            if (source.hasTable("bookmarks")) {
+                source.rawQuery(
+                    "SELECT id, type, surah, ayah, page, note, created_at FROM bookmarks;",
+                    null,
+                ).use { c ->
+                    while (c.moveToNext()) {
+                        val merged = mergeBookmarkRow(
+                            id = c.getString(0)?.takeIf { it.isNotBlank() } ?: UUID.randomUUID().toString(),
+                            type = c.getString(1) ?: BookmarkType.PAGE.value,
+                            surah = c.getInt(2),
+                            ayah = c.getInt(3),
+                            page = c.getInt(4),
+                            note = if (c.isNull(5)) null else c.getString(5),
+                            createdAt = c.getString(6) ?: Instant.now().toString(),
+                        )
+                        if (merged) bookmarksMerged++
+                    }
+                }
+            }
+
+            if (source.hasTable("reading_days")) {
+                source.rawQuery(
+                    "SELECT date_string, ayahs_read, pages_read, seconds_read, last_read_at FROM reading_days;",
+                    null,
+                ).use { c ->
+                    while (c.moveToNext()) {
+                        val date = c.getString(0).orEmpty()
+                        if (date.isEmpty()) continue
+                        val merged = mergeReadingDayRow(
+                            date = date,
+                            ayahsRead = c.getInt(1),
+                            pagesRead = c.getInt(2),
+                            secondsRead = c.getInt(3),
+                            lastReadAt = c.getString(4) ?: Instant.now().toString(),
+                        )
+                        if (merged) daysMerged++
+                    }
+                }
+            }
+
+            val khatmaIdMap = mutableMapOf<String, String>()
+            if (source.hasTable("khatmas")) {
+                val incomingKhatmas = source.rawQuery(
+                    "SELECT id, khatma_number, started_at, completed_at, status, percent_complete FROM khatmas ORDER BY khatma_number ASC;",
+                    null,
+                ).use { c ->
+                    buildList {
+                        while (c.moveToNext()) {
+                            add(
+                                TempKhatma(
+                                    id = c.getString(0)?.takeIf { it.isNotBlank() } ?: UUID.randomUUID().toString(),
+                                    number = c.getInt(1),
+                                    startedAt = c.getString(2) ?: Instant.now().toString(),
+                                    completedAt = if (c.isNull(3)) null else c.getString(3),
+                                    status = c.getString(4) ?: "active",
+                                    percent = c.getDouble(5),
+                                ),
+                            )
+                        }
+                    }
+                }
+                for (incoming in incomingKhatmas) {
+                    val (localId, changed) = mergeKhatmaRow(incoming)
+                    khatmaIdMap[incoming.id] = localId
+                    if (changed) khatmasMerged++
+                }
+            }
+
+            if (source.hasTable("khatma_read_ayahs")) {
+                source.rawQuery(
+                    "SELECT khatma_id, surah, ayah, page, read_at FROM khatma_read_ayahs;",
+                    null,
+                ).use { c ->
+                    while (c.moveToNext()) {
+                        val localKhatmaId = khatmaIdMap[c.getString(0)] ?: getOrCreateActiveKhatma().id
+                        val merged = mergeReadAyahRow(
+                            khatmaId = localKhatmaId,
+                            surah = c.getInt(1),
+                            ayah = c.getInt(2),
+                            page = c.getInt(3),
+                            readAt = c.getString(4) ?: Instant.now().toString(),
+                        )
+                        if (merged) ayahsMerged++
+                    }
+                }
+            }
+
+            finalizeMergedKhatmas()
+        }
+
+        return KhatmaSyncSummary(khatmasMerged, ayahsMerged, daysMerged, bookmarksMerged)
+    }
+
+    @Synchronized
+    override fun mergeSyncJson(jsonString: String): KhatmaSyncSummary {
+        val root = JSONObject(jsonString)
+        var khatmasMerged = 0
+        var ayahsMerged = 0
+        var daysMerged = 0
+        var bookmarksMerged = 0
+
+        inTransaction {
+            root.optJSONArray("bookmarks")?.forEachObject { item ->
+                val merged = mergeBookmarkRow(
+                    id = item.nullableString("id")?.takeIf { it.isNotBlank() } ?: UUID.randomUUID().toString(),
+                    type = item.optString("type", BookmarkType.PAGE.value),
+                    surah = item.optInt("surah", 1),
+                    ayah = item.optInt("ayah", 1),
+                    page = item.optInt("page", 1),
+                    note = item.nullableString("note"),
+                    createdAt = item.optString("created_at", Instant.now().toString()),
+                )
+                if (merged) bookmarksMerged++
+            }
+
+            root.optJSONArray("reading_days")?.forEachObject { item ->
+                val date = item.optString("date_string")
+                if (date.isEmpty()) return@forEachObject
+                val merged = mergeReadingDayRow(
+                    date = date,
+                    ayahsRead = item.optInt("ayahs_read", 0),
+                    pagesRead = item.optInt("pages_read", 0),
+                    secondsRead = item.optInt("seconds_read", 0),
+                    lastReadAt = item.optString("last_read_at", Instant.now().toString()),
+                )
+                if (merged) daysMerged++
+            }
+
+            val khatmaIdMap = mutableMapOf<String, String>()
+            root.optJSONArray("khatmas")?.forEachObject { item ->
+                val incoming = TempKhatma(
+                    id = item.nullableString("id")?.takeIf { it.isNotBlank() } ?: UUID.randomUUID().toString(),
+                    number = item.optInt("khatma_number", 1),
+                    startedAt = item.optString("started_at", Instant.now().toString()),
+                    completedAt = item.nullableString("completed_at")?.takeIf { it.isNotBlank() },
+                    status = item.optString("status", "active"),
+                    percent = item.optDouble("percent_complete", 0.0),
+                )
+                val (localId, changed) = mergeKhatmaRow(incoming)
+                khatmaIdMap[incoming.id] = localId
+                if (changed) khatmasMerged++
+            }
+
+            root.optJSONArray("read_ayahs")?.forEachObject { item ->
+                val localKhatmaId = khatmaIdMap[item.optString("khatma_id")] ?: getOrCreateActiveKhatma().id
+                val merged = mergeReadAyahRow(
+                    khatmaId = localKhatmaId,
+                    surah = item.optInt("surah", 1),
+                    ayah = item.optInt("ayah", 1),
+                    page = item.optInt("page", 1),
+                    readAt = item.optString("read_at", Instant.now().toString()),
+                )
+                if (merged) ayahsMerged++
+            }
+
+            finalizeMergedKhatmas()
+        }
+        return KhatmaSyncSummary(khatmasMerged, ayahsMerged, daysMerged, bookmarksMerged)
+    }
+
+    private fun mergeBookmarkRow(
+        id: String,
+        type: String,
+        surah: Int,
+        ayah: Int,
+        page: Int,
+        note: String?,
+        createdAt: String,
+    ): Boolean {
+        val existing = db.rawQuery(
+            "SELECT created_at FROM bookmarks WHERE type = ? AND surah = ? AND ayah = ? AND page = ?;",
+            arrayOf(type, "$surah", "$ayah", "$page"),
+        ).use { if (it.moveToFirst()) it.getString(0) else null }
+
+        if (existing == null) {
+            val values = ContentValues().apply {
+                put("id", id)
+                put("type", type)
+                put("surah", surah)
+                put("ayah", ayah)
+                put("page", page)
+                put("note", note)
+                put("created_at", createdAt)
+            }
+            return db.insertWithOnConflict("bookmarks", null, values, SQLiteDatabase.CONFLICT_IGNORE) != -1L
+        }
+        if (createdAt > existing) {
+            val values = ContentValues().apply {
+                put("note", note)
+                put("created_at", createdAt)
+            }
+            return db.update(
+                "bookmarks",
+                values,
+                "type = ? AND surah = ? AND ayah = ? AND page = ?",
+                arrayOf(type, "$surah", "$ayah", "$page"),
+            ) > 0
+        }
+        return false
+    }
+
+    private fun mergeReadingDayRow(
+        date: String,
+        ayahsRead: Int,
+        pagesRead: Int,
+        secondsRead: Int,
+        lastReadAt: String,
+    ): Boolean {
+        val current = db.rawQuery(
+            "SELECT ayahs_read, pages_read, seconds_read, last_read_at FROM reading_days WHERE date_string = ?;",
+            arrayOf(date),
+        ).use { c ->
+            if (c.moveToFirst()) {
+                arrayOf<Any>(c.getInt(0), c.getInt(1), c.getInt(2), c.getString(3))
+            } else {
+                null
+            }
+        }
+        if (current == null) {
+            db.insert(
+                "reading_days",
+                null,
+                ContentValues().apply {
+                    put("date_string", date)
+                    put("ayahs_read", ayahsRead)
+                    put("pages_read", pagesRead)
+                    put("seconds_read", secondsRead)
+                    put("last_read_at", lastReadAt)
+                },
+            )
+            return true
+        }
+        val curAyahs = current[0] as Int
+        val curPages = current[1] as Int
+        val curSeconds = current[2] as Int
+        val curLast = current[3] as String
+
+        val mergedAyahs = maxOf(curAyahs, ayahsRead)
+        val mergedPages = maxOf(curPages, pagesRead)
+        val mergedSeconds = maxOf(curSeconds, secondsRead)
+        val mergedLast = maxOf(curLast, lastReadAt)
+
+        if (mergedAyahs != curAyahs || mergedPages != curPages || mergedSeconds != curSeconds || mergedLast != curLast) {
+            db.update(
+                "reading_days",
+                ContentValues().apply {
+                    put("ayahs_read", mergedAyahs)
+                    put("pages_read", mergedPages)
+                    put("seconds_read", mergedSeconds)
+                    put("last_read_at", mergedLast)
+                },
+                "date_string = ?",
+                arrayOf(date),
+            )
+            return true
+        }
+        return false
+    }
+
+    private fun mergeKhatmaRow(incoming: TempKhatma): Pair<String, Boolean> {
+        val existing = db.rawQuery(
+            "SELECT id, status, completed_at FROM khatmas WHERE khatma_number = ? LIMIT 1;",
+            arrayOf("${incoming.number}"),
+        ).use { c ->
+            if (c.moveToFirst()) {
+                Triple(c.getString(0), c.getString(1), if (c.isNull(2)) null else c.getString(2))
+            } else {
+                null
+            }
+        }
+        if (existing == null) {
+            val idTaken = db.rawQuery(
+                "SELECT 1 FROM khatmas WHERE id = ? LIMIT 1;",
+                arrayOf(incoming.id),
+            ).use { it.moveToFirst() }
+            val localId = if (idTaken) UUID.randomUUID().toString() else incoming.id
+            db.insert(
+                "khatmas",
+                null,
+                ContentValues().apply {
+                    put("id", localId)
+                    put("khatma_number", incoming.number)
+                    put("started_at", incoming.startedAt)
+                    put("completed_at", incoming.completedAt)
+                    put("status", incoming.status)
+                    put("percent_complete", incoming.percent)
+                },
+            )
+            return localId to true
+        }
+        if (incoming.status == "completed" && existing.second != "completed") {
+            val completedAt = incoming.completedAt ?: existing.third ?: Instant.now().toString()
+            db.update(
+                "khatmas",
+                ContentValues().apply {
+                    put("status", "completed")
+                    put("completed_at", completedAt)
+                    put("percent_complete", 100.0)
+                },
+                "id = ?",
+                arrayOf(existing.first),
+            )
+            return existing.first to true
+        }
+        return existing.first to false
+    }
+
+    private fun mergeReadAyahRow(
+        khatmaId: String,
+        surah: Int,
+        ayah: Int,
+        page: Int,
+        readAt: String,
+    ): Boolean {
+        val values = ContentValues().apply {
+            put("khatma_id", khatmaId)
+            put("surah", surah)
+            put("ayah", ayah)
+            put("page", page)
+            put("read_at", readAt)
+        }
+        return db.insertWithOnConflict("khatma_read_ayahs", null, values, SQLiteDatabase.CONFLICT_IGNORE) != -1L
+    }
+
+    private fun finalizeMergedKhatmas() {
+        val khatmaStatuses = db.rawQuery("SELECT id, status FROM khatmas;", null).use { c ->
+            buildList {
+                while (c.moveToNext()) add(c.getString(0) to c.getString(1))
+            }
+        }
+        for ((id, status) in khatmaStatuses) {
+            val percent = if (status == "completed") {
+                100.0
+            } else {
+                (readAyahsCount(id) / 6236.0 * 100.0).coerceIn(0.0, 100.0)
+            }
+            db.execSQL("UPDATE khatmas SET percent_complete = ? WHERE id = ?;", arrayOf(percent, id))
+        }
+        val hasActive = db.rawQuery("SELECT COUNT(*) FROM khatmas WHERE status = 'active';", null).use {
+            it.moveToFirst() && it.getInt(0) > 0
+        }
+        if (!hasActive) {
+            getOrCreateActiveKhatma()
+        }
+    }
+
+    private fun isJsonSyncFile(file: File): Boolean {
+        val head = ByteArray(64)
+        val count = file.inputStream().use { it.read(head) }
+        if (count <= 0) return false
+        var text = String(head, 0, count, Charsets.UTF_8)
+        if (text.startsWith('\uFEFF')) text = text.substring(1)
+        return text.trimStart().startsWith('{')
+    }
+
+    private fun SQLiteDatabase.hasTable(tableName: String): Boolean =
+        rawQuery(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ? LIMIT 1;",
+            arrayOf(tableName),
+        ).use { it.moveToFirst() }
+
+    private fun databaseJson(source: SQLiteDatabase): JSONObject = JSONObject().apply {
+        put("version", 1); put("exported_at", Instant.now().toString()); put("source", "Qiraat")
+        put(
+            "khatmas",
+            if (source.hasTable("khatmas")) {
+                source.rows("SELECT id, khatma_number, started_at, completed_at, status, percent_complete FROM khatmas ORDER BY khatma_number ASC;") { c ->
+                    JSONObject().put("id", c.getString(0)).put("khatma_number", c.getInt(1)).put("started_at", c.getString(2))
+                        .putNullable("completed_at", if (c.isNull(3)) null else c.getString(3)).put("status", c.getString(4)).put("percent_complete", c.getDouble(5))
+                }
+            } else {
+                JSONArray()
+            },
+        )
+        put(
+            "read_ayahs",
+            if (source.hasTable("khatma_read_ayahs")) {
+                source.rows("SELECT khatma_id, surah, ayah, page, read_at FROM khatma_read_ayahs;") { c ->
+                    JSONObject().put("khatma_id", c.getString(0)).put("surah", c.getInt(1)).put("ayah", c.getInt(2)).put("page", c.getInt(3)).put("read_at", c.getString(4))
+                }
+            } else {
+                JSONArray()
+            },
+        )
+        put(
+            "reading_days",
+            if (source.hasTable("reading_days")) {
+                source.rows("SELECT date_string, ayahs_read, pages_read, seconds_read, last_read_at FROM reading_days;") { c ->
+                    JSONObject().put("date_string", c.getString(0)).put("ayahs_read", c.getInt(1)).put("pages_read", c.getInt(2)).put("seconds_read", c.getInt(3)).put("last_read_at", c.getString(4))
+                }
+            } else {
+                JSONArray()
+            },
+        )
+        put(
+            "bookmarks",
+            if (source.hasTable("bookmarks")) {
+                source.rows("SELECT id, type, surah, ayah, page, note, created_at FROM bookmarks;") { c ->
+                    JSONObject().put("id", c.getString(0)).put("type", c.getString(1)).put("surah", c.getInt(2)).put("ayah", c.getInt(3)).put("page", c.getInt(4))
+                        .putNullable("note", if (c.isNull(5)) null else c.getString(5)).put("created_at", c.getString(6))
+                }
+            } else {
+                JSONArray()
+            },
+        )
+    }
+
+    private inline fun SQLiteDatabase.rows(sql: String, row: (android.database.Cursor) -> JSONObject): JSONArray = JSONArray().also { out ->
+        rawQuery(sql, null).use { c -> while (c.moveToNext()) out.put(row(c)) }
+    }
+
+    private inline fun JSONArray.forEachObject(block: (JSONObject) -> Unit) { for (i in 0 until length()) block(getJSONObject(i)) }
+    private fun JSONObject.nullableString(key: String): String? = if (has(key) && !isNull(key)) getString(key) else null
+    private fun JSONObject.putNullable(key: String, value: String?): JSONObject = if (value == null) this else put(key, value)
 
     @Synchronized
     override fun importDatabase(bytes: ByteArray) {

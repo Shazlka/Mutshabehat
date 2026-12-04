@@ -69,6 +69,22 @@ data class ReadingDayRecord(
     val lastReadAt: Instant = Instant.now(),
 )
 
+data class KhatmaSyncSummary(
+    val khatmasMerged: Int,
+    val ayahsMerged: Int,
+    val daysMerged: Int,
+    val bookmarksMerged: Int,
+)
+
+data class TempKhatma(
+    val id: String,
+    val number: Int,
+    val startedAt: String,
+    val completedAt: String?,
+    val status: String,
+    val percent: Double,
+)
+
 data class SurahProgress(
     val surahNumber: Int,
     val surahName: String,

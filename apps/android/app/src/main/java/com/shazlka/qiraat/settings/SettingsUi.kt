@@ -21,11 +21,13 @@ import com.shazlka.qiraat.reader.QiraatPickerDialog
 import com.shazlka.qiraat.reader.ReaderViewModel
 import com.shazlka.qiraat.reading.BookmarksScreen
 import com.shazlka.qiraat.reading.KhatmaStatsScreen
+import com.shazlka.qiraat.reading.KhatmaSyncScreen
 
 private enum class SettingsSubScreen {
     NONE,
     READING_STATS,
     BOOKMARKS,
+    KHATMA_SYNC,
     MEMORIZATION_HISTORY,
     BACKUP,
     CLOUD_ACCOUNT,
@@ -69,6 +71,10 @@ fun SettingsScreen(
                 },
                 onBack = { subScreen = SettingsSubScreen.NONE },
             )
+            return
+        }
+        SettingsSubScreen.KHATMA_SYNC -> {
+            KhatmaSyncScreen(model.readingTracker) { subScreen = SettingsSubScreen.NONE }
             return
         }
         SettingsSubScreen.MEMORIZATION_HISTORY -> {
@@ -128,6 +134,12 @@ fun SettingsScreen(
                             title = "إحصائيات القراءة والختمة",
                             subtitle = "متابعة الصفحات، الساعات، وسجلات الأيام",
                             onClick = { subScreen = SettingsSubScreen.READING_STATS },
+                        )
+                        HorizontalDivider()
+                        SettingsNavRow(
+                            title = "مزامنة الختمة مع تطبيق iOS",
+                            subtitle = "تصدير واستيراد ودمج سجل الختمة والقراءة مع جهاز آيفون",
+                            onClick = { subScreen = SettingsSubScreen.KHATMA_SYNC },
                         )
                         HorizontalDivider()
                         SettingsNavRow(
