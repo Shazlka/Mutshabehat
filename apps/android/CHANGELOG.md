@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-04 — Source caught up to the v14 app (full build replaces the patched APK)
+
+- **Why:** the app on the owner's phone (v14) was a patched APK whose Kotlin source no longer existed, so source changes (the faster first load) never reached the phone. The v14 behaviour was rebuilt from its decompiled classes.
+- **Reader (`reader/ReaderScreen.kt`, `ReaderBottomBar.kt`, `MushafPageCanvas.kt`, `QiraatUi.kt`, `Phase3Ui.kt`):** khatma chip and progress ring in the header, rub' disc, v14 surah banner (with `assets/SurahBannerTemplate.png`) and fallback header, index dialog with surah search, current marker and clear, tappable variant/ruling cards. The banner loader no longer sticks after a failed load.
+- **Reading (`reading/ReadingUi.kt`, new `reading/KhatmaSyncUi.kt`, `QuranReadingDatabase.kt`, `ReadingModels.kt`):** v14 cards (continue reading, khatma summary, daily chart, weekly streak, swipe a surah to complete or cancel it), the iOS khatma sync screen (export, import, merge, share via FileProvider). Merge adds same-day activity from both devices (by event id, idempotent), carries deletion tombstones both ways, and the database export includes writes still in the WAL.
+- **Settings and cloud (`settings/SettingsUi.kt`, `cloud/CloudAccountScreen.kt`, `CloudAccountSettingsItem.kt`, `CloudAccount.kt`, `CloudProgress.kt`, `MainActivity.kt`):** v14 settings rows and badges, the full cloud account screen (conflict dialog, sign-out confirm, guest progress copy), `CloudAccount.sync` routed to `SyncEngine.sync`, `LiveSync.loop` while resumed, 30 s network timeouts, `assets/qiraat-login.png` restored. A cloud snapshot that lacks a table no longer clears that table locally.
+- **Reader model survives rotation and theme changes (`MainActivity.kt`, new `ReaderViewModelStoreHolder.kt`):** the per-account reader model used to live in a composition-scoped store, so any configuration change reloaded the mushaf, index, references and matn library. It is now retained per account and only cleared when the account changes.
+- **Verified:** 149 unit tests pass; release build installed over v14 on the Samsung as an update with data kept; app ready in 147 to 208 ms.
+
 ## 2026-12-04 — T1-7 parallel & lazy cold-start initialization in `ReaderViewModel`
 
 - **Parallel critical-path cold start (`ReaderViewModel.kt`):** Replaced sequential `ReaderViewModel.init` loading with concurrent `coroutineScope` + `async(Dispatchers.IO)` branches for `mushaf.sqlite` (open + `surahs`/`juzStartPages` + `QuranIndex`), `QiraatStore` (`catalog.json`), preferences (`SettingsPreferences`, `QiraatPreferences`, `ReadingPosition`), `QuranReadingDatabase` + `ReadingTracker`, and `SQLiteMemorizationDatabase` + `MemorizationStore`, preserving `ReaderState.Failed` error handling, `cloudAccount.preparing` gating, `onDataChanged` / `LiveSync` wiring, and all `SyncReflectionContractTest` getter signatures.

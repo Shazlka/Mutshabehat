@@ -14,8 +14,6 @@ import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModelProvider
-import androidx.lifecycle.ViewModelStore
-import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -41,16 +39,16 @@ class MainActivity : ComponentActivity() {
         handleCallback(intent)
         setContent {
             val accountId = cloudAccount.id
-            val owner = remember(accountId) {
-                object : ViewModelStoreOwner {
-                    override val viewModelStore = ViewModelStore()
-                }
-            }
-            DisposableEffect(owner) {
-                onDispose { owner.viewModelStore.clear() }
+            val readerKey = "reader-${accountId ?: "guest"}"
+            val readerStoreHolder: ReaderViewModelStoreHolder = viewModel(
+                viewModelStoreOwner = this@MainActivity,
+            )
+            val readerOwner = remember(readerStoreHolder, readerKey) {
+                readerStoreHolder.ownerFor(readerKey)
             }
             val model: ReaderViewModel = viewModel(
-                viewModelStoreOwner = owner,
+                key = readerKey,
+                viewModelStoreOwner = readerOwner,
                 factory = ViewModelProvider.AndroidViewModelFactory.getInstance(application),
             )
             val preparing = cloudAccount.preparing

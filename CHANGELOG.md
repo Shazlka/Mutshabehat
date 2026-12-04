@@ -1,3 +1,7 @@
+## 2026-12-04 — Android: source caught up to the v14 app; full build replaces the patched APK
+
+- Reader header ring, surah banners, index search; reading cards and iOS khatma sync; v14 settings and cloud account screen; live sync wiring; data-safety fixes for partial snapshots and khatma merge; reader model survives rotation. Details in `apps/android/CHANGELOG.md`.
+
 ## 2026-10-05 — Review editor: «اعتماد» now saves unsaved edits first; unsaved edits are flagged and guarded
 - **Owner report:** variants added from nquran and approved were gone after a refresh.
 - **Checked on the live system:** the Vercel runtime logs for the last 24 h show no 4xx/5xx on `/api/mushaf-1441/qiraat-review`; the database (via the site's own API) holds every saved face of page 8, all 58 reviewed, with their edit history; the Funnel to the Colima database answers in 0.2 s. So nothing that reached the server was lost.
