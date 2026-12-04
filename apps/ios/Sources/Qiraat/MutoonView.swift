@@ -216,6 +216,7 @@ private struct MatnChaptersView: View {
                 .toolbar { if !library.symbols.isEmpty { ToolbarItem(placement: .primaryAction) { MatnSymbolToggle() } } }
             }
         }
+        .onAppear { PerfSignpost.event("screen.mutoonChapters") }
     }
 }
 
@@ -277,6 +278,7 @@ private struct MatnChapterView: View {
                 }
             }
         }
+        .onAppear { PerfSignpost.event("screen.mutoonChapter") }
     }
 }
 
@@ -478,6 +480,7 @@ struct MatnVerseSheet: View {
                 }
         )
         .accessibilityIdentifier("mutoon-verse-sheet")
+        .onAppear { PerfSignpost.event("screen.mutoonVerse") }
     }
 
     private var currentIndex: Int {
@@ -904,6 +907,7 @@ private struct MatnSymbolCard: View {
         .environment(\.layoutDirection, .rightToLeft)
         .presentationDetents([.medium, .large])
         .accessibilityIdentifier("mutoon-symbol-card")
+        .onAppear { PerfSignpost.event("screen.mutoonSymbol") }
     }
 
     /// Checked by hand, or matched to the شرح by script (its readers are exactly the ones the شرح names there).

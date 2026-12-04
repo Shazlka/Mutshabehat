@@ -154,7 +154,7 @@ struct QiraatCompareView: View {
     }
 
     private func choice(_ title: Text, id: String, selection: Binding<String>) -> some View {
-        Button { withMotion { selection.wrappedValue = id } } label: {
+        Button { PerfSignpost.event("picker.qiraatSelect"); withMotion { selection.wrappedValue = id } } label: {
             if selection.wrappedValue == id {
                 Label {
                     title

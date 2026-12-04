@@ -297,6 +297,7 @@ struct RestoreView: View {
         .environment(\.layoutDirection, language.layoutDirection)
         .presentationDetents([.large])
         .presentationSizing(.page)
+        .onAppear { PerfSignpost.event("screen.restore") }
         .task { await load() }
     }
 

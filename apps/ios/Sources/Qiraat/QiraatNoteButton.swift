@@ -127,5 +127,6 @@ struct QiraatNoteEditor: View {
         }
         .tint(Color(uiColor: .mushafBrown))
         .environment(\.layoutDirection, .rightToLeft)
+        .onAppear { PerfSignpost.event("screen.qiraatNoteEditor") }
     }
 }

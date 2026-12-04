@@ -122,6 +122,7 @@ struct HistoryView: View {
                 Text(verbatim: msg)
             }
         }
+        .onAppear { PerfSignpost.event("screen.memorizationHistory") }
     }
 
     // MARK: - Row

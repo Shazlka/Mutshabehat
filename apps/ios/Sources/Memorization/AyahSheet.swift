@@ -97,6 +97,7 @@ struct AyahSheet: View {
         .environment(\.layoutDirection, language.layoutDirection)
         .presentationDetents([.large])
         .presentationSizing(.page)
+        .onAppear { PerfSignpost.event("screen.ayahSheet") }
     }
 
     private func apply(_ status: MemorizationStatus) {

@@ -45,6 +45,7 @@ struct SurahDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("memo-surah-detail")
+        .onAppear { PerfSignpost.event("screen.memorizationSurahDetail") }
     }
 
     // MARK: Headline

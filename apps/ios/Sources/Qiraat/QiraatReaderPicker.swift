@@ -214,6 +214,7 @@ struct QiraatReaderPicker: View {
                 if isMultiSelect {
                     ToolbarItem(placement: .confirmationAction) {
                         Button("تم") {
+                            PerfSignpost.event("picker.qiraatSelect")
                             onPickMany?(selectedManyIDs)
                             dismiss()
                         }
@@ -225,6 +226,7 @@ struct QiraatReaderPicker: View {
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
+        .onAppear { PerfSignpost.event("screen.qiraatPicker") }
     }
 
     private var multiSelectHeader: some View {
@@ -246,6 +248,7 @@ struct QiraatReaderPicker: View {
     }
 
     private func chooseSingle(_ filter: QiraatFilter) {
+        PerfSignpost.event("picker.qiraatSelect")
         selection = filter
         let ids: [String] = switch filter {
         case .all: ["all"]

@@ -94,6 +94,7 @@ struct DeveloperDataSettingsView: View {
         } message: {
             Text(message)
         }
+        .onAppear { PerfSignpost.event("screen.developerDataSettings") }
     }
 
     private func prepareQiraatExport() {

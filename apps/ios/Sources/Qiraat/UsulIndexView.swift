@@ -63,6 +63,7 @@ struct UsulIndexView: View {
                     }
                 )
             }
+            .onAppear { PerfSignpost.event("screen.usulIndex") }
         }
         .accessibilityIdentifier("usul-index")
     }
@@ -227,6 +228,7 @@ struct UsulPlacesView: View {
         .navigationTitle(category.categoryAr)
         .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $searchText, prompt: "بحث في الكلمات أو الصفحات...")
+        .onAppear { PerfSignpost.event("screen.usulPlaces") }
     }
 
     private func placeRow(_ place: UsulPlace) -> some View {

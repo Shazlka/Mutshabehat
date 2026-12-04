@@ -158,6 +158,7 @@ public struct WordLinkerView: View {
                 }
             }
             .onAppear {
+                PerfSignpost.event("screen.mutshabehatWordLinker")
                 expandWords()
             }
         }

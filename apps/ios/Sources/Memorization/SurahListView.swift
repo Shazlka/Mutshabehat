@@ -165,6 +165,7 @@ struct SurahListView: View {
         .navigationBarTitleDisplayMode(.inline)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("memo-surah-list")
+        .onAppear { PerfSignpost.event("screen.memorizationSurahList") }
     }
 
     private var headerControls: some View {

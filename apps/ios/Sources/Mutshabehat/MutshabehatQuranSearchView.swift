@@ -181,6 +181,7 @@ struct MutshabehatQuranSearchView: View {
                 }
             }
         }
+        .onAppear { PerfSignpost.event("screen.mutshabehatSearch") }
     }
 
     private func performSearch() {

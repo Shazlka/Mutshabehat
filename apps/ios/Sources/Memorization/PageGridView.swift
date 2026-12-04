@@ -28,6 +28,7 @@ struct PageGridView: View {
         .accessibilityIdentifier("memo-page-grid")
         .navigationTitle(language == .arabic ? "الصفحات" : "Pages")
         .navigationBarTitleDisplayMode(.inline)
+        .onAppear { PerfSignpost.event("screen.memorizationPageGrid") }
     }
 
     // MARK: - Legend
