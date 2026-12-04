@@ -6,6 +6,7 @@ import androidx.test.core.app.ApplicationProvider
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -197,7 +198,7 @@ class KhatmaSyncDatabaseTest {
     }
 
     @Test
-    fun additiveMergeKeepsHigherReadingDayMetricsAndNewerBookmarkNote() {
+    fun differentSameDayEventsMergeToSumAndSecondMergeIsIdempotent() {
         val sourceDb = openTempDb("source-additive")
         val targetDb = openTempDb("target-additive")
 
@@ -230,12 +231,68 @@ class KhatmaSyncDatabaseTest {
 
         assertEquals(7, targetDb.readAyahsCountForSurah(targetKhatma.id, 1))
         val day = targetDb.allReadingDays().single { it.dateString == dayString(earlier) }
-        assertEquals(25, day.ayahsRead)
-        assertEquals(4, day.pagesRead)
-        assertEquals(900, day.secondsRead)
+        assertEquals(35, day.ayahsRead)
+        assertEquals(6, day.pagesRead)
+        assertEquals(1500, day.secondsRead)
         assertEquals("ملاحظة محدثة", targetDb.allBookmarks(BookmarkType.PAGE).single().note)
 
         assertEquals(KhatmaSyncSummary(0, 0, 0, 0), targetDb.mergeDatabase(exportedFile))
+    }
+
+    @Test
+    fun importedTombstoneDeletesLocalBookmarkAndPreventsResurrection() {
+        val targetDb = openTempDb("target-tombstone")
+        val created = Instant.parse("2025-09-01T10:00:00Z")
+        targetDb.addBookmark(BookmarkType.PAGE, surah = 2, ayah = 1, page = 2, note = "old", createdAt = created)
+
+        val json = JSONObject().apply {
+            put("version", 1)
+            put(
+                "bookmarks",
+                org.json.JSONArray().put(
+                    JSONObject().put("id", "remote-old").put("type", "page").put("surah", 2).put("ayah", 1)
+                        .put("page", 2).put("note", "resurrected").put("created_at", created.toString()),
+                ),
+            )
+            put(
+                "reading_deletions",
+                org.json.JSONArray().put(
+                    JSONObject().put("kind", "bookmark:page").put("khatma_number", 0).put("surah", 2)
+                        .put("ayah", 1).put("page", 2).put("deleted_at", "2025-09-01T11:00:00Z"),
+                ),
+            )
+        }.toString()
+
+        targetDb.mergeSyncJson(json)
+        assertFalse(targetDb.isPageBookmarked(2))
+        targetDb.mergeSyncJson(json)
+        assertFalse(targetDb.isPageBookmarked(2))
+        assertEquals(1, JSONObject(targetDb.exportSyncJson()).getJSONArray("reading_deletions").length())
+    }
+
+    @Test
+    fun exportIncludesCommittedRowsStillInWal() {
+        val sourceDb = openTempDb("source-wal")
+        sourceDb.addBookmark(
+            BookmarkType.AYAH,
+            surah = 18,
+            ayah = 10,
+            page = 294,
+            note = "WAL",
+            createdAt = Instant.parse("2025-10-01T12:00:00Z"),
+        )
+        val wal = File(sourceDb.databaseFile.path + "-wal")
+        assertTrue("test setup must leave committed bytes in WAL", wal.isFile && wal.length() > 0L)
+
+        val exported = newTempFile("exported-wal")
+        sourceDb.exportDatabaseFile(exported)
+
+        SQLiteDatabase.openDatabase(exported.path, null, SQLiteDatabase.OPEN_READONLY).use { copy ->
+            val count = copy.rawQuery("SELECT COUNT(*) FROM bookmarks WHERE note = 'WAL'", null).use {
+                it.moveToFirst(); it.getInt(0)
+            }
+            assertEquals(1, count)
+        }
     }
 
     @Test

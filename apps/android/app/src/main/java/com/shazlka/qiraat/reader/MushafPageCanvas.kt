@@ -346,6 +346,8 @@ class MushafPageCanvas(context: Context) : View(context) {
         @Volatile
         private var bannerLoadStarted: Boolean = false
 
+        private var bannerLoadAttempts: Int = 0
+
         @Volatile
         private var uthmanicLoadStarted: Boolean = false
 
@@ -506,12 +508,19 @@ class MushafPageCanvas(context: Context) : View(context) {
             cachedBannerParts?.let { return it }
             val shouldStart = synchronized(assetLock) {
                 cachedBannerParts?.let { return it }
+                pendingBannerViews.removeAll { it.get() == null }
+                fun enqueueOnce() {
+                    if (pendingBannerViews.none { it.get() === view }) pendingBannerViews.add(WeakReference(view))
+                }
                 if (bannerLoadStarted) {
-                    pendingBannerViews.add(WeakReference(view))
+                    enqueueOnce()
+                    false
+                } else if (bannerLoadAttempts >= 2) {
                     false
                 } else {
                     bannerLoadStarted = true
-                    pendingBannerViews.add(WeakReference(view))
+                    bannerLoadAttempts++
+                    enqueueOnce()
                     true
                 }
             }
@@ -530,13 +539,13 @@ class MushafPageCanvas(context: Context) : View(context) {
                     }.getOrNull()
                     val viewsToNotify = synchronized(assetLock) {
                         cachedBannerParts = loaded
-                        val snapshot = pendingBannerViews.toList()
+                        bannerLoadStarted = false
+                        val snapshot = pendingBannerViews.mapNotNull { it.get() }.distinctBy { System.identityHashCode(it) }
                         pendingBannerViews.clear()
                         snapshot
                     }
-                    if (loaded != null) {
-                        viewsToNotify.forEach { it.get()?.postInvalidate() }
-                    }
+                    // A failed first attempt invalidates once so drawing can trigger the one retry.
+                    viewsToNotify.forEach { it.postInvalidate() }
                 }
             }
             return cachedBannerParts

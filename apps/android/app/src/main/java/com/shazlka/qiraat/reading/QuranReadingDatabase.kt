@@ -527,7 +527,13 @@ class QuranReadingDatabase private constructor(
 
     @Synchronized
     override fun removeReadAyahsForSurah(khatmaId: String, surah: Int) {
-        db.delete("khatma_read_ayahs", "khatma_id = ? AND surah = ?", arrayOf(khatmaId, surah.toString()))
+        inTransaction {
+            val number = db.rawQuery("SELECT khatma_number FROM khatmas WHERE id = ?", arrayOf(khatmaId)).use {
+                if (it.moveToFirst()) it.getInt(0) else null
+            }
+            if (number != null) mergeDeletionRow(DeletionRow("surah", number, surah, 0, 0, Instant.now().toString()))
+            db.delete("khatma_read_ayahs", "khatma_id = ? AND surah = ?", arrayOf(khatmaId, surah.toString()))
+        }
     }
 
     @Synchronized
@@ -573,7 +579,22 @@ class QuranReadingDatabase private constructor(
 
     @Synchronized
     override fun removeBookmark(id: String) {
-        db.delete("bookmarks", "id = ?", arrayOf(id))
+        inTransaction {
+            val row = db.rawQuery("SELECT type, surah, ayah, page FROM bookmarks WHERE id = ?", arrayOf(id)).use {
+                if (it.moveToFirst()) {
+                    DeletionRow(
+                        kind = "bookmark:${it.getString(0)}",
+                        khatmaNumber = 0,
+                        surah = it.getInt(1),
+                        ayah = it.getInt(2),
+                        page = it.getInt(3),
+                        deletedAt = Instant.now().toString(),
+                    )
+                } else null
+            }
+            if (row != null) mergeDeletionRow(row)
+            db.delete("bookmarks", "id = ?", arrayOf(id))
+        }
     }
 
     @Synchronized
@@ -668,15 +689,62 @@ class QuranReadingDatabase private constructor(
 
     @Synchronized
     override fun exportDatabase(): ByteArray {
-        db.rawQuery("PRAGMA wal_checkpoint(TRUNCATE);", null).use { it.moveToFirst() }
-        return databaseFile.readBytes()
+        val temp = File.createTempFile("qiraat-reading-export-", ".sqlite", databaseFile.parentFile)
+        return try {
+            exportDatabaseFile(temp).readBytes()
+        } finally {
+            temp.delete()
+            File(temp.path + "-wal").delete()
+            File(temp.path + "-shm").delete()
+        }
     }
 
     @Synchronized
     override fun exportDatabaseFile(destFile: File): File {
-        db.rawQuery("PRAGMA wal_checkpoint(TRUNCATE);", null).use { it.moveToFirst() }
         destFile.parentFile?.mkdirs()
-        databaseFile.copyTo(destFile, overwrite = true)
+        val vacuumFile = File(destFile.parentFile ?: databaseFile.parentFile, ".${destFile.name}.vacuum-${UUID.randomUUID()}")
+        val escaped = vacuumFile.absolutePath.replace("'", "''")
+        val vacuumed = runCatching {
+            if (vacuumFile.exists()) vacuumFile.delete()
+            db.execSQL("VACUUM INTO '$escaped'")
+            vacuumFile.isFile && vacuumFile.length() > 0L
+        }.getOrDefault(false)
+        if (vacuumed) {
+            vacuumFile.copyTo(destFile, overwrite = true)
+            vacuumFile.delete()
+            return destFile
+        }
+        vacuumFile.delete()
+
+        val checkpoint = db.rawQuery("PRAGMA wal_checkpoint(TRUNCATE);", null).use { cursor ->
+            check(cursor.moveToFirst()) { "wal_checkpoint returned no result" }
+            Triple(cursor.getInt(0), cursor.getInt(1), cursor.getInt(2))
+        }
+        if (checkpoint.first == 0 && checkpoint.second == checkpoint.third) {
+            databaseFile.copyTo(destFile, overwrite = true)
+            return destFile
+        }
+
+        // A busy reader can prevent checkpointing. Freeze writers, copy the main file and WAL as
+        // one set, then checkpoint the copy so callers still receive one self-contained database.
+        db.beginTransaction()
+        try {
+            databaseFile.copyTo(destFile, overwrite = true)
+            val sourceWal = File(databaseFile.path + "-wal")
+            if (sourceWal.isFile) sourceWal.copyTo(File(destFile.path + "-wal"), overwrite = true)
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        SQLiteDatabase.openDatabase(destFile.path, null, SQLiteDatabase.OPEN_READWRITE).use { copy ->
+            val folded = copy.rawQuery("PRAGMA wal_checkpoint(TRUNCATE);", null).use { cursor ->
+                check(cursor.moveToFirst())
+                Triple(cursor.getInt(0), cursor.getInt(1), cursor.getInt(2))
+            }
+            check(folded.first == 0 && folded.second == folded.third) { "Unable to make exported database consistent" }
+        }
+        File(destFile.path + "-wal").delete()
+        File(destFile.path + "-shm").delete()
         return destFile
     }
 
@@ -693,6 +761,32 @@ class QuranReadingDatabase private constructor(
         return source.use { mergeDatabaseLocked(it) }
     }
 
+    private data class ActivityRow(
+        val id: String,
+        val date: String,
+        val ayahs: Int,
+        val pages: Int,
+        val seconds: Int,
+        val recordedAt: String,
+    )
+
+    private data class DayRow(
+        val date: String,
+        val ayahs: Int,
+        val pages: Int,
+        val seconds: Int,
+        val lastReadAt: String,
+    )
+
+    private data class DeletionRow(
+        val kind: String,
+        val khatmaNumber: Int,
+        val surah: Int,
+        val ayah: Int,
+        val page: Int,
+        val deletedAt: String,
+    )
+
     private fun mergeDatabaseLocked(source: SQLiteDatabase): KhatmaSyncSummary {
         var khatmasMerged = 0
         var ayahsMerged = 0
@@ -700,6 +794,15 @@ class QuranReadingDatabase private constructor(
         var bookmarksMerged = 0
 
         inTransaction {
+            if (source.hasColumns("reading_deletions", setOf("kind", "khatma_number", "surah", "ayah", "page", "deleted_at"))) {
+                source.rawQuery("SELECT kind, khatma_number, surah, ayah, page, deleted_at FROM reading_deletions", null).use { c ->
+                    while (c.moveToNext()) {
+                        mergeDeletionRow(DeletionRow(c.getString(0), c.getInt(1), c.getInt(2), c.getInt(3), c.getInt(4), c.getString(5)))
+                    }
+                }
+            }
+            applyTombstones()
+
             if (source.hasTable("bookmarks")) {
                 source.rawQuery(
                     "SELECT id, type, surah, ayah, page, note, created_at FROM bookmarks;",
@@ -720,25 +823,10 @@ class QuranReadingDatabase private constructor(
                 }
             }
 
-            if (source.hasTable("reading_days")) {
-                source.rawQuery(
-                    "SELECT date_string, ayahs_read, pages_read, seconds_read, last_read_at FROM reading_days;",
-                    null,
-                ).use { c ->
-                    while (c.moveToNext()) {
-                        val date = c.getString(0).orEmpty()
-                        if (date.isEmpty()) continue
-                        val merged = mergeReadingDayRow(
-                            date = date,
-                            ayahsRead = c.getInt(1),
-                            pagesRead = c.getInt(2),
-                            secondsRead = c.getInt(3),
-                            lastReadAt = c.getString(4) ?: Instant.now().toString(),
-                        )
-                        if (merged) daysMerged++
-                    }
-                }
-            }
+            val incomingEvents = source.activityRows("reading_activity_events")
+            val incomingLegacy = source.dayRows("reading_days_legacy")
+            val incomingDays = source.dayRows("reading_days")
+            daysMerged = mergeActivityRows(incomingEvents, incomingLegacy, incomingDays)
 
             val khatmaIdMap = mutableMapOf<String, String>()
             if (source.hasTable("khatmas")) {
@@ -787,6 +875,7 @@ class QuranReadingDatabase private constructor(
                 }
             }
 
+            applyTombstones()
             finalizeMergedKhatmas()
         }
 
@@ -802,6 +891,16 @@ class QuranReadingDatabase private constructor(
         var bookmarksMerged = 0
 
         inTransaction {
+            root.optJSONArray("reading_deletions")?.forEachObject { item ->
+                mergeDeletionRow(
+                    DeletionRow(
+                        item.optString("kind"), item.optInt("khatma_number"), item.optInt("surah"),
+                        item.optInt("ayah"), item.optInt("page"), item.optString("deleted_at"),
+                    ),
+                )
+            }
+            applyTombstones()
+
             root.optJSONArray("bookmarks")?.forEachObject { item ->
                 val merged = mergeBookmarkRow(
                     id = item.nullableString("id")?.takeIf { it.isNotBlank() } ?: UUID.randomUUID().toString(),
@@ -815,18 +914,10 @@ class QuranReadingDatabase private constructor(
                 if (merged) bookmarksMerged++
             }
 
-            root.optJSONArray("reading_days")?.forEachObject { item ->
-                val date = item.optString("date_string")
-                if (date.isEmpty()) return@forEachObject
-                val merged = mergeReadingDayRow(
-                    date = date,
-                    ayahsRead = item.optInt("ayahs_read", 0),
-                    pagesRead = item.optInt("pages_read", 0),
-                    secondsRead = item.optInt("seconds_read", 0),
-                    lastReadAt = item.optString("last_read_at", Instant.now().toString()),
-                )
-                if (merged) daysMerged++
-            }
+            val incomingEvents = root.optJSONArray("reading_activity_events").toActivityRows()
+            val incomingLegacy = root.optJSONArray("reading_days_legacy").toDayRows()
+            val incomingDays = root.optJSONArray("reading_days").toDayRows()
+            daysMerged = mergeActivityRows(incomingEvents, incomingLegacy, incomingDays)
 
             val khatmaIdMap = mutableMapOf<String, String>()
             root.optJSONArray("khatmas")?.forEachObject { item ->
@@ -855,6 +946,7 @@ class QuranReadingDatabase private constructor(
                 if (merged) ayahsMerged++
             }
 
+            applyTombstones()
             finalizeMergedKhatmas()
         }
         return KhatmaSyncSummary(khatmasMerged, ayahsMerged, daysMerged, bookmarksMerged)
@@ -869,6 +961,7 @@ class QuranReadingDatabase private constructor(
         note: String?,
         createdAt: String,
     ): Boolean {
+        if (hasBookmarkTombstone(type, surah, ayah, page, createdAt)) return false
         val existing = db.rawQuery(
             "SELECT created_at FROM bookmarks WHERE type = ? AND surah = ? AND ayah = ? AND page = ?;",
             arrayOf(type, "$surah", "$ayah", "$page"),
@@ -901,62 +994,159 @@ class QuranReadingDatabase private constructor(
         return false
     }
 
-    private fun mergeReadingDayRow(
-        date: String,
-        ayahsRead: Int,
-        pagesRead: Int,
-        secondsRead: Int,
-        lastReadAt: String,
-    ): Boolean {
-        val current = db.rawQuery(
-            "SELECT ayahs_read, pages_read, seconds_read, last_read_at FROM reading_days WHERE date_string = ?;",
-            arrayOf(date),
-        ).use { c ->
-            if (c.moveToFirst()) {
-                arrayOf<Any>(c.getInt(0), c.getInt(1), c.getInt(2), c.getString(3))
-            } else {
-                null
+    private fun SQLiteDatabase.activityRows(table: String): List<ActivityRow> {
+        if (!hasTable(table)) return emptyList()
+        return rawQuery("SELECT id, date_string, ayahs_read, pages_read, seconds_read, recorded_at FROM $table", null).use { c ->
+            buildList {
+                while (c.moveToNext()) add(ActivityRow(c.getString(0), c.getString(1), c.getInt(2), c.getInt(3), c.getInt(4), c.getString(5)))
             }
         }
-        if (current == null) {
-            db.insert(
-                "reading_days",
-                null,
-                ContentValues().apply {
-                    put("date_string", date)
-                    put("ayahs_read", ayahsRead)
-                    put("pages_read", pagesRead)
-                    put("seconds_read", secondsRead)
-                    put("last_read_at", lastReadAt)
-                },
-            )
-            return true
-        }
-        val curAyahs = current[0] as Int
-        val curPages = current[1] as Int
-        val curSeconds = current[2] as Int
-        val curLast = current[3] as String
+    }
 
-        val mergedAyahs = maxOf(curAyahs, ayahsRead)
-        val mergedPages = maxOf(curPages, pagesRead)
-        val mergedSeconds = maxOf(curSeconds, secondsRead)
-        val mergedLast = maxOf(curLast, lastReadAt)
-
-        if (mergedAyahs != curAyahs || mergedPages != curPages || mergedSeconds != curSeconds || mergedLast != curLast) {
-            db.update(
-                "reading_days",
-                ContentValues().apply {
-                    put("ayahs_read", mergedAyahs)
-                    put("pages_read", mergedPages)
-                    put("seconds_read", mergedSeconds)
-                    put("last_read_at", mergedLast)
-                },
-                "date_string = ?",
-                arrayOf(date),
-            )
-            return true
+    private fun SQLiteDatabase.dayRows(table: String): List<DayRow> {
+        if (!hasTable(table)) return emptyList()
+        return rawQuery("SELECT date_string, ayahs_read, pages_read, seconds_read, last_read_at FROM $table", null).use { c ->
+            buildList {
+                while (c.moveToNext()) add(DayRow(c.getString(0), c.getInt(1), c.getInt(2), c.getInt(3), c.getString(4)))
+            }
         }
-        return false
+    }
+
+    private fun JSONArray?.toActivityRows(): List<ActivityRow> = this?.let { array ->
+        buildList {
+            array.forEachObject { item ->
+                val date = item.optString("date_string")
+                val id = item.optString("id")
+                if (date.isNotEmpty() && id.isNotEmpty()) {
+                    add(ActivityRow(id, date, item.optInt("ayahs_read"), item.optInt("pages_read"), item.optInt("seconds_read"), item.optString("recorded_at")))
+                }
+            }
+        }
+    }.orEmpty()
+
+    private fun JSONArray?.toDayRows(): List<DayRow> = this?.let { array ->
+        buildList {
+            array.forEachObject { item ->
+                val date = item.optString("date_string")
+                if (date.isNotEmpty()) {
+                    add(DayRow(date, item.optInt("ayahs_read"), item.optInt("pages_read"), item.optInt("seconds_read"), item.optString("last_read_at")))
+                }
+            }
+        }
+    }.orEmpty()
+
+    private fun readingDaysMap(): Map<String, DayRow> = db.dayRows("reading_days").associateBy { it.date }
+
+    private fun syntheticActivity(kind: String, row: DayRow): ActivityRow {
+        val naturalKey = listOf(kind, row.date, row.ayahs, row.pages, row.seconds, row.lastReadAt).joinToString("\u001f")
+        return ActivityRow(
+            id = "merge-$kind-${ProgressDataset.sha256(naturalKey)}",
+            date = row.date,
+            ayahs = row.ayahs,
+            pages = row.pages,
+            seconds = row.seconds,
+            recordedAt = row.lastReadAt,
+        )
+    }
+
+    private fun insertActivity(row: ActivityRow): Boolean {
+        if (row.date.isEmpty() || row.id.isEmpty()) return false
+        return db.insertWithOnConflict(
+            "reading_activity_events",
+            null,
+            ContentValues().apply {
+                put("id", row.id); put("date_string", row.date); put("ayahs_read", row.ayahs)
+                put("pages_read", row.pages); put("seconds_read", row.seconds); put("recorded_at", row.recordedAt)
+            },
+            SQLiteDatabase.CONFLICT_IGNORE,
+        ) != -1L
+    }
+
+    /** Imports stable events once, converts old aggregate-only rows to natural-key events, then derives totals. */
+    private fun mergeActivityRows(events: List<ActivityRow>, legacy: List<DayRow>, days: List<DayRow>): Int {
+        val before = readingDaysMap()
+        val localEventDates = db.activityRows("reading_activity_events").mapTo(mutableSetOf()) { it.date }
+        val localLegacy = db.dayRows("reading_days_legacy")
+        val localBackedDates = localEventDates + localLegacy.map { it.date }
+
+        // Old databases may only have reading_days. Preserve those totals as deterministic events
+        // before rebuilding the derived table.
+        before.values.filter { it.date !in localBackedDates }.forEach { insertActivity(syntheticActivity("day", it)) }
+        localLegacy.forEach { insertActivity(syntheticActivity("legacy", it)) }
+        db.delete("reading_days_legacy", null, null)
+
+        events.forEach(::insertActivity)
+        legacy.forEach { insertActivity(syntheticActivity("legacy", it)) }
+        val incomingBackedDates = events.mapTo(mutableSetOf()) { it.date } + legacy.map { it.date }
+        days.filter { it.date !in incomingBackedDates }.forEach { insertActivity(syntheticActivity("day", it)) }
+
+        db.delete("reading_days", null, null)
+        db.execSQL(
+            """
+            INSERT INTO reading_days(date_string, ayahs_read, pages_read, seconds_read, last_read_at)
+            SELECT date_string, SUM(ayahs_read), SUM(pages_read), SUM(seconds_read), MAX(recorded_at)
+            FROM reading_activity_events GROUP BY date_string
+            """.trimIndent(),
+        )
+        val after = readingDaysMap()
+        return (before.keys + after.keys).count { before[it] != after[it] }
+    }
+
+    private fun mergeDeletionRow(row: DeletionRow): Boolean {
+        if (row.kind.isEmpty() || row.deletedAt.isEmpty()) return false
+        val values = ContentValues().apply {
+            put("kind", row.kind); put("khatma_number", row.khatmaNumber); put("surah", row.surah)
+            put("ayah", row.ayah); put("page", row.page); put("deleted_at", row.deletedAt)
+        }
+        val inserted = db.insertWithOnConflict("reading_deletions", null, values, SQLiteDatabase.CONFLICT_IGNORE)
+        if (inserted != -1L) return true
+        return db.update(
+            "reading_deletions",
+            ContentValues().apply { put("deleted_at", row.deletedAt) },
+            "kind = ? AND khatma_number = ? AND surah = ? AND ayah = ? AND page = ? AND deleted_at < ?",
+            arrayOf(row.kind, row.khatmaNumber.toString(), row.surah.toString(), row.ayah.toString(), row.page.toString(), row.deletedAt),
+        ) > 0
+    }
+
+    private fun hasBookmarkTombstone(type: String, surah: Int, ayah: Int, page: Int, createdAt: String): Boolean =
+        db.rawQuery(
+            "SELECT 1 FROM reading_deletions WHERE kind = ? AND surah = ? AND ayah = ? AND page = ? AND deleted_at >= ? LIMIT 1",
+            arrayOf("bookmark:$type", surah.toString(), ayah.toString(), page.toString(), createdAt),
+        ).use { it.moveToFirst() }
+
+    private fun hasReadTombstone(khatmaId: String, surah: Int, ayah: Int, readAt: String): Boolean =
+        db.rawQuery(
+            """
+            SELECT 1 FROM reading_deletions d JOIN khatmas k ON k.khatma_number = d.khatma_number
+            WHERE k.id = ? AND d.surah = ? AND (d.kind = 'surah' OR (d.kind = 'ayah' AND d.ayah = ?))
+              AND d.deleted_at >= ? LIMIT 1
+            """.trimIndent(),
+            arrayOf(khatmaId, surah.toString(), ayah.toString(), readAt),
+        ).use { it.moveToFirst() }
+
+    private fun applyTombstones() {
+        db.execSQL(
+            """
+            DELETE FROM khatma_read_ayahs
+            WHERE EXISTS (
+              SELECT 1 FROM khatmas k JOIN reading_deletions d ON d.khatma_number = k.khatma_number
+              WHERE k.id = khatma_read_ayahs.khatma_id AND d.surah = khatma_read_ayahs.surah
+                AND (d.kind = 'surah' OR (d.kind = 'ayah' AND d.ayah = khatma_read_ayahs.ayah))
+                AND d.deleted_at >= khatma_read_ayahs.read_at
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            """
+            DELETE FROM bookmarks
+            WHERE EXISTS (
+              SELECT 1 FROM reading_deletions d
+              WHERE d.kind = 'bookmark:' || bookmarks.type AND d.surah = bookmarks.surah
+                AND d.ayah = bookmarks.ayah AND d.page = bookmarks.page
+                AND d.deleted_at >= bookmarks.created_at
+            )
+            """.trimIndent(),
+        )
     }
 
     private fun mergeKhatmaRow(incoming: TempKhatma): Pair<String, Boolean> {
@@ -1014,6 +1204,7 @@ class QuranReadingDatabase private constructor(
         page: Int,
         readAt: String,
     ): Boolean {
+        if (hasReadTombstone(khatmaId, surah, ayah, readAt)) return false
         val values = ContentValues().apply {
             put("khatma_id", khatmaId)
             put("surah", surah)
@@ -1061,6 +1252,14 @@ class QuranReadingDatabase private constructor(
             arrayOf(tableName),
         ).use { it.moveToFirst() }
 
+    private fun SQLiteDatabase.hasColumns(tableName: String, expected: Set<String>): Boolean {
+        if (!hasTable(tableName)) return false
+        val present = rawQuery("PRAGMA table_info($tableName)", null).use { cursor ->
+            buildSet { while (cursor.moveToNext()) add(cursor.getString(cursor.getColumnIndexOrThrow("name"))) }
+        }
+        return present.containsAll(expected)
+    }
+
     private fun databaseJson(source: SQLiteDatabase): JSONObject = JSONObject().apply {
         put("version", 1); put("exported_at", Instant.now().toString()); put("source", "Qiraat")
         put(
@@ -1093,6 +1292,33 @@ class QuranReadingDatabase private constructor(
             } else {
                 JSONArray()
             },
+        )
+        put(
+            "reading_activity_events",
+            if (source.hasTable("reading_activity_events")) {
+                source.rows("SELECT id, date_string, ayahs_read, pages_read, seconds_read, recorded_at FROM reading_activity_events;") { c ->
+                    JSONObject().put("id", c.getString(0)).put("date_string", c.getString(1)).put("ayahs_read", c.getInt(2))
+                        .put("pages_read", c.getInt(3)).put("seconds_read", c.getInt(4)).put("recorded_at", c.getString(5))
+                }
+            } else JSONArray(),
+        )
+        put(
+            "reading_days_legacy",
+            if (source.hasTable("reading_days_legacy")) {
+                source.rows("SELECT date_string, ayahs_read, pages_read, seconds_read, last_read_at FROM reading_days_legacy;") { c ->
+                    JSONObject().put("date_string", c.getString(0)).put("ayahs_read", c.getInt(1)).put("pages_read", c.getInt(2))
+                        .put("seconds_read", c.getInt(3)).put("last_read_at", c.getString(4))
+                }
+            } else JSONArray(),
+        )
+        put(
+            "reading_deletions",
+            if (source.hasColumns("reading_deletions", setOf("kind", "khatma_number", "surah", "ayah", "page", "deleted_at"))) {
+                source.rows("SELECT kind, khatma_number, surah, ayah, page, deleted_at FROM reading_deletions;") { c ->
+                    JSONObject().put("kind", c.getString(0)).put("khatma_number", c.getInt(1)).put("surah", c.getInt(2))
+                        .put("ayah", c.getInt(3)).put("page", c.getInt(4)).put("deleted_at", c.getString(5))
+                }
+            } else JSONArray(),
         )
         put(
             "bookmarks",

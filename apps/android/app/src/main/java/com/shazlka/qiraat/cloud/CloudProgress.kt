@@ -31,18 +31,24 @@ enum class ProgressDataset(val path: String, val title: String, val tables: List
     fun replace(db: SQLiteDatabase, snapshot: ProgressSnapshot, current: ProgressSnapshot? = null) =
         SnapshotIO.replace(this, db, snapshot, current)
 
-    fun decode(value: JSONObject): ProgressSnapshot = tables.associateWith { table ->
-        val rows = value.optJSONArray(table) ?: return@associateWith emptyList()
-        buildList(rows.length()) {
-            for (index in 0 until rows.length()) {
-                val row = rows.optJSONArray(index) ?: continue
-                add(List(row.length()) { column -> if (row.isNull(column)) null else row.getString(column) })
-            }
+    fun decode(value: JSONObject): ProgressSnapshot = buildMap {
+        for (table in tables) {
+            val rows = value.optJSONArray(table) ?: continue
+            val width = SnapshotIO.columns.getValue(table).size
+            val decoded = runCatching {
+                List(rows.length()) { index ->
+                    val row = rows.getJSONArray(index)
+                    require(row.length() == width)
+                    List(width) { column -> if (row.isNull(column)) null else row.getString(column) }
+                }
+            }.getOrNull() ?: continue
+            put(table, decoded)
         }
     }
 
     fun encode(snapshot: ProgressSnapshot): JSONObject = JSONObject().apply {
         for (table in tables) {
+            if (table !in snapshot) continue
             put(table, JSONArray().apply {
                 for (row in snapshot[table].orEmpty()) put(JSONArray().apply {
                     row.forEach { put(it ?: JSONObject.NULL) }

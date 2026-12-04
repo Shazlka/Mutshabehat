@@ -65,6 +65,19 @@ class SnapshotIOTest {
     }
 
     @Test
+    fun snapshotMissingTableDoesNotDeleteLocalRows() {
+        val db = database(readingDaysSwapped = false, olderDeletions = false)
+        db.execSQL("INSERT INTO reading_days VALUES ('2026-12-04', 3, 1, 45, '2026-12-04T10:00:00Z')")
+
+        val partial = ProgressDataset.KHATMA.decode(
+            org.json.JSONObject().put("khatmas", org.json.JSONArray()),
+        )
+        SnapshotIO.replace(ProgressDataset.KHATMA, db, partial)
+
+        assertEquals(1L, db.rawQuery("SELECT count(*) FROM reading_days", null).use { it.moveToFirst(); it.getLong(0) })
+    }
+
+    @Test
     fun olderDeletionTableDoesNotBreakTheExchangeAndIsKept() {
         val db = database(readingDaysSwapped = false, olderDeletions = true)
         db.execSQL("INSERT INTO reading_deletions VALUES ('x', 'khatma_read_ayahs', 'k|1|1', '2026-11-01T00:00:00Z')")

@@ -146,9 +146,9 @@ object SnapshotIO {
         snapshot: ProgressSnapshot,
         current: ProgressSnapshot?,
     ) {
-        require(snapshot.keys == dataset.tables.toSet())
-        val writable = dataset.tables.filter { usable(db, it) }
-        if (current != null && writable.size == dataset.tables.size) {
+        require(snapshot.keys.all { it in dataset.tables })
+        val writable = dataset.tables.filter { it in snapshot && usable(db, it) }
+        if (current != null && snapshot.keys == dataset.tables.toSet() && writable.size == dataset.tables.size) {
             val delta = ProgressDeltaCodec.diff(dataset, current, snapshot)
             if (delta.isEmpty) return
             val changedRows = delta.tables.values.sumOf { it.upserts.size + it.deletes.size }

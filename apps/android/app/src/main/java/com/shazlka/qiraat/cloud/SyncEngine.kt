@@ -229,6 +229,11 @@ object SyncEngine {
         // Tie the saved stamp to the exact database state this capture can contain, not a later post-upload state.
         var syncedStamp = withContext(Dispatchers.IO) { stamp(model, item) }
         val local = withContext(Dispatchers.IO) { readOnlySnapshot(model, item) }
+        // Old or damaged payloads can omit individual tables. An omitted table means "leave this
+        // device's table alone", not "replace it with zero rows". Normalise to a full snapshot
+        // before fingerprinting/diffing, while SnapshotIO independently enforces the same rule.
+        incoming = incoming?.let { partial -> local + partial }
+        cachedBase = cachedBase?.let { partial -> local + partial }
         val hash = withContext(Dispatchers.Default) { ProgressDeltaCodec.fingerprint(item, local) }
         if (cachedBase == null && base != null && base.hash == hash) {
             cachedBase = local

@@ -150,7 +150,13 @@ internal class FirebaseProgress(
             val rawJson = WireCompression.decompress(bytes)
             val text = Charsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(rawJson)).toString()
             val decoded = dataset.decode(JSONObject(text))
-            ProgressDeltaCodec.validate(dataset, decoded)
+            if (decoded.keys == dataset.tables.toSet()) {
+                ProgressDeltaCodec.validate(dataset, decoded)
+            } else if (manifest.schemaVersion == 2 && manifest.revision > manifest.baseRevision) {
+                // A delta cannot be applied safely to an incomplete base. Refetch/retry without
+                // ever interpreting absent tables as empty replacements.
+                throw Changed()
+            }
             decoded
         } else {
             ProgressDeltaCodec.emptySnapshot(dataset)

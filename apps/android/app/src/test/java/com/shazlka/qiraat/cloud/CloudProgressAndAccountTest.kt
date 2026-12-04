@@ -57,18 +57,18 @@ class CloudProgressAndAccountTest {
     }
 
     @Test
-    fun decodeAndEncodePreserveNullsAndFillMissingTables() {
+    fun decodeAndEncodePreserveNullsAndKeepMissingTablesAbsent() {
         val partialJson = JSONObject().put(
             "khatmas",
             JSONArray().put(JSONArray().put("k-1").put("1").put("2026-01-01T00:00:00Z").put(JSONObject.NULL).put("active").put("0.0")),
         )
 
         val decoded = ProgressDataset.KHATMA.decode(partialJson)
-        assertEquals(ProgressDataset.KHATMA.tables.toSet(), decoded.keys)
+        assertEquals(setOf("khatmas"), decoded.keys)
         assertEquals(1, decoded.getValue("khatmas").size)
         assertNull(decoded.getValue("khatmas").first()[3])
-        assertTrue(decoded.getValue("khatma_read_ayahs").isEmpty())
-        assertTrue(decoded.getValue("reading_deletions").isEmpty())
+        assertFalse("khatma_read_ayahs" in decoded)
+        assertFalse("reading_deletions" in decoded)
 
         val reEncoded = ProgressDataset.KHATMA.encode(decoded)
         assertEquals(decoded, ProgressDataset.KHATMA.decode(reEncoded))
