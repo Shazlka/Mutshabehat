@@ -1,5 +1,9 @@
 # Qiraat iOS app — changelog
 
+## 2026-12-04 — `Perf` build configuration (profiling only)
+
+- **`project.yml`:** Added a third configuration, `Perf`: Release optimisation (`-O`), the same cloud settings as Debug, a `PERF` Swift compilation condition and unstripped symbols for Instruments. Build scripts treat it as neither Debug nor Release. For on-device profiling only; never archived or uploaded. Debug and Release are unchanged.
+
 ## 2026-12-04 — Performance signposts (measurement only)
 
 - **`Shared/PerfSignpost.swift` + 14 views:** Added an `OSSignposter` helper (subsystem `com.shazlka.qiraat`, category `perf`) and one-line events at launch (`launch.firstPage`), page turns (`page.changed`), each main screen's appearance (`screen.*`), the taps that open them (`tap.*`), and a `sync.dataset` interval around cloud sync. Lets Instruments measure tap-to-screen and page-turn times before the speed work. No behavior, layout or text change; `tap.qiraatCompare` and `tap.cloudAccount` are skipped because they open through plain `NavigationLink`s.

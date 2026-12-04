@@ -1,4 +1,8 @@
 name: Mutshabehat
+configs:
+  Debug: debug
+  Release: release
+  Perf: release
 options:
   bundleIdPrefix: com.shazlka
   developmentLanguage: ar
@@ -21,6 +25,7 @@ targets:
     configFiles:
       Debug: Base.xcconfig
       Release: Base.xcconfig
+      Perf: Base.xcconfig
     sources:
       - path: Sources
       - path: Generated/mushaf.sqlite
@@ -137,6 +142,12 @@ targets:
           QIRAAT_CLOUD_ORIGIN: "https://br-still-sunset-bgeylsq4-qiraatsync.compute.c-9.eu-central-1.aws.neon.tech"
           QIRAAT_CLOUD_ISSUER: "https://ep-silent-frost-bglqosbx.neonauth.c-9.eu-central-1.aws.neon.tech/neondb/auth"
           QIRAAT_CLOUD_CLIENT_ID: "MrnWcXbCmpeSORVQYKQMXIolZygFSpNc"
+        # Profiling only; never archive or upload.
+        Perf:
+          QIRAAT_CLOUD_ORIGIN: "https://br-still-sunset-bgeylsq4-qiraatsync.compute.c-9.eu-central-1.aws.neon.tech"
+          QIRAAT_CLOUD_ISSUER: "https://ep-silent-frost-bglqosbx.neonauth.c-9.eu-central-1.aws.neon.tech/neondb/auth"
+          QIRAAT_CLOUD_CLIENT_ID: "MrnWcXbCmpeSORVQYKQMXIolZygFSpNc"
+          SWIFT_ACTIVE_COMPILATION_CONDITIONS: "PERF"
         Release:
           # Strip the shipped binary in every Release build, not only an Archive: no symbols, no local build paths.
           DEPLOYMENT_POSTPROCESSING: YES
