@@ -62,8 +62,13 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
         if (!cloudAccount.preparing) onPageSelected(currentPageNumber)
     }
 
+    /**
+     * Progress always lives in the shared app databases, signed in or not (as in v14).
+     * The per-account directory only holds sync metadata (baselines, tombstones, snapshots);
+     * opening the databases there showed an empty khatma after sign-in.
+     */
     private fun progressFile(name: String): File =
-        cloudDirectory?.let { File(it, name) } ?: getApplication<Application>().getDatabasePath(name)
+        getApplication<Application>().getDatabasePath(name)
 
     var state: ReaderState by mutableStateOf(ReaderState.Loading)
         private set
