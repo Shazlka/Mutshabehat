@@ -18,8 +18,8 @@ android {
         applicationId = "com.shazlka.qiraat"
         minSdk = 26
         targetSdk = 35
-        versionCode = 6
-        versionName = "0.4.5-firebase-delta"
+        versionCode = 7
+        versionName = "0.4.6-parity"
 
         for (name in listOf("QIRAAT_CLOUD_ORIGIN", "QIRAAT_CLOUD_ISSUER", "QIRAAT_CLOUD_CLIENT_ID")) {
             buildConfigField("String", name, publicConfig(name))
