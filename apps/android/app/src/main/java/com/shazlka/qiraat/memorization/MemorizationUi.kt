@@ -180,7 +180,7 @@ fun MemorizationOverviewCard(snapshot: MemorizationSnapshot) {
                     )
                 }
                 Text(
-                    "${ArabicDigits.format(snapshot.strictPercent)}%",
+                    ArabicDigits.percent(snapshot.strictPercent),
                     fontWeight = FontWeight.ExtraBold,
                     fontSize = 26.sp,
                     color = Color(0xFF2E7D32),
@@ -289,7 +289,7 @@ fun SurahMemorizationRow(
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(surahName, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                    Text("${ArabicDigits.format(surahProgress.strictPercent)}%", fontSize = 12.sp, color = Color(0xFF2E7D32))
+                    Text(ArabicDigits.percent(surahProgress.strictPercent), fontSize = 12.sp, color = Color(0xFF2E7D32))
                 }
                 LinearProgressIndicator(
                     progress = { (surahProgress.strictPercent / 100.0).toFloat().coerceIn(0f, 1f) },
@@ -327,7 +327,7 @@ fun JuzMemorizationRow(
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text("الجزء ${ArabicDigits.formatWhole(juzProgress.juz.toLong())}", fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                    Text("${ArabicDigits.format(juzProgress.strictPercent)}%", fontSize = 12.sp, color = Color(0xFF2E7D32))
+                    Text(ArabicDigits.percent(juzProgress.strictPercent), fontSize = 12.sp, color = Color(0xFF2E7D32))
                 }
                 LinearProgressIndicator(
                     progress = { (juzProgress.strictPercent / 100.0).toFloat().coerceIn(0f, 1f) },

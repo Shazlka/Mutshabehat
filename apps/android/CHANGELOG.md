@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-04 — Android: percentages on Memorization and Statistics; build 0.4.7-parity (8) on the Samsung
+
+- Memorization percentages (total, surahs, juz) showed the raw number (`١٩٫٢١١٠٣٢٧…`). Now one decimal and `٪`, as iOS `MemorizationTheme.percent` (`reading/ReadingModels.kt` `ArabicDigits.percent`, `memorization/MemorizationUi.kt`).
+- Statistics showed `٠٫٠` for the active khatma: it read the stored `percent_complete`, which stays 0 until completion. It now counts Mushaf pages like iOS `KhatmaProgress` (483/604 = `٨٠٪` on the phone), and the bar matches the figure (`ReadingTracker.khatmaPagesRead`, `ReadingStore.readPagesCount`, `ReadingUi.kt`).
+- Statistics had two title bars; the outer one is hidden for that screen only (`reader/ReaderScreen.kt`). Its own bar keeps back and "+ تسجيل جلسة".
+- Verified: 155/155 Android unit tests (4 new, failing before the fix), release + debug builds, both screens checked on the emulator and the Galaxy A24. Installed as an update; backup first at `~/Backups/qiraat-samsung-20261204-2126-pre-v8` (databases pass SQLite integrity check). Done by Claude (no Codex/agy: small change).
+- Still open: the reader header ring and sync screen count ayahs (68%) while iOS counts pages (80%); the cloud account screen still reads the stored 0.0; on Samsung 3-button navigation the memorization button sits under the system bar.
+
 ## 2026-12-04 — Parity Task 2: checklist, capture harness; build 0.4.6-parity (7) on the Samsung
 
 - `docs/parity/PARITY_CHECKLIST.md` has one row per iOS inventory ID (397 rows, all still VERIFY); `scripts/parity_check.py` fails on missing, unknown or duplicate IDs (4 tests in `scripts/test_parity_check.py`). The inventory states 98 RDR rows but has 89, so features are 366, not 375, plus 31 INV/TMR/UNDO rows.

@@ -35,7 +35,7 @@ The repository-root `HANDOFF.md` describes the web application and production ba
 
 ## Android parity (2026-12-04)
 
-Plan: `docs/superpowers/plans/2026-12-04-android-ios-ui-parity.md`. Tasks 1 (tokens) and 2 harness (checklist, capture scripts) are done; still open in Task 2: side-by-side captures and filling the VERIFY rows. Samsung runs 0.4.6-parity (7); backup `~/Backups/qiraat-samsung-20261204-2107-pre-v7`. Android cannot be downgraded in place: roll back by building the older code with a higher versionCode.
+Plan: `docs/superpowers/plans/2026-12-04-android-ios-ui-parity.md`. Tasks 1 (tokens) and 2 harness (checklist, capture scripts) are done; still open in Task 2: side-by-side captures and filling the VERIFY rows. Samsung runs 0.4.7-parity (8): memorization and statistics percentages fixed; backup `~/Backups/qiraat-samsung-20261204-2126-pre-v8`. Open: header ring/sync screen count ayahs vs iOS pages (owner decision), cloud account screen shows 0.0 for the active khatma, memorization button under Samsung nav bar, More > المتون opens الأصول, see-through footer menus, Settings English sync time / version 0.5.0 / repeated title. Android cannot be downgraded in place: roll back by building the older code with a higher versionCode.
 
 ## Cloud Auth & Live Sync Handoff (2026-11-25)
 

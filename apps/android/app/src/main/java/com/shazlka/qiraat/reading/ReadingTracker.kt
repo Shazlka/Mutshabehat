@@ -32,6 +32,8 @@ class ReadingTracker(
         private set
     var totalAyahsRead: Int by mutableIntStateOf(0)
         private set
+    var khatmaPagesRead: Int by mutableIntStateOf(0)
+        private set
     var currentStreak: Int by mutableIntStateOf(0)
         private set
     var longestStreak: Int by mutableIntStateOf(0)
@@ -76,6 +78,7 @@ class ReadingTracker(
 
     fun refreshStats() {
         totalAyahsRead = db.readAyahsCount(activeKhatma.id)
+        khatmaPagesRead = db.readPagesCount(activeKhatma.id)
         khatmaPercent = if (cachedTotalQuranAyahs > 0) {
             (totalAyahsRead.toDouble() / cachedTotalQuranAyahs.toDouble()) * 100.0
         } else 0.0
@@ -403,7 +406,6 @@ class ReadingTracker(
     }
 
     fun readingStatsOverview(totalQuranAyahs: Int = 6236): ReadingStatsOverview {
-        val pagesCount = (activeKhatma.percentComplete * 604.0 / 100.0).toInt()
         return ReadingStatsOverview(
             currentKhatma = activeKhatma,
             currentStreak = currentStreak,
@@ -412,7 +414,7 @@ class ReadingTracker(
             completedKhatmasCount = completedKhatmasCount,
             totalAyahsReadInCurrentKhatma = totalAyahsRead,
             totalQuranAyahs = totalQuranAyahs,
-            totalPagesReadInCurrentKhatma = pagesCount,
+            totalPagesReadInCurrentKhatma = khatmaPagesRead,
             completedSurahsCount = 0, // Computed by UI from Surah list
             lifetimeAyahsRead = db.lifetimeReadAyahsCount(),
             lifetimeReadingSeconds = db.lifetimeReadingSeconds(),

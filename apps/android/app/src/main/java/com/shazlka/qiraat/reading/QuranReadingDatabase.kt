@@ -47,6 +47,7 @@ interface ReadingStore : Closeable {
 
     fun readAyahsCount(khatmaId: String): Int
     fun readAyahsCountForSurah(khatmaId: String, surah: Int): Int
+    fun readPagesCount(khatmaId: String): Int
     fun allReadAyahsForSurah(khatmaId: String, surah: Int): Set<Int>
     fun removeReadAyahsForSurah(khatmaId: String, surah: Int)
     fun completedKhatmasCount(): Int
@@ -502,6 +503,14 @@ class QuranReadingDatabase private constructor(
     @Synchronized
     override fun readAyahsCount(khatmaId: String): Int {
         val sql = "SELECT COUNT(DISTINCT surah || ':' || ayah) FROM khatma_read_ayahs WHERE khatma_id = ?;"
+        return db.rawQuery(sql, arrayOf(khatmaId)).use { cursor ->
+            if (cursor.moveToFirst()) cursor.getInt(0) else 0
+        }
+    }
+
+    @Synchronized
+    override fun readPagesCount(khatmaId: String): Int {
+        val sql = "SELECT COUNT(DISTINCT page) FROM khatma_read_ayahs WHERE khatma_id = ?;"
         return db.rawQuery(sql, arrayOf(khatmaId)).use { cursor ->
             if (cursor.moveToFirst()) cursor.getInt(0) else 0
         }

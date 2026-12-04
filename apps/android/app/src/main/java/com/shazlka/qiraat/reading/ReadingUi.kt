@@ -76,7 +76,7 @@ fun ReadingStatisticsScreen(
                 completedKhatmasCount = tracker.completedKhatmasCount,
                 totalAyahsReadInCurrentKhatma = tracker.totalAyahsRead,
                 totalQuranAyahs = 6236,
-                totalPagesReadInCurrentKhatma = (tracker.activeKhatma.percentComplete * 604.0 / 100.0).toInt(),
+                totalPagesReadInCurrentKhatma = tracker.khatmaPagesRead,
                 completedSurahsCount = 0,
                 lifetimeAyahsRead = tracker.totalAyahsRead,
                 lifetimeReadingSeconds = 0,
@@ -357,7 +357,7 @@ fun KhatmaSummaryCard(
                     )
                 }
                 Text(
-                    "${ArabicDigits.format(overview.currentKhatma.percentComplete)}%",
+                    ArabicDigits.percentUpToOneDecimal(overview.progressPercentage),
                     fontSize = 24.sp,
                     fontWeight = FontWeight.ExtraBold,
                     color = Color(0xFF2E7D32),
@@ -366,8 +366,7 @@ fun KhatmaSummaryCard(
 
             LinearProgressIndicator(
                 progress = {
-                    (overview.totalAyahsReadInCurrentKhatma.toFloat() / overview.totalQuranAyahs.coerceAtLeast(1))
-                        .coerceIn(0f, 1f)
+                    (overview.progressPercentage / 100).toFloat()
                 },
                 modifier = Modifier
                     .fillMaxWidth()

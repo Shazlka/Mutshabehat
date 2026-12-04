@@ -20,6 +20,18 @@ object ArabicDigits {
             if (ch in '0'..'9') (ch - '0' + 0x0660).toChar() else ch
         }.joinToString("")
     }
+
+    /** 0…100 with one decimal («١٩٫٢٪»), as the iOS `MemorizationTheme.percent`. */
+    fun percent(value: Double): String = digits(oneDecimal(value)) + "٪"
+
+    /** 0…100 with at most one decimal («٨٠٪»), as the iOS khatma summary figure. */
+    fun percentUpToOneDecimal(value: Double): String = digits(oneDecimal(value).removeSuffix(".0")) + "٪"
+
+    private fun oneDecimal(value: Double) = String.format(Locale.US, "%.1f", value.coerceIn(0.0, 100.0))
+
+    private fun digits(text: String) = text.map { ch ->
+        if (ch in '0'..'9') (ch - '0' + 0x0660).toChar() else if (ch == '.') '٫' else ch
+    }.joinToString("")
 }
 
 enum class BookmarkType(val value: String, val title: String) {
@@ -150,7 +162,14 @@ data class ReadingStatsOverview(
     val completedSurahsCount: Int,
     val lifetimeAyahsRead: Int,
     val lifetimeReadingSeconds: Int,
-)
+) {
+    /** How far the khatma is, by Mushaf pages (0…100), as on iOS. */
+    val progressPercentage: Double
+        get() = khatmaPercent(
+            totalPagesReadInCurrentKhatma,
+            totalQuranAyahs > 0 && totalAyahsReadInCurrentKhatma >= totalQuranAyahs,
+        )
+}
 
 enum class ReadingChartMetric(val id: String, val titleAr: String, val titleEn: String, val unitAr: String, val unitEn: String) {
     AYAHS("ayahs", "الآيات", "Ayahs", "آية", "ayahs"),

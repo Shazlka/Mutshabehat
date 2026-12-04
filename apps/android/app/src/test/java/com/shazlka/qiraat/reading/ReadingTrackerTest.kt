@@ -71,6 +71,19 @@ class ReadingTrackerTest {
     }
 
     @Test
+    fun statsOverviewCountsTheActiveKhatmaPages() {
+        tracker.markSurahCompleted(
+            surahNumber = 1,
+            completed = true,
+            surahAyahCounts = mapOf(1 to 7),
+            pageResolver = { _, ayah -> if (ayah < 5) 1 else 2 },
+        )
+        val overview = tracker.readingStatsOverview()
+        assertEquals(2, overview.totalPagesReadInCurrentKhatma)
+        assertEquals(2.0 / 604 * 100, overview.progressPercentage, 1e-9)
+    }
+
+    @Test
     fun testBookmarkTogglingInTracker() {
         assertFalse(tracker.isPageBookmarked(10))
         tracker.togglePageBookmark(page = 10, surah = 2, ayah = 62)

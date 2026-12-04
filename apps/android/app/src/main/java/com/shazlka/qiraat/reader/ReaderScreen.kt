@@ -367,37 +367,39 @@ private fun ReadyReader(model: ReaderViewModel, initialPage: Int) {
                     .background(MaterialTheme.colorScheme.background)
                     .statusBarsPadding()
             ) {
-                Surface(
-                    modifier = Modifier.fillMaxWidth().height(48.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    shadowElevation = 2.dp
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                // The statistics screen has its own title bar.
+                if (tab != AppTab.READING_STATS) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth().height(48.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        shadowElevation = 2.dp
                     ) {
-                        IconButton(onClick = { tab = AppTab.READER }) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = "عودة للمصحف",
-                                tint = MaterialTheme.colorScheme.primary
+                        Row(
+                            modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            IconButton(onClick = { tab = AppTab.READER }) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = "عودة للمصحف",
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                            Text(
+                                text = when (tab) {
+                                    AppTab.MUTSHABEHAT -> "المتشابهات"
+                                    AppTab.MEMORIZATION -> "الحفظ"
+                                    AppTab.SEARCH -> "البحث"
+                                    AppTab.SETTINGS -> "الإعدادات"
+                                    else -> ""
+                                },
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
                             )
-                        }
-                        Text(
-                            text = when (tab) {
-                                AppTab.MUTSHABEHAT -> "المتشابهات"
-                                AppTab.MEMORIZATION -> "الحفظ"
-                                AppTab.SEARCH -> "البحث"
-                                AppTab.SETTINGS -> "الإعدادات"
-                                AppTab.READING_STATS -> "إحصائيات القراءة والختمة"
-                                else -> ""
-                            },
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Spacer(Modifier.weight(1f))
-                        TextButton(onClick = { tab = AppTab.READER }) {
-                            Text("المصحف", fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.weight(1f))
+                            TextButton(onClick = { tab = AppTab.READER }) {
+                                Text("المصحف", fontWeight = FontWeight.Bold)
+                            }
                         }
                     }
                 }
