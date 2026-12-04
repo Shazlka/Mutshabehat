@@ -1,5 +1,10 @@
 # Qiraat iOS app — changelog
 
+## 2026-12-04 — Speed: page turns no longer wait on the database for bookmarks
+
+- **`Reading/ReadingTracker.swift`:** `isPageBookmarked`, `isAyahBookmarked` and `bookmarkedAyahs(on:)` now read in-memory sets built by `refreshBookmarksCache()` from one `allBookmarks()` query, instead of one SQLite query per laid-out page under the reading database's lock. A page turn during a background sync or merge no longer stalls the main thread on bookmark checks. The cache is rebuilt on every bookmark change and every `reloadFromDatabase()` (restore, iCloud-folder merge, cloud apply), and the results match the old SQL exactly (page bookmarks by page; ayah bookmarks by stored page for the page overlay, by surah+ayah for the sheet).
+- **`Tests/BookmarkCacheTests.swift`:** Pins that the cached answers equal the database's after every mutation, that a direct database write shows only after `reloadFromDatabase()`, and that reads return within 50 ms while the database lock is held (fails on the old code).
+
 ## 2026-12-04 — Characterization tests before the speed work
 
 - **`Tests/Characterization*Tests.swift` (15 tests):** Pin today's behavior that the speed fixes will touch: cloud-sync debounce, replacement, per-dataset scheduling, the 2 s default delay and the flush; khatma celebration once per completion; day-detail totals and order; page-turn dwell/stat/sync ordering; the last-page key surviving a restart; bookmark toggle, newest-first order and reload; memorization totals, streak, history and goal progress on seeded data. All pass 3 times in a row on the unchanged code; breaking the sync debounce on purpose fails 3 of the 5 sync tests.

@@ -31,6 +31,8 @@ final class ReadingTracker: ObservableObject {
     // Cache of bookmarked pages and ayahs for fast render checks
     @Published private(set) var bookmarkedPages: Set<Int> = []
     @Published private(set) var bookmarksVersion: Int = 0
+    private var ayahBookmarksByPage: [Int: Set<AyahKey>] = [:]
+    private var bookmarkedAyahKeys: Set<AyahKey> = []
 
     private let db: QuranReadingDatabase
     private let sync: any ReadingSyncing
@@ -565,20 +567,38 @@ final class ReadingTracker: ObservableObject {
     // MARK: - Bookmarks
 
     func refreshBookmarksCache() {
-        bookmarkedPages = db.bookmarkedPageNumbers()
+        let bookmarks = db.allBookmarks()
+        var pages = Set<Int>()
+        var ayahsByPage: [Int: Set<AyahKey>] = [:]
+        var ayahKeys = Set<AyahKey>()
+
+        for bookmark in bookmarks {
+            switch bookmark.type {
+            case .page:
+                pages.insert(bookmark.page)
+            case .ayah:
+                let key = AyahKey(surah: bookmark.surah, ayah: bookmark.ayah)
+                ayahsByPage[bookmark.page, default: []].insert(key)
+                ayahKeys.insert(key)
+            }
+        }
+
+        ayahBookmarksByPage = ayahsByPage
+        bookmarkedAyahKeys = ayahKeys
+        bookmarkedPages = pages
         bookmarksVersion += 1
     }
 
     func isAyahBookmarked(surah: Int, ayah: Int) -> Bool {
-        db.isAyahBookmarked(surah: surah, ayah: ayah)
+        bookmarkedAyahKeys.contains(AyahKey(surah: surah, ayah: ayah))
     }
 
     func isPageBookmarked(page: Int) -> Bool {
-        db.isPageBookmarked(page: page)
+        bookmarkedPages.contains(page)
     }
 
     func bookmarkedAyahs(on page: Int) -> Set<AyahKey> {
-        db.bookmarkedAyahs(on: page)
+        ayahBookmarksByPage[page] ?? []
     }
 
     func toggleAyahBookmark(surah: Int, ayah: Int, page: Int, note: String? = nil) {
