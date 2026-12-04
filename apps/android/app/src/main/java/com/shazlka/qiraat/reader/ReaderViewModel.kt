@@ -431,6 +431,10 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
                 logPerf("mutshabehat_bg", elapsedMs(start), elapsedMs(initStartNs))
                 mutshabehatStoreDeferred.complete(store)
                 backupServiceDeferred.complete(backup)
+                // Warm the khatma statistics so the screen opens with data instead of a spinner.
+                runCatching {
+                    com.shazlka.qiraat.reading.KhatmaStatsCache.load(readingTracker, surahs, quranIndex)
+                }.onFailure { android.util.Log.w("QiraatPerf", "khatma_stats prewarm failed", it) }
             } catch (cancelled: CancellationException) {
                 mutshabehatStoreDeferred.cancel(cancelled)
                 backupServiceDeferred.cancel(cancelled)

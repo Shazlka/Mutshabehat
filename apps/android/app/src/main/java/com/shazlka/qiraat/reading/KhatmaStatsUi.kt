@@ -233,11 +233,11 @@ fun KhatmaStatsScreen(
     val syncRev by LiveSync.syncRevision.collectAsState()
     val khatmaId = tracker.activeKhatma.id
     val statsKey = listOf(tracker.totalAyahsRead, tracker.currentStreak, tracker.totalReadingDays, syncRev, tick)
-    val stats by produceState<KhatmaStatsData?>(null, khatmaId, statsKey, loadedIndex, surahs, tracker) {
+    val stats by produceState<KhatmaStatsData?>(KhatmaStatsCache.get(khatmaId), khatmaId, statsKey, loadedIndex, surahs, tracker) {
         if (loadedIndex != null) {
             try {
                 if (loadError) loadError = false
-                val loaded = withContext(Dispatchers.IO) { loadKhatmaStats(tracker, surahs, loadedIndex) }
+                val loaded = withContext(Dispatchers.IO) { KhatmaStatsCache.load(tracker, surahs, loadedIndex) }
                 if (loaded != value) {
                     value = loaded
                 }
@@ -670,6 +670,28 @@ private fun loadLifetimeReadingSeconds(db: SQLiteDatabase): Int =
 /** 0…100 counted in Mushaf pages, and below 100 until every ayah has been read (the iOS `KhatmaProgress.percent`). */
 internal fun khatmaPercent(pagesRead: Int, allAyahsRead: Boolean): Double =
     if (allAyahsRead) 100.0 else min(min(max(pagesRead, 0), TOTAL_PAGES).toDouble() / TOTAL_PAGES * 100, 99.0)
+
+/**
+ * Keeps the last computed statistics per khatma for the life of the process, so reopening the
+ * screen shows them at once while a fresh load runs in the background.
+ */
+internal object KhatmaStatsCache {
+    @Volatile private var last: Pair<String, KhatmaStatsData>? = null
+
+    fun get(khatmaId: String): KhatmaStatsData? = last?.takeIf { it.first == khatmaId }?.second
+
+    /** Loads off the caller's thread context (call on IO), stores and returns the result. */
+    fun load(tracker: ReadingTracker, surahs: List<Surah>, index: QuranIndex): KhatmaStatsData {
+        val start = System.nanoTime()
+        val khatmaId = tracker.activeKhatma.id
+        val data = loadKhatmaStats(tracker, surahs, index)
+        last = khatmaId to data
+        android.util.Log.d("QiraatPerf", "khatma_stats=${(System.nanoTime() - start) / 1_000_000}ms")
+        return data
+    }
+
+    internal fun clear() { last = null }
+}
 
 internal fun loadKhatmaStats(
     tracker: ReadingTracker,
