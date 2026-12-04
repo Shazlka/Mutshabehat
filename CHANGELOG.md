@@ -1,3 +1,9 @@
+## 2026-12-04 — Qiraat Base: one baseline branch for iOS and Android
+
+- `qiraat/base` (tag `qiraat-baseline-2026-12-04`) merges the Android v14-parity work and the iOS speed work on top of `ios/firebase-delta-sync`. It is the starting point for all future mobile work.
+- All other GitHub branches were removed after being saved as `archive/<name>` tags; `main` (web) and the protected `qiraat_apk` remain.
+- Verified: iOS simulator build succeeds; Android 149 unit tests and debug build pass. Handoff: `apps/ios/HANDOFF.md`, top section.
+
 ## 2026-12-04 — Android: source caught up to the v14 app; full build replaces the patched APK
 
 - Reader header ring, surah banners, index search; reading cards and iOS khatma sync; v14 settings and cloud account screen; live sync wiring; data-safety fixes for partial snapshots and khatma merge; reader model survives rotation. Details in `apps/android/CHANGELOG.md`.

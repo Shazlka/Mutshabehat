@@ -1,5 +1,7 @@
 # Handoff — Mutshabehat V2 (latest update: 2026-09-29, see §0 first)
 
+> **Mobile apps (Qiraat iOS + Android), 2026-12-04:** the baseline is branch `qiraat/base`, tag `qiraat-baseline-2026-12-04`. Read `apps/ios/HANDOFF.md` (top section) for its state, local copy and open items. This file covers the web app on `main`.
+
 ## 0. Session state 2026-09-29 (Review Editor + Mushaf Qiraat fixes) — START HERE
 
 ### Start a session over SSH

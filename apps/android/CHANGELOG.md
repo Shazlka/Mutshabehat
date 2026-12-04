@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-04 — Qiraat Base: this app and iOS now share one baseline branch
+
+- `qiraat/base` (tag `qiraat-baseline-2026-12-04`) holds this app's v14-parity source together with the iOS speed work. Start future work from it. 149 unit tests and the debug build pass. Handoff: `apps/ios/HANDOFF.md`, top section.
+
 ## 2026-12-04 — Source caught up to the v14 app (full build replaces the patched APK)
 
 - **Why:** the app on the owner's phone (v14) was a patched APK whose Kotlin source no longer existed, so source changes (the faster first load) never reached the phone. The v14 behaviour was rebuilt from its decompiled classes.

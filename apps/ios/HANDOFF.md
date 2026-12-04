@@ -1,10 +1,35 @@
-# Qiraat iOS — Agent Handoff (Reference Baseline: iOS v1.0)
+# Qiraat iOS + Android — Agent Handoff (Baseline: Qiraat Base 2026-12-04)
 
-Last updated: 2026-11-25
-Milestone: **iOS v1.0** (Reference Tag: `ios-v1.0`)
+Last updated: 2026-12-04
+Current baseline: **`qiraat/base`**, tag `qiraat-baseline-2026-12-04`. Older milestone: iOS v1.0 (tag `ios-v1.0`).
 
-This is the active handoff and reference baseline for the native iPhone/iPad app in `apps/ios`.
-The repository-root `HANDOFF.md` describes the web application and production backend; do not replace it with iOS state.
+This is the active handoff and reference baseline for the native iPhone/iPad app in `apps/ios` and the Android app in `apps/android`.
+The repository-root `HANDOFF.md` describes the web application and production backend; do not replace it with mobile state.
+
+## 🎯 Qiraat Base — current baseline for iOS and Android (2026-12-04) — START HERE
+
+**Branch `qiraat/base` on GitHub is the single source for both mobile apps.** Tag `qiraat-baseline-2026-12-04` marks this baseline. Start all future work from it, on short-lived `claude/<topic>` or `qiraat/<topic>` branches off `qiraat/base`. `main` stays the web app (Vercel) and is never merged with this branch.
+
+**What it contains**
+- Everything from `ios/firebase-delta-sync` (production iOS line: Firebase delta sync, App Store v1 work).
+- iOS speed work: sync snapshot off the main actor, lazy Reading Statistics rows, perf signposts on every screen (`apps/ios/CHANGELOG.md`, 2026-12-04 entries).
+- Android source caught up to the v14 app the owner uses, now a full build (no patched APK): reader header ring and banners, v14 reading/settings/cloud screens, live sync, safe partial-snapshot and khatma merge, reader model kept across rotation, progress always read from the shared app databases, khatma statistics in 0.5 s (was 11–14 s), v14 app icon (navy `#012351`, same artwork as the iOS AppIcon). Details: `apps/android/CHANGELOG.md`, 2026-12-04.
+
+**Verified at this baseline**
+- iOS: `xcodebuild -project apps/ios/Mutshabehat.xcodeproj -scheme Mutshabehat -destination 'generic/platform=iOS Simulator' build` succeeds.
+- Android: `./gradlew --offline testDebugUnitTest assembleDebug` passes (149 tests). Release build (versionCode 6, debug-keystore signed, same cert as v14) installed over v14 on the Samsung Galaxy A24 with data kept; ready in about 130–200 ms.
+
+**Local copy (Mac Mini):** `~/Projects/qiraat-base` (git worktree of `qiraat/base`).
+- iOS: `cd apps/ios && xcodegen generate && open Mutshabehat.xcodeproj`. Needs the git-ignored `Config.xcconfig` (holds `QIRAAT_FIREBASE_API_KEY`; never commit it), `Signing.xcconfig` and `Generated/`, copied from `~/Projects/qiraat-ios-modular/apps/ios`.
+- Android: needs the git-ignored `apps/android/local.properties` (`sdk.dir=/opt/homebrew/share/android-commandlinetools`) and `app/src/main/assets` data, copied from `~/Projects/qiraat-android-speed`. `JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home`. Release: `./gradlew --offline assembleRelease -PQIRAAT_FIREBASE_API_KEY=...`, then zipalign and apksigner.
+
+**Branch cleanup (2026-12-04):** all other GitHub branches were deleted after being saved as `archive/<name>` tags (list with SHAs: `~/Backups/branches-before-delete-20261204.txt`). Remaining branches: `main`, `qiraat/base`, `qiraat_apk` (protected; GitHub refused the delete). Restore one with `git push origin refs/tags/archive/<name>:refs/heads/<name>`.
+
+**Roll back to this baseline:** `git checkout qiraat-baseline-2026-12-04`, or `git checkout qiraat-baseline-2026-12-04 -- apps/ios apps/android`.
+
+**Open items:** iOS stalls (Search/Index, launch 412 ms, Settings, Qiraat picker); Android T1-3, T1-4, T1-8 to T1-11, then T2; module split, dead-code removal, UI↔DB↔API map.
+
+---
 
 ---
 
