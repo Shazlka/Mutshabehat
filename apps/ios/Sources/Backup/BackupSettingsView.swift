@@ -76,6 +76,7 @@ struct BackupSettingsView: View {
         .sheet(item: $restoreTarget) { info in
             RestoreView(controller: controller, info: info, language: language) { refresh += 1 }
         }
+        .onAppear { PerfSignpost.event("screen.backup") }
     }
 
     // MARK: Sections

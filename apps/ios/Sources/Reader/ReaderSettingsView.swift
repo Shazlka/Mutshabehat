@@ -311,6 +311,7 @@ struct SettingsView: View {
                 }
             }
         }
+        .onAppear { PerfSignpost.event("screen.settings") }
     }
 }
 

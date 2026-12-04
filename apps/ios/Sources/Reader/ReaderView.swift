@@ -137,19 +137,19 @@ struct ReaderView: View {
                     appearance: appearance,
                     traits: interfaceTraits,
                     safeBottom: safeBottom,
-                    openIndex: { showingIndex = true },
+                    openIndex: { PerfSignpost.event("tap.index"); showingIndex = true },
                     openSearch: { showingSearch = true },
                     openBookmarks: { showingBookmarks = true },
-                    openMutshabehat: { showingMutshabehat = true },
-                    openMemorization: { showingMemorization = true },
-                    openMutoon: { showingMutoon = true },
-                    openSettings: { showingSettings = true },
+                    openMutshabehat: { PerfSignpost.event("tap.mutshabehat"); showingMutshabehat = true },
+                    openMemorization: { PerfSignpost.event("tap.memorization"); showingMemorization = true },
+                    openMutoon: { PerfSignpost.event("tap.mutoon"); showingMutoon = true },
+                    openSettings: { PerfSignpost.event("tap.settings"); showingSettings = true },
                     qiraat: qiraat,
                     qiraatCatalog: library.qiraat?.catalog,
                     openQiraatRoute: { route in
                         switch route {
                         case .filter: showingQiraatFilter = true
-                        case .legend: showingQiraatLegend = true
+                        case .legend: PerfSignpost.event("tap.qiraatLegend"); showingQiraatLegend = true
                         default: qiraatRoute = route
                         }
                     }
@@ -182,6 +182,7 @@ struct ReaderView: View {
             }
             ReadingPosition().page = newPage
             tracker.pageDidChange(to: newPage, library: library)
+            PerfSignpost.event("page.changed")
             refreshHeaderInfo()
             if qiraatSelection != nil || sideSelection != nil { refreshMarkedWords() }
         }
@@ -209,6 +210,7 @@ struct ReaderView: View {
             if library.accountDirectory == nil, ICloudDatabaseSyncService.shared.autoSyncEnabled {
                 Task { await ICloudDatabaseSyncService.shared.automaticSync(library: library) }
             }
+            PerfSignpost.event("launch.firstPage")
         }
         .onChange(of: scenePhase) { _, newPhase in
             library.backupController?.scenePhaseChanged(newPhase)
@@ -318,6 +320,7 @@ struct ReaderView: View {
                     },
                     onViewStatistics: {
                         tracker.showingKhatmaCelebration = false
+                        PerfSignpost.event("tap.statistics")
                         showingStatistics = true
                     }
                 )
@@ -683,11 +686,11 @@ struct ReaderView: View {
             memorizationLanguage: appLanguage,
             openMemorizationPage: { pageSheetRequest = PageSheetRequest(page: $0) },
             khatmaPercent: tracker.khatmaPercent,
-            openStatistics: { showingStatistics = true },
+            openStatistics: { PerfSignpost.event("tap.statistics"); showingStatistics = true },
             onTapHeader: {
                 withAnimation(.easeInOut(duration: 0.2)) { chromeVisible.toggle() }
             },
-            openIndex: { showingIndex = true },
+            openIndex: { PerfSignpost.event("tap.index"); showingIndex = true },
             axis: axis
         )
     }
@@ -714,19 +717,19 @@ struct ReaderView: View {
         ReaderActionRail(
             appearance: appearance,
             traits: interfaceTraits,
-            openIndex: { showingIndex = true },
+            openIndex: { PerfSignpost.event("tap.index"); showingIndex = true },
             openSearch: { showingSearch = true },
             openBookmarks: { showingBookmarks = true },
-            openMutshabehat: { showingMutshabehat = true },
-            openMemorization: { showingMemorization = true },
-            openMutoon: { showingMutoon = true },
-            openSettings: { showingSettings = true },
+            openMutshabehat: { PerfSignpost.event("tap.mutshabehat"); showingMutshabehat = true },
+            openMemorization: { PerfSignpost.event("tap.memorization"); showingMemorization = true },
+            openMutoon: { PerfSignpost.event("tap.mutoon"); showingMutoon = true },
+            openSettings: { PerfSignpost.event("tap.settings"); showingSettings = true },
             qiraat: qiraat,
             qiraatCatalog: library.qiraat?.catalog,
             openQiraatRoute: { route in
                 switch route {
                 case .filter: showingQiraatFilter = true
-                case .legend: showingQiraatLegend = true
+                case .legend: PerfSignpost.event("tap.qiraatLegend"); showingQiraatLegend = true
                 default: qiraatRoute = route
                 }
             }
@@ -874,6 +877,7 @@ struct ReaderView: View {
             sideWordPage = item.word.page
             sideSelection = item
         } else {
+            PerfSignpost.event("tap.qiraatSheet")
             qiraatSelection = item
         }
     }

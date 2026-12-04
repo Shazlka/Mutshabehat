@@ -98,19 +98,19 @@ struct ReadingStatisticsView: View {
                         longestStreak: stats.longestStreak,
                         days: weeklyDays,
                         onAddSession: { showingAddSessionSheet = true },
-                        onSelectDay: { selectedDayForDetail = SelectedReadingDay(id: $0) }
+                        onSelectDay: { PerfSignpost.event("tap.dayDetail"); selectedDayForDetail = SelectedReadingDay(id: $0) }
                     )
 
                     // 5. Daily Reading Progress Bar Chart (Ayahs, Pages, Juz')
                     DailyReadingProgressChartCard(
                         days: recentDays,
-                        onSelectDay: { selectedDayForDetail = SelectedReadingDay(id: $0) }
+                        onSelectDay: { PerfSignpost.event("tap.dayDetail"); selectedDayForDetail = SelectedReadingDay(id: $0) }
                     )
 
                     // 6. Daily Reading History (Hours and minutes per day)
                     DailyReadingHistoryCard(
                         days: recentDays,
-                        onSelectDay: { selectedDayForDetail = SelectedReadingDay(id: $0) }
+                        onSelectDay: { PerfSignpost.event("tap.dayDetail"); selectedDayForDetail = SelectedReadingDay(id: $0) }
                     )
                 }
 
@@ -274,6 +274,7 @@ struct ReadingStatisticsView: View {
                     }
                 }
             }
+            PerfSignpost.event("screen.statistics")
         }
         .onReceive(NotificationCenter.default.publisher(for: .readingDatabaseDidUpdate)) { _ in
             loadData()

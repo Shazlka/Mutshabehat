@@ -105,6 +105,7 @@ struct MutoonView: View {
                 searchDebouncer.schedule { runSearch() }
             }
         }
+        .onAppear { PerfSignpost.event("screen.mutoon") }
     }
 
     /// Searches the current library for the current query on a background task and publishes the hits here.

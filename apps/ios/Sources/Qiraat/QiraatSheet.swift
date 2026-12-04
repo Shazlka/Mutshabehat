@@ -200,6 +200,7 @@ struct QiraatSheet: View {
                 activeRefs = orderedRefs
             }
         }
+        .onAppear { PerfSignpost.event("screen.qiraatSheet") }
     }
 
     /// «الفرش» (the words that differ) and «الأصول» (the rules that colour a word), as VoiceOver headings.

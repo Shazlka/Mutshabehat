@@ -467,6 +467,8 @@ final class CloudAccount {
         resolution: Resolution?,
         importGuest: Bool
     ) async throws -> Bool {
+        let perfState = PerfSignpost.begin("sync.dataset")
+        defer { PerfSignpost.end("sync.dataset", perfState) }
         var token = try await accessToken(config)
         let endpoint = config.origin.appending(path: "v1/progress/\(item.rawValue)")
         let file = directory.appending(path: "\(item.rawValue)-baseline.json")

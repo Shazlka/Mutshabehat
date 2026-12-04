@@ -87,6 +87,7 @@ struct QiraatCompareView: View {
         .navigationTitle("مقارنة القراءتين")
         .navigationBarTitleDisplayMode(.inline)
         .accessibilityIdentifier("qiraat-compare")
+        .onAppear { PerfSignpost.event("screen.qiraatCompare") }
     }
 
     // MARK: Pieces

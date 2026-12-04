@@ -236,6 +236,7 @@ struct MutshabehatView: View {
             .onAppear {
                 surahs = db.allSurahNames()
                 loadData()
+                PerfSignpost.event("screen.mutshabehat")
             }
             .onChange(of: selectedTab) { loadData() }
             .onChange(of: searchText) { loadData(debounce: true) }

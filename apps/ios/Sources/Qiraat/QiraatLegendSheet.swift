@@ -555,6 +555,7 @@ struct QiraatLegendSheet: View {
         }
         .environment(\.layoutDirection, .rightToLeft)
         .task { await loadCategories() }
+        .onAppear { PerfSignpost.event("screen.qiraatLegend") }
     }
 
     /// Reads every page on a background task; the rows appear once it is done.

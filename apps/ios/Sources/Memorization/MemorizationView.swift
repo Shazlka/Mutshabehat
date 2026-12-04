@@ -42,7 +42,7 @@ struct MemorizationView: View {
     var body: some View {
         NavigationStack(path: $path) {
             DashboardView(library: library, store: store, language: language,
-                          navigate: { path.append($0) },
+                          navigate: { route in if case .backup = route { PerfSignpost.event("tap.backup") }; path.append(route) },
                           update: { updateRequest = UpdateRequest(selection: $0) },
                           openInMushaf: openInMushaf,
                           startReview: { reviewRequest = ReviewRequest(selection: $0, title: $1) })
@@ -91,6 +91,7 @@ struct MemorizationView: View {
                 showToast(result: result, plan: plan)
             }
         }
+        .onAppear { PerfSignpost.event("screen.memorization") }
     }
 
     // MARK: Pieces

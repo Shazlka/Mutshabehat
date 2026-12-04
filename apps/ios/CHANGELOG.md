@@ -1,5 +1,9 @@
 # Qiraat iOS app — changelog
 
+## 2026-12-04 — Performance signposts (measurement only)
+
+- **`Shared/PerfSignpost.swift` + 14 views:** Added an `OSSignposter` helper (subsystem `com.shazlka.qiraat`, category `perf`) and one-line events at launch (`launch.firstPage`), page turns (`page.changed`), each main screen's appearance (`screen.*`), the taps that open them (`tap.*`), and a `sync.dataset` interval around cloud sync. Lets Instruments measure tap-to-screen and page-turn times before the speed work. No behavior, layout or text change; `tap.qiraatCompare` and `tap.cloudAccount` are skipped because they open through plain `NavigationLink`s.
+
 ## 2026-12-04 — Modularization plan, feature inventory and test baseline
 
 - **`docs/modularization/`:** Added the agreed refactor plan (`PLAN.md`), the full feature inventory (`FEATURE_INVENTORY.md`), the target module index (`MODULES.md`) and the UI↔database↔API↔backend connection map (`CONNECTION_MAP.md`), plus `baseline/inventory.json` (contract-string snapshot) and `baseline/tests.md` (test results before any change, with the 2 failing and 1 flaky UI tests that predate this work). Docs only; no app code changed.

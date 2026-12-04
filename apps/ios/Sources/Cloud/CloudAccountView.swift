@@ -41,6 +41,7 @@ struct CloudAccountView: View {
         .confirmationDialog("نسخ تقدّم الضيف إلى هذا الحساب؟", isPresented: $confirmingGuestImport, titleVisibility: .visible) {
             Button("نسخ التقدّم") { Task { await account.sync(library: library, importGuest: true) } }
         }
+        .onAppear { PerfSignpost.event("screen.cloudAccount") }
     }
 
     private func signInForm(recovery: URL) -> some View {

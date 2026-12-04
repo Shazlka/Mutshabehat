@@ -148,6 +148,7 @@ struct ReadingDayDetailView: View {
                 )
             }
         }
+        .onAppear { PerfSignpost.event("screen.dayDetail") }
     }
 
     // MARK: - Sections

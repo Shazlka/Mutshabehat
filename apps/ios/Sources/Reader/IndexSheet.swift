@@ -198,6 +198,7 @@ struct IndexSheet: View {
                 }
             }
         }
+        .onAppear { PerfSignpost.event("screen.index") }
     }
 
     private func loadSurahProgress() {
