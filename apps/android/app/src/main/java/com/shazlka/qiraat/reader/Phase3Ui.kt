@@ -35,7 +35,8 @@ enum class AppTab(val title: String, val glyph: String) {
     MUTSHABEHAT("المتشابهات", "م"),
     MEMORIZATION("الحفظ", "ح"),
     SEARCH("البحث", "⌕"),
-    SETTINGS("الإعدادات", "⚙")
+    SETTINGS("الإعدادات", "⚙"),
+    READING_STATS("إحصائيات القراءة", "📊")
 }
 
 @Composable
