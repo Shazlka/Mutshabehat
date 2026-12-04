@@ -1,5 +1,9 @@
 # Qiraat iOS app — changelog
 
+## 2026-12-04 — Contract-string inventory script (refactor safety net)
+
+- **`scripts/inventory.py`, `scripts/test_inventory.py`:** New script that snapshots path-independent "contract strings" (UserDefaults/@AppStorage keys and defaults with constant resolution, launch arguments, environment keys, `#if` lines, accessibility identifiers, notification names, App Shortcut phrases, string-catalog counts) and diffs two snapshots. Used before and after every step of the modularization so a moved or edited file can't silently drop a key, flag or identifier. No app code changed.
+
 ## 2026-12-03 — Bundle Firebase key via Config.xcconfig & improve Firebase sign-in errors
 
 - **Cross-platform Khatma delta fingerprint alignment (`CloudProgress.swift`, `CloudProgressDelta.swift`, `FirebaseProgress.swift`, `CloudProgressTests.swift`):** Replaced `JSONEncoder(.sortedKeys)` hashing with a deterministic sorted-key RFC 8259 serializer matching Android byte-for-byte (resolving `KHATMA` table order and `/` escaping differences) and accepted legacy/pre-fix delta hashes during delta chain replay.
