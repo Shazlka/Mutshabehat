@@ -219,14 +219,16 @@ object SyncEngine {
         }
 
         // Nothing new in the cloud and nothing written on this device since the last pass: skip reading SQLite.
-        val stamp = withContext(Dispatchers.IO) { stamp(model, item) }
-        if (!force && choice == null && remoteUnchanged && stamp != null && stamps[cacheKey] == stamp &&
+        val currentStamp = withContext(Dispatchers.IO) { stamp(model, item) }
+        if (!force && choice == null && remoteUnchanged && currentStamp != null && stamps[cacheKey] == currentStamp &&
             ((base != null && cachedBase != null) || openConflict != null)) {
             if (openConflict == null) touch(account)
             return false
         }
 
-        val local = withContext(Dispatchers.IO) { snapshot(account, model, item, null) }
+        // Tie the saved stamp to the exact database state this capture can contain, not a later post-upload state.
+        var syncedStamp = withContext(Dispatchers.IO) { stamp(model, item) }
+        val local = withContext(Dispatchers.IO) { readOnlySnapshot(model, item) }
         val hash = withContext(Dispatchers.Default) { ProgressDeltaCodec.fingerprint(item, local) }
         if (cachedBase == null && base != null && base.hash == hash) {
             cachedBase = local
@@ -237,7 +239,7 @@ object SyncEngine {
         val hasChanges = base?.let { it.hash != hash } ?: item.hasProgress(local)
 
         if (remoteUnchanged && !hasChanges) {
-            stamps[cacheKey] = stamp
+            stamps[cacheKey] = syncedStamp
             clearConflict(account, item, cacheKey)
             touch(account)
             return false
@@ -250,6 +252,7 @@ object SyncEngine {
             matches -> Unit
             incoming != null && (decision == "CLOUD" || !hasChanges) -> {
                 finalSnapshot = restore(account, model, item, uid, local, incoming!!)
+                syncedStamp = withContext(Dispatchers.IO) { stamp(model, item) }
             }
             revision == 0 || decision == "DEVICE" || base?.revision == revision -> {
                 if (!hasChanges && revision == 0) return false
@@ -278,7 +281,12 @@ object SyncEngine {
                 val merged = withContext(Dispatchers.Default) {
                     ProgressDeltaCodec.merge(item, commonBase, local, incoming!!)
                 }
-                finalSnapshot = if (merged == local) local else restore(account, model, item, uid, local, merged)
+                if (merged == local) {
+                    finalSnapshot = local
+                } else {
+                    finalSnapshot = restore(account, model, item, uid, local, merged)
+                    syncedStamp = withContext(Dispatchers.IO) { stamp(model, item) }
+                }
                 if (merged != incoming) {
                     val outbound = withContext(Dispatchers.IO) { withCloudDeletions(directory, item, finalSnapshot) }
                     revision = if (firebase != null) {
@@ -295,7 +303,7 @@ object SyncEngine {
             }
             else -> {
                 conflictRevisions[cacheKey] = remoteRevision
-                stamps[cacheKey] = stamp
+                stamps[cacheKey] = syncedStamp
                 setConflict(account, item, incoming ?: emptyMap<String, List<List<String?>>>())
                 return true
             }
@@ -305,9 +313,7 @@ object SyncEngine {
             writeBaseline(file, revision, appliedHash)
             writeCachedSnapshot(directory, item, finalSnapshot)
         }
-        // The database can change while the request is suspended. The next pass must fingerprint it
-        // again before caching a stamp for the new revision.
-        stamps.remove(cacheKey)
+        stamps[cacheKey] = syncedStamp
         clearConflict(account, item, cacheKey)
         touch(account)
         return true
@@ -679,16 +685,23 @@ object SyncEngine {
                 }
             }
         }
-        onMain {
+        withContext(Dispatchers.IO) {
             if (call(account, "getId") != uid || call(model, storeGetter) !== store) throw SyncFailure(CHANGED)
             val tracker = checkNotNull(call(model, if (isKhatma) "getReadingTracker" else "getMemorizationStore"))
             val reload = tracker.javaClass.methods.first {
                 it.parameterCount == 0 && (it.name == "reload" || it.name == "reloadFromDatabase")
             }
             reload.invoke(tracker)
-            if (isKhatma) runCatching { optionalCall(model, "refreshBookmarkState") }
         }
+        if (isKhatma) onMain { runCatching { optionalCall(model, "refreshBookmarkState") } }
         return result
+    }
+
+    /** Read-only capture deliberately bypasses the reflected account snapshot method and the live store monitor. */
+    private fun readOnlySnapshot(model: Any, item: ProgressDataset): ProgressSnapshot {
+        val store = checkNotNull(call(model, if (item == ProgressDataset.KHATMA) "getReadingDb" else "getMemorizationDb"))
+        val file = call(store, "getDatabaseFile") as File
+        return SnapshotIO.captureReadOnlySnapshot(file, item)
     }
 
     /** Captures the dataset, or replaces it with [replacement] and returns the result. */

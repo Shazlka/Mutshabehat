@@ -190,11 +190,16 @@ object LiveSync {
                     val wait = minOf(stepMs, interval - elapsed)
                     delay(wait)
                     elapsed += wait
-                    val localDirty = SyncEngine.pendingLocalDatasets(account, model)
+                    val localDirty = withContext(Dispatchers.IO) {
+                        SyncEngine.pendingLocalDatasets(account, model)
+                    }
                     if (localDirty.isNotEmpty()) {
                         SyncEngine.noteLocalChange()
                         delay(1_500L)
-                        for (item in SyncEngine.pendingLocalDatasets(account, model).ifEmpty { localDirty }) {
+                        val stillDirty = withContext(Dispatchers.IO) {
+                            SyncEngine.pendingLocalDatasets(account, model)
+                        }.ifEmpty { localDirty }
+                        for (item in stillDirty) {
                             try {
                                 if (SyncEngine.sync(account, model, item, null, false)) {
                                     dirtyDatasets.remove(item)
@@ -208,7 +213,8 @@ object LiveSync {
                 }
             }
         } finally {
-            val remaining = (dirtyDatasets.toSet() + SyncEngine.pendingLocalDatasets(account, model)).toList()
+            val pending = withContext(Dispatchers.IO) { SyncEngine.pendingLocalDatasets(account, model) }
+            val remaining = (dirtyDatasets.toSet() + pending).toList()
             if (remaining.isNotEmpty() && SyncEngine.isSignedIn(account)) {
                 scope.launch {
                     withContext(NonCancellable) {

@@ -1,6 +1,9 @@
 package com.shazlka.qiraat.cloud
 
 import android.database.sqlite.SQLiteDatabase
+import com.shazlka.qiraat.memorization.SQLiteMemorizationDatabase
+import java.io.File
+import java.nio.file.Files
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
@@ -12,8 +15,13 @@ import org.robolectric.RobolectricTestRunner
 /** The database layouts found on real devices: they must neither fail to sync nor swap values between devices. */
 @RunWith(RobolectricTestRunner::class)
 class SnapshotIOTest {
-    private fun database(readingDaysSwapped: Boolean, olderDeletions: Boolean, foreignKeys: Boolean = false): SQLiteDatabase {
-        val db = SQLiteDatabase.create(null)
+    private fun database(
+        readingDaysSwapped: Boolean,
+        olderDeletions: Boolean,
+        foreignKeys: Boolean = false,
+        file: File? = null,
+    ): SQLiteDatabase {
+        val db = file?.let { SQLiteDatabase.openOrCreateDatabase(it, null) } ?: SQLiteDatabase.create(null)
         if (foreignKeys) db.execSQL("PRAGMA foreign_keys = ON;")
         db.execSQL("CREATE TABLE khatmas (id TEXT PRIMARY KEY, khatma_number INTEGER NOT NULL, started_at TEXT NOT NULL, completed_at TEXT, status TEXT NOT NULL, percent_complete REAL NOT NULL DEFAULT 0.0)")
         db.execSQL(
@@ -92,5 +100,59 @@ class SnapshotIOTest {
 
         val after = SnapshotIO.capture(ProgressDataset.KHATMA, db)
         assertEquals(10, after.getValue("khatma_read_ayahs").size)
+    }
+
+    @Test
+    fun readOnlyWalSnapshotMatchesLiveCaptureAndCanonicalFingerprint() {
+        val file = Files.createTempFile("qiraat-read-only-snapshot", ".sqlite").toFile().apply { delete() }
+        val db = database(readingDaysSwapped = true, olderDeletions = false, file = file)
+        try {
+            db.enableWriteAheadLogging()
+            val snapshot = empty() +
+                ("khatmas" to listOf(listOf("k1", "1", "2026-12-04T00:00:00Z", null, "active", "0.0"))) +
+                ("khatma_read_ayahs" to listOf(listOf("k1", "18", "10", "294", "2026-12-04T00:01:00Z"))) +
+                ("reading_days" to listOf<List<String?>>(days)) +
+                ("reading_activity_events" to listOf(listOf("e1", "2026-10-02", "1", "1", "30", "2026-10-02T11:35:39.192Z"))) +
+                ("reading_deletions" to listOf(listOf("ayah", "1", "18", "10", "294", "2026-12-04T00:02:00Z")))
+            SnapshotIO.replace(ProgressDataset.KHATMA, db, snapshot)
+
+            val live = SnapshotIO.capture(ProgressDataset.KHATMA, db)
+            val readOnly = SnapshotIO.captureReadOnlySnapshot(file, ProgressDataset.KHATMA)
+
+            assertEquals(live, readOnly)
+            assertEquals(
+                ProgressDeltaCodec.fingerprint(ProgressDataset.KHATMA, live),
+                ProgressDeltaCodec.fingerprint(ProgressDataset.KHATMA, readOnly),
+            )
+        } finally {
+            db.close()
+            file.delete()
+            File(file.path + "-wal").delete()
+            File(file.path + "-shm").delete()
+        }
+    }
+
+    @Test
+    fun readOnlyMemorizationSnapshotMatchesLiveCaptureAndCanonicalFingerprint() {
+        val file = Files.createTempFile("qiraat-read-only-memorization", ".sqlite").toFile().apply { delete() }
+        val database = SQLiteMemorizationDatabase.open(file)
+        try {
+            database.setMeta("milestones_seen", "first_ayah,ten_ayahs")
+            database.setMeta("quran_completed_at", "2026-12-04T00:00:00Z")
+
+            val live = database.cloudSnapshot()
+            val readOnly = SnapshotIO.captureReadOnlySnapshot(file, ProgressDataset.MEMORIZATION)
+
+            assertEquals(live, readOnly)
+            assertEquals(
+                ProgressDeltaCodec.fingerprint(ProgressDataset.MEMORIZATION, live),
+                ProgressDeltaCodec.fingerprint(ProgressDataset.MEMORIZATION, readOnly),
+            )
+        } finally {
+            database.close()
+            file.delete()
+            File(file.path + "-wal").delete()
+            File(file.path + "-shm").delete()
+        }
     }
 }

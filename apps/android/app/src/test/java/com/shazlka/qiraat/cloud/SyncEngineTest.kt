@@ -1,5 +1,6 @@
 package com.shazlka.qiraat.cloud
 
+import com.shazlka.qiraat.reading.QuranReadingDatabase
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
@@ -18,6 +19,7 @@ import java.io.File
 import java.io.IOException
 import java.net.URLDecoder
 import java.nio.file.Files
+import java.time.Instant
 import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
@@ -50,6 +52,8 @@ class SyncEngineTest {
         var lastSync: Long? = null
         var conflicts: Map<ProgressDataset, Any> = emptyMap()
         var signedOut: Boolean = false
+        var preparing: Boolean = false
+        val id: String? get() = session?.id
 
         fun signOut() {
             if (busy) return
@@ -190,6 +194,60 @@ class SyncEngineTest {
         assertEquals("new-access", latestAccess)
         assertEquals(7, reply.getInt("revision"))
         assertEquals("rt-2", account.session?.refresh)
+    }
+
+    @Test
+    fun `write during upload is uploaded by the next unchanged-cloud sync`() = runBlocking {
+        val directory = Files.createTempDirectory("qiraat-lost-upload-race").toFile()
+        val database = QuranReadingDatabase.open(File(directory, "reading.sqlite"))
+        val account = FakeAccount(
+            session = FakeSession("user-1", "active-token", "refresh-token", System.currentTimeMillis() + 3_600_000L),
+            directory = File(directory, "account").apply { mkdirs() },
+        )
+        class Model(val readingDb: QuranReadingDatabase)
+        val model = Model(database)
+        val khatma = database.getOrCreateActiveKhatma()
+        database.recordReadAyahs(khatma.id, listOf(Triple(1, 1, 1)), Instant.parse("2026-12-04T00:00:00Z"))
+        val uploads = mutableListOf<ProgressSnapshot>()
+        var revision = 0
+
+        SyncEngine.transport = HttpTransport { method, _, _, body ->
+            when (method) {
+                "GET" -> HttpReply(
+                    200,
+                    emptyMap(),
+                    JSONObject().put("revision", revision).put("unchanged", revision > 0).toString(),
+                )
+                "PUT" -> {
+                    val uploaded = ProgressDataset.KHATMA.decode(JSONObject(checkNotNull(body)).getJSONObject("snapshot"))
+                    uploads += uploaded
+                    revision += 1
+                    if (uploads.size == 1) {
+                        // The request already contains the captured snapshot; this write cannot be in that upload.
+                        database.recordReadAyahs(
+                            khatma.id,
+                            listOf(Triple(112, 2, 604)),
+                            Instant.parse("2026-12-04T00:02:00Z"),
+                        )
+                    }
+                    HttpReply(200, emptyMap(), JSONObject().put("revision", revision).toString())
+                }
+                else -> HttpReply(404, emptyMap(), "")
+            }
+        }
+
+        try {
+            assertTrue(SyncEngine.sync(account, model, ProgressDataset.KHATMA, null, false))
+            assertEquals(1, uploads.size)
+            assertFalse(uploads.single().getValue("khatma_read_ayahs").any { it[1] == "112" && it[2] == "2" })
+
+            assertTrue(SyncEngine.sync(account, model, ProgressDataset.KHATMA, null, false))
+            assertEquals(2, uploads.size)
+            assertTrue(uploads.last().getValue("khatma_read_ayahs").any { it[1] == "112" && it[2] == "2" })
+        } finally {
+            database.close()
+            directory.deleteRecursively()
+        }
     }
 
     private fun parseForm(raw: String): Map<String, String> =

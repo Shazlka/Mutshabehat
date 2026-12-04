@@ -284,7 +284,9 @@ class CloudAccount private constructor(private val context: Context) {
                 val metaRevs = runCatching { firebase.readMeta() }.getOrNull()
                 if (metaRevs != null) {
                     val allIdle = ProgressDataset.entries.all { item ->
-                        val base = readBaseline(File(localDirectory, "${item.path}-baseline.json"))
+                        val base = withContext(Dispatchers.IO) {
+                            readBaseline(File(localDirectory, "${item.path}-baseline.json"))
+                        }
                         val stamp = withContext(Dispatchers.IO) { databaseStamp(model, item) }
                         val hasCached = withContext(Dispatchers.IO) { snapshotCacheFile(localDirectory, item).exists() }
                         base != null && base.revision == (metaRevs[item] ?: 0) && stamp != null && stamps[item] == stamp && hasCached
@@ -346,7 +348,7 @@ class CloudAccount private constructor(private val context: Context) {
         val file = AtomicFile(File(localDirectory, "${item.path}-baseline.json"))
         val base = withContext(Dispatchers.IO) { readBaseline(File(localDirectory, "${item.path}-baseline.json")) }
         var cachedBase = withContext(Dispatchers.IO) { readCachedSnapshot(localDirectory, item) }
-        val stamp = withContext(Dispatchers.IO) { databaseStamp(model, item) }
+        val currentStamp = withContext(Dispatchers.IO) { databaseStamp(model, item) }
         val openConflict = conflicts[item]
         val knownRevision = if (importGuest) 0 else (openConflict ?: base?.revision ?: 0)
 
@@ -369,12 +371,14 @@ class CloudAccount private constructor(private val context: Context) {
         }
 
         if (remoteUnchanged && !importGuest && resolution == null && openConflict == null &&
-            stamp != null && stamps[item] == stamp && base != null && cachedBase != null
+            currentStamp != null && stamps[item] == currentStamp && base != null && cachedBase != null
         ) {
             conflicts = conflicts - item
             return false
         }
 
+        // This stamp belongs to the database state the following capture can contain. Never refresh it after an upload.
+        var syncedStamp = withContext(Dispatchers.IO) { databaseStamp(model, item) }
         val local = snapshot(model, item)
         val hash = withContext(Dispatchers.Default) { item.fingerprint(local) }
         if (cachedBase == null && base != null && base.hash == hash) {
@@ -384,7 +388,7 @@ class CloudAccount private constructor(private val context: Context) {
 
         val hasChanges = base?.let { it.hash != hash } ?: item.hasProgress(local)
         if (remoteUnchanged && !hasChanges) {
-            if (stamp != null) stamps[item] = stamp
+            if (syncedStamp != null) stamps[item] = syncedStamp
             conflicts = conflicts - item
             return false
         }
@@ -398,11 +402,13 @@ class CloudAccount private constructor(private val context: Context) {
                 val guest = withContext(Dispatchers.IO) { guestSnapshot(item) }
                 if (!item.hasProgress(guest)) return false
                 finalSnapshot = snapshot(model, item, guest, local)
+                syncedStamp = withContext(Dispatchers.IO) { databaseStamp(model, item) }
                 revision = upload(item, finalSnapshot, ProgressDeltaCodec.emptySnapshot(item), revision, endpoint, access, firebase)
             }
             incoming != null && withContext(Dispatchers.Default) { incoming == local } -> Unit
             incoming != null && (choice == Resolution.CLOUD || !hasChanges) -> {
                 finalSnapshot = snapshot(model, item, incoming!!, local)
+                syncedStamp = withContext(Dispatchers.IO) { databaseStamp(model, item) }
             }
             revision == 0 || choice == Resolution.DEVICE || base?.revision == revision -> {
                 if (!hasChanges && revision == 0) return false
@@ -420,7 +426,12 @@ class CloudAccount private constructor(private val context: Context) {
                 val merged = withContext(Dispatchers.Default) {
                     ProgressDeltaCodec.merge(item, commonBase, local, incoming!!)
                 }
-                finalSnapshot = if (merged == local) local else snapshot(model, item, merged, local)
+                if (merged == local) {
+                    finalSnapshot = local
+                } else {
+                    finalSnapshot = snapshot(model, item, merged, local)
+                    syncedStamp = withContext(Dispatchers.IO) { databaseStamp(model, item) }
+                }
                 if (merged != incoming) {
                     revision = upload(item, finalSnapshot, incoming, revision, endpoint, access, firebase)
                 }
@@ -432,16 +443,18 @@ class CloudAccount private constructor(private val context: Context) {
         }
 
         val appliedHash = withContext(Dispatchers.Default) { item.fingerprint(finalSnapshot) }
-        val output = file.startWrite()
-        try {
-            output.write(JSONObject().put("revision", revision).put("fingerprint", appliedHash).toString().toByteArray())
-            file.finishWrite(output)
-        } catch (failure: Exception) {
-            file.failWrite(output)
-            throw failure
+        withContext(Dispatchers.IO) {
+            val output = file.startWrite()
+            try {
+                output.write(JSONObject().put("revision", revision).put("fingerprint", appliedHash).toString().toByteArray())
+                file.finishWrite(output)
+            } catch (failure: Exception) {
+                file.failWrite(output)
+                throw failure
+            }
         }
         withContext(Dispatchers.IO) { writeCachedSnapshot(localDirectory, item, finalSnapshot) }
-        stamps[item] = withContext(Dispatchers.IO) { databaseStamp(model, item) }
+        stamps[item] = syncedStamp
         conflicts = conflicts - item
         return true
     }
@@ -488,16 +501,19 @@ class CloudAccount private constructor(private val context: Context) {
         val memorizationDb = if (readingDb == null) model.memorizationDb else null
         val result = withContext(Dispatchers.IO) {
             if (scope != model.cloudDirectory || scope != directory) throw IllegalStateException(CHANGED_ERROR)
-            if (readingDb != null) {
+            if (replacement == null) {
+                val file = readingDb?.databaseFile ?: checkNotNull(memorizationDb).databaseFile
+                SnapshotIO.captureReadOnlySnapshot(file, item)
+            } else if (readingDb != null) {
                 synchronized(readingDb) {
                     if (expected != null && readingDb.cloudSnapshot() != expected) throw IllegalStateException(CHANGED_ERROR)
-                    if (replacement != null) readingDb.applyCloudChanges(replacement, expected) else readingDb.cloudSnapshot(null)
+                    readingDb.applyCloudChanges(replacement, expected)
                 }
             } else {
                 val database = checkNotNull(memorizationDb)
                 synchronized(database) {
                     if (expected != null && database.cloudSnapshot() != expected) throw IllegalStateException(CHANGED_ERROR)
-                    if (replacement != null) database.applyCloudChanges(replacement, expected) else database.cloudSnapshot(null)
+                    database.applyCloudChanges(replacement, expected)
                 }
             }
         }
@@ -505,10 +521,12 @@ class CloudAccount private constructor(private val context: Context) {
         if (replacement != null) {
             when (item) {
                 ProgressDataset.KHATMA -> {
-                    model.readingTracker.reloadFromDatabase()
-                    model.refreshBookmarkState()
+                    withContext(Dispatchers.IO) { model.readingTracker.reloadFromDatabase() }
+                    withContext(Dispatchers.Main.immediate) { model.refreshBookmarkState() }
                 }
-                ProgressDataset.MEMORIZATION -> model.memorizationStore.reloadFromDatabase()
+                ProgressDataset.MEMORIZATION -> withContext(Dispatchers.IO) {
+                    model.memorizationStore.reloadFromDatabase()
+                }
             }
         }
         return result

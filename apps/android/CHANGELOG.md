@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-04 — T1-6 read-only cloud snapshots, lost-upload race fix, and off-main sync work
+
+- **Read-only WAL capture (`SnapshotIO.kt`, `CloudAccount.kt`, `SyncEngine.kt`):** Progress uploads now open a short-lived `OPEN_READONLY` SQLite connection and capture every synced table inside one `BEGIN DEFERRED` transaction. Upload capture no longer enters the live reading/memorization database monitor; restore/apply remains serialized on the writable handle. Snapshot rows, canonical fingerprints, delta hashes, and wire JSON are unchanged.
+- **Lost-upload race (`CloudAccount.kt`, `SyncEngine.kt`):** The cached database stamp is taken immediately before snapshot capture and retained across the upload. A stamp is refreshed only after a cloud/merged snapshot is synchronously applied locally, so a write committed while an upload is awaiting the network remains dirty and is sent by the next sync.
+- **Off-main work (`CloudAccount.kt`, `SyncEngine.kt`, `LiveSync.kt`, `NativeSignIn.kt`):** Baseline reads/writes, snapshot/cache I/O, restore reload reads, two-second local database file-stat polling, and sign-in logo decoding run on I/O dispatchers. Fingerprint/canonical JSON work remains on `Dispatchers.Default`; Firebase JSON/deflate work remains inside its I/O write context.
+- **Robolectric coverage (`SnapshotIOTest.kt`, `SyncEngineTest.kt`):** Added Khatma and memorization read-only-vs-live snapshot/fingerprint equality tests plus a delayed-upload race test proving that a committed write absent from upload 1 is present in upload 2 when the cloud reports unchanged. All 121 unit tests pass.
+
 ## 2026-12-04 — Speed & Modularization Tasks T0-2 and T1-1 (Reflection contract test + remove per-swipe `ayahLayout()` scan)
 
 - **Sync reflection contract guardrail (`SyncReflectionContractTest.kt`):** Added JVM unit test verifying the `ReaderViewModel`, `QuranReadingDatabase`, `SQLiteMemorizationDatabase`, `ReadingTracker`, `MemorizationStore`, `CloudAccount`, `CloudAccount$Session`, and `BuildConfig` members accessed via reflection by `SyncEngine`, `LiveSync`, `FirebaseV13Bridge`, and `NativeSignIn`.

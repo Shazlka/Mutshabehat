@@ -1,6 +1,7 @@
 package com.shazlka.qiraat.cloud
 
 import android.database.sqlite.SQLiteDatabase
+import java.io.File
 
 /**
  * Reads and writes a dataset's tables by column name, in one fixed order, so every device sees the same rows.
@@ -103,6 +104,29 @@ object SnapshotIO {
                     a[column].orEmpty().compareTo(b[column].orEmpty()).takeIf { it != 0 }
                 } ?: 0
             }
+        }
+    }
+
+    /**
+     * Captures one consistent WAL view without touching the app's shared writable handle or its monitor.
+     * `BEGIN DEFERRED` fixes the view at the first read while allowing the live connection to keep writing.
+     */
+    @JvmStatic
+    fun captureReadOnlySnapshot(file: File, dataset: ProgressDataset): ProgressSnapshot {
+        val database = SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READONLY)
+        try {
+            database.rawQuery("PRAGMA busy_timeout = 2000", null).use { it.moveToFirst() }
+            database.rawQuery("BEGIN DEFERRED", null).use { it.moveToFirst() }
+            return try {
+                val snapshot = capture(dataset, database)
+                database.rawQuery("COMMIT", null).use { it.moveToFirst() }
+                snapshot
+            } catch (failure: Throwable) {
+                runCatching { database.rawQuery("ROLLBACK", null).use { it.moveToFirst() } }
+                throw failure
+            }
+        } finally {
+            database.close()
         }
     }
 

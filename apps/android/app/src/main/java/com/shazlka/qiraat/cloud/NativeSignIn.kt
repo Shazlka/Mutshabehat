@@ -37,6 +37,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -222,8 +223,10 @@ object NativeSignIn {
             context.getSharedPreferences("reader_settings", Context.MODE_PRIVATE)
                 .getString("app:language:v1", "ar") != "en"
         }
-        val logo = remember(context) {
-            context.assets.open("qiraat-login.png").use { BitmapFactory.decodeStream(it)?.asImageBitmap() }
+        val logo by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, context) {
+            value = withContext(Dispatchers.IO) {
+                context.assets.open("qiraat-login.png").use { BitmapFactory.decodeStream(it)?.asImageBitmap() }
+            }
         }
         var creating by remember { mutableStateOf(initialCreate) }
         var email by remember { mutableStateOf("") }
