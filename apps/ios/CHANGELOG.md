@@ -1,5 +1,9 @@
 # Qiraat iOS app — changelog
 
+## 2026-12-04 — Modularization plan, feature inventory and test baseline
+
+- **`docs/modularization/`:** Added the agreed refactor plan (`PLAN.md`), the full feature inventory (`FEATURE_INVENTORY.md`), the target module index (`MODULES.md`) and the UI↔database↔API↔backend connection map (`CONNECTION_MAP.md`), plus `baseline/inventory.json` (contract-string snapshot) and `baseline/tests.md` (test results before any change, with the 2 failing and 1 flaky UI tests that predate this work). Docs only; no app code changed.
+
 ## 2026-12-04 — Contract-string inventory script (refactor safety net)
 
 - **`scripts/inventory.py`, `scripts/test_inventory.py`:** New script that snapshots path-independent "contract strings" (UserDefaults/@AppStorage keys and defaults with constant resolution, launch arguments, environment keys, `#if` lines, accessibility identifiers, notification names, App Shortcut phrases, string-catalog counts) and diffs two snapshots. Used before and after every step of the modularization so a moved or edited file can't silently drop a key, flag or identifier. No app code changed.

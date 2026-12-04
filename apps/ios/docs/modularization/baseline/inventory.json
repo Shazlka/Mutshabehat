@@ -1,0 +1,2704 @@
+{
+  "accessibilityIdentifiers": [
+    "acknowledgements-view",
+    "add-mutshabehat-group-button",
+    "app-version",
+    "auto-hide-footer-toggle",
+    "ayah-sheet-bookmark-ayah",
+    "ayah-sheet-bookmark-page",
+    "close-mutshabehat-button",
+    "cloud-email",
+    "cloud-email-shown",
+    "cloud-google",
+    "cloud-mode",
+    "cloud-name",
+    "cloud-password",
+    "cloud-recovery",
+    "cloud-submit",
+    "day-detail-add-button",
+    "day-detail-save-sync",
+    "developer-card-review-toggle",
+    "export-mutshabehat-database",
+    "export-qiraat-database",
+    "import-mutshabehat-database",
+    "import-qiraat-database",
+    "index-row-\\(surah.name)",
+    "index-row-\\(title)",
+    "keep-screen-awake-toggle",
+    "khatma-progress",
+    "landscape-view-picker",
+    "language-\\(option.rawValue)",
+    "memo-ayah-filter",
+    "memo-ayah-learning",
+    "memo-ayah-list",
+    "memo-ayah-page-all",
+    "memo-ayah-row-\\(key.surah)-\\(key.ayah)",
+    "memo-ayah-status-\\(status.rawValue)",
+    "memo-backup",
+    "memo-backup-banner",
+    "memo-backup-choose-folder",
+    "memo-backup-folder-state",
+    "memo-backup-last",
+    "memo-backup-link",
+    "memo-backup-now",
+    "memo-backup-snapshot-\\(info.name)",
+    "memo-banner-mark-\\(page)",
+    "memo-chart",
+    "memo-chart-learning",
+    "memo-chart-range",
+    "memo-close",
+    "memo-completed",
+    "memo-current",
+    "memo-current-range",
+    "memo-detail-count-\\(status.rawValue)",
+    "memo-detail-learning",
+    "memo-detail-open",
+    "memo-detail-strict",
+    "memo-detail-strip",
+    "memo-detail-update",
+    "memo-due-count",
+    "memo-due-row-\\(row.surah)",
+    "memo-export-json",
+    "memo-export-share",
+    "memo-goal-\\(goal.id.uuidString)",
+    "memo-goal-add",
+    "memo-goal-amount",
+    "memo-goal-fraction",
+    "memo-goal-kind",
+    "memo-goal-save",
+    "memo-goals",
+    "memo-history",
+    "memo-history-link",
+    "memo-history-row-\\(index)",
+    "memo-history-undo-\\(index)",
+    "memo-import-json",
+    "memo-import-merge",
+    "memo-import-replace",
+    "memo-keyboard-done",
+    "memo-milestone",
+    "memo-page-ayah-row-\\(key.surah)-\\(key.ayah)",
+    "memo-page-cell-\\(progress.page)",
+    "memo-page-grid",
+    "memo-page-legend",
+    "memo-page-pick",
+    "memo-page-status-\\(status.rawValue)",
+    "memo-page-summary",
+    "memo-progress",
+    "memo-range-cancel",
+    "memo-range-pill",
+    "memo-range-start",
+    "memo-restore-apply",
+    "memo-restore-confirm",
+    "memo-restore-replace",
+    "memo-restore-report",
+    "memo-restore-store-\\(String(describing: store))",
+    "memo-review-count",
+    "memo-review-empty",
+    "memo-review-start",
+    "memo-search",
+    "memo-search-result",
+    "memo-setting-ayah-marker",
+    "memo-setting-banner-mark",
+    "memo-status-\\(candidate.rawValue)",
+    "memo-status-bar",
+    "memo-status-row-\\(status.rawValue)",
+    "memo-storage-problem",
+    "memo-streak",
+    "memo-strict",
+    "memo-strip-seg-\\(run.from)",
+    "memo-suggestion",
+    "memo-suggestion-action",
+    "memo-suggestion-text",
+    "memo-surah-detail",
+    "memo-surah-filter",
+    "memo-surah-list",
+    "memo-surah-row-\\(surah.number)",
+    "memo-surah-search",
+    "memo-surah-sort",
+    "memo-undo-button",
+    "memo-undo-toast",
+    "memo-update-apply",
+    "memo-update-button",
+    "memo-update-count",
+    "memo-update-juz-\\(number)",
+    "memo-update-learning",
+    "memo-update-mode",
+    "memo-update-search",
+    "memo-update-set-current",
+    "memo-update-surah",
+    "memorization-button",
+    "mutoon-button",
+    "mutoon-chapter-\\(index)",
+    "mutoon-close",
+    "mutoon-empty",
+    "mutoon-line-\\(verse.number)-\\(index)",
+    "mutoon-search-clear",
+    "mutoon-search-field",
+    "mutoon-search-result",
+    "mutoon-symbol-card",
+    "mutoon-symbol-done",
+    "mutoon-symbol-names",
+    "mutoon-symbol-reader",
+    "mutoon-symbol-text",
+    "mutoon-symbols-key",
+    "mutoon-symbols-toggle",
+    "mutoon-verse-\\(verse.number)",
+    "mutoon-verse-action-\\(verse.number)",
+    "mutoon-verse-readers-\\(verse.number)",
+    "mutoon-verse-sheet",
+    "mutoon-verse-sheet-close",
+    "mutoon-verse-sheet-next",
+    "mutoon-verse-sheet-prev",
+    "mutoon-verse-sheet-sharh-empty",
+    "mutoon-verse-sheet-sharh-text",
+    "mutoon-work-\\(work.work.rawValue)",
+    "mutshabehat-button",
+    "mutshabehat-group-cancel-button",
+    "mutshabehat-group-save-button",
+    "mutshabehat-group-title-input",
+    "open-acknowledgements",
+    "open-bookmarks-settings",
+    "open-database-settings",
+    "open-icloud-sync-settings",
+    "open-language-settings",
+    "open-privacy-policy",
+    "open-qiraat-picker",
+    "open-qiraat-usul-categories",
+    "open-reading-statistics",
+    "open-review-editor",
+    "open-support",
+    "open-surah-banner-settings",
+    "open-theme-settings",
+    "page-turn-picker",
+    "qiraat-card-approve-\\(row.entryId)",
+    "qiraat-card-approve-all",
+    "qiraat-card-confirm-delete",
+    "qiraat-card-delete-\\(row.entryId)",
+    "qiraat-card-edit-\\(row.entryId)",
+    "qiraat-card-face-\\(row.entryId)",
+    "qiraat-card-new-face",
+    "qiraat-card-review",
+    "qiraat-card-status-\\(row.entryId)",
+    "qiraat-card-undo-delete",
+    "qiraat-classification",
+    "qiraat-compare",
+    "qiraat-compare-column-\\(side)",
+    "qiraat-compare-locus",
+    "qiraat-compare-open",
+    "qiraat-compare-picker-\\(side)",
+    "qiraat-compare-verdict",
+    "qiraat-dabt-sakt",
+    "qiraat-dabt-tashil",
+    "qiraat-data-unavailable",
+    "qiraat-favorite-toggle",
+    "qiraat-filter",
+    "qiraat-filter-chip",
+    "qiraat-filter-close",
+    "qiraat-first-use-hint",
+    "qiraat-first-use-hint-dismiss",
+    "qiraat-hide-usul-toggle",
+    "qiraat-hub-legend",
+    "qiraat-hub-page-summary",
+    "qiraat-hub-search",
+    "qiraat-hub-toggle",
+    "qiraat-hub-usul-index",
+    "qiraat-legend",
+    "qiraat-legend-close",
+    "qiraat-legend-tab-marks",
+    "qiraat-legend-tab-readers",
+    "qiraat-legend-tab-usul",
+    "qiraat-legend-tabs",
+    "qiraat-narrator-\\(narrator.id)",
+    "qiraat-note-edit",
+    "qiraat-note-save",
+    "qiraat-note-text",
+    "qiraat-notes-toggle",
+    "qiraat-page-summary",
+    "qiraat-page-summary-close",
+    "qiraat-page-summary-empty",
+    "qiraat-page-summary-unavailable",
+    "qiraat-picker-done",
+    "qiraat-reader-\\(reader.id)",
+    "qiraat-reader-all",
+    "qiraat-reference-chip-\\(work.rawValue)",
+    "qiraat-reference-lines",
+    "qiraat-reference-mismatch",
+    "qiraat-reference-source",
+    "qiraat-references-none",
+    "qiraat-references-row",
+    "qiraat-report-error",
+    "qiraat-ruling-group-word",
+    "qiraat-ruling-word",
+    "qiraat-search",
+    "qiraat-search-field",
+    "qiraat-search-result-\\(result.id)",
+    "qiraat-sheet-close",
+    "qiraat-sheet-empty-state",
+    "qiraat-sheet-next",
+    "qiraat-sheet-position",
+    "qiraat-sheet-prev",
+    "qiraat-show-subcategory-toggle",
+    "qiraat-side-bar",
+    "qiraat-side-bar-enable",
+    "qiraat-side-bar-unavailable",
+    "qiraat-span-heading",
+    "qiraat-sync-status",
+    "qiraat-toggle",
+    "qiraat-usul-toggle-\\(category.code)",
+    "qiraat-usul-toggle-all",
+    "qiraat-variant-reader-group",
+    "qiraat-variant-text",
+    "qiraat-word-peek",
+    "reading-chart",
+    "reading-chart-day",
+    "reading-chart-metric",
+    "reading-chart-range",
+    "reading-chart-summary",
+    "reading-page-number",
+    "reading-section-text",
+    "reading-surah-title",
+    "review-add-reference",
+    "review-apply-all-close",
+    "review-apply-selected",
+    "review-apply-suggestion",
+    "review-approve",
+    "review-builder",
+    "review-builder-add",
+    "review-builder-narrator-\\(narrator.id)",
+    "review-bulk-result",
+    "review-category-\\(category.code)",
+    "review-category-search",
+    "review-close",
+    "review-continue",
+    "review-copy-back",
+    "review-copy-confirm",
+    "review-copy-preview",
+    "review-edit-step",
+    "review-face-\\(row.entryId)",
+    "review-face-approve-\\(row.entryId)",
+    "review-face-delete-\\(row.entryId)",
+    "review-face-flag-\\(row.entryId)",
+    "review-history-button",
+    "review-history-undo-\\(tx.txid)",
+    "review-home-progress",
+    "review-jump-button",
+    "review-jump-field",
+    "review-kind",
+    "review-link-next",
+    "review-narrator-\\(narrator.id)",
+    "review-new-face",
+    "review-next-page",
+    "review-next-unreviewed",
+    "review-next-unreviewed-page",
+    "review-occurrence-\\(occurrence.canonicalKey)",
+    "review-open-apply-all-\\(row.entryId)",
+    "review-open-builder",
+    "review-open-same-word",
+    "review-open-verified-same-word",
+    "review-page-canvas",
+    "review-page-title",
+    "review-previous-page",
+    "review-reader-\\(reader.id)",
+    "review-reading-text",
+    "review-reference-source",
+    "review-same-word-close",
+    "review-same-word-match-\\(row.entryId)",
+    "review-same-word-verified-only",
+    "review-save",
+    "review-save-status",
+    "review-sheet-close",
+    "review-sheet-next",
+    "review-sheet-word",
+    "review-side-placeholder",
+    "review-stats-bar",
+    "review-steps",
+    "review-suggestion-\\(suggestion.key)",
+    "review-suggestion-add-\\(suggestion.key)",
+    "review-undo-delete",
+    "review-unsaved",
+    "search-field",
+    "search-mode",
+    "search-result-\\(result.ayah.description)",
+    "search-submit",
+    "surah-banner-\\(option.rawValue)",
+    "surah-progress-row-\\(progress.surahNumber)",
+    "theme-\\(option.rawValue)",
+    "usul-category-\\(category.code)",
+    "usul-index",
+    "usul-index-close",
+    "usul-index-empty",
+    "usul-place-\\(place.page)-\\(place.surah)-\\(place.ayah)-\\(place.startToken)"
+  ],
+  "appShortcutPhrases": [
+    "افتح \\(.applicationName)",
+    "افتح \\(\\.$surah) في \\(.applicationName)",
+    "افتح صفحة في \\(.applicationName)",
+    "تابع القراءة في \\(.applicationName)"
+  ],
+  "counts": {
+    "accessibilityIdentifiers": 328,
+    "appShortcutPhrases": 4,
+    "debugConditionalLines": 193,
+    "environmentKeys": 3,
+    "keyConstants": 23,
+    "launchArguments": 20,
+    "notificationNames": 6,
+    "uiTestLaunchArguments": 22,
+    "userDefaultsKeys": 35,
+    "xcstrings": 3
+  },
+  "debugConditionalLines": [
+    "AppEndpoints.swift#1: #if DEBUG",
+    "AppEndpoints.swift#2: #endif",
+    "AppEndpoints.swift#3: #if DEBUG",
+    "AppEndpoints.swift#4: #endif",
+    "AppEndpoints.swift#5: #if DEBUG",
+    "AppEndpoints.swift#6: #endif",
+    "AppEndpoints.swift#7: #if DEBUG",
+    "AppEndpoints.swift#8: #else",
+    "AppEndpoints.swift#9: #endif",
+    "ApplyAllView.swift#1: #if DEBUG",
+    "ApplyAllView.swift#2: #endif",
+    "Arabic.swift#1: #if DEBUG",
+    "Arabic.swift#2: #endif",
+    "BackupRuntime.swift#1: #if DEBUG",
+    "BackupRuntime.swift#2: #endif",
+    "CanonicalReaders.swift#1: #if DEBUG",
+    "CanonicalReaders.swift#2: #endif",
+    "CloudAccount.swift#1: #if DEBUG",
+    "CloudAccount.swift#2: #endif",
+    "DeveloperDataTransfer.swift#1: #if DEBUG",
+    "DeveloperDataTransfer.swift#2: #endif",
+    "EditStepView.swift#1: #if DEBUG",
+    "EditStepView.swift#2: #endif",
+    "FaceBuilderView.swift#1: #if DEBUG",
+    "FaceBuilderView.swift#2: #endif",
+    "FaceBuilders.swift#1: #if DEBUG",
+    "FaceBuilders.swift#2: #endif",
+    "FacesStepView.swift#1: #if DEBUG",
+    "FacesStepView.swift#2: #endif",
+    "HistorySummary.swift#1: #if DEBUG",
+    "HistorySummary.swift#2: #endif",
+    "ICloudDatabaseSyncService.swift#1: #if DEBUG",
+    "ICloudDatabaseSyncService.swift#2: #else",
+    "ICloudDatabaseSyncService.swift#3: #endif",
+    "ICloudDatabaseSyncService.swift#4: #if DEBUG",
+    "ICloudDatabaseSyncService.swift#5: #endif",
+    "ICloudDatabaseSyncService.swift#6: #if targetEnvironment(simulator)",
+    "ICloudDatabaseSyncService.swift#7: #endif",
+    "ICloudDatabaseSyncService.swift#8: #if DEBUG",
+    "ICloudDatabaseSyncService.swift#9: #endif",
+    "ICloudSyncSettingsView.swift#1: #if DEBUG",
+    "ICloudSyncSettingsView.swift#2: #endif",
+    "ICloudSyncSettingsView.swift#3: #if DEBUG",
+    "ICloudSyncSettingsView.swift#4: #endif",
+    "LaunchHooks.swift#1: #if DEBUG",
+    "LaunchHooks.swift#2: #else",
+    "LaunchHooks.swift#3: #endif",
+    "MatnLibrary.swift#1: #if canImport(os)",
+    "MatnLibrary.swift#2: #endif",
+    "MatnLibrary.swift#3: #if canImport(os)",
+    "MatnLibrary.swift#4: #endif",
+    "MatnSharh.swift#1: #if canImport(os)",
+    "MatnSharh.swift#2: #endif",
+    "MatnSharh.swift#3: #if canImport(os)",
+    "MatnSharh.swift#4: #endif",
+    "MemorizationRuntime.swift#1: #if DEBUG",
+    "MemorizationRuntime.swift#2: #endif",
+    "MemorizationRuntime.swift#3: #if DEBUG",
+    "MemorizationRuntime.swift#4: #endif",
+    "MemorizationSeed.swift#1: #if DEBUG",
+    "MemorizationSeed.swift#2: #endif",
+    "MushafLibrary.swift#1: #if DEBUG",
+    "MushafLibrary.swift#2: #endif",
+    "MushafLibrary.swift#3: #if DEBUG",
+    "MushafLibrary.swift#4: #endif",
+    "MushafLibrary.swift#5: #if DEBUG",
+    "MushafLibrary.swift#6: #endif",
+    "MushafLibrary.swift#7: #if DEBUG",
+    "MushafLibrary.swift#8: #endif",
+    "MutshabehatApp.swift#1: #if DEBUG",
+    "MutshabehatApp.swift#2: #endif",
+    "MutshabehatView.swift#1: #if DEBUG",
+    "MutshabehatView.swift#2: #else",
+    "MutshabehatView.swift#3: #endif",
+    "NarratorChipsView.swift#1: #if DEBUG",
+    "NarratorChipsView.swift#2: #endif",
+    "NarratorDisplay.swift#1: #if DEBUG",
+    "NarratorDisplay.swift#2: #endif",
+    "NquranMatching.swift#1: #if DEBUG",
+    "NquranMatching.swift#2: #endif",
+    "QiraatCardReview.swift#1: #if DEBUG",
+    "QiraatCardReview.swift#2: #endif",
+    "QiraatLiveSync.swift#10: #endif",
+    "QiraatLiveSync.swift#1: #if DEBUG",
+    "QiraatLiveSync.swift#2: #else",
+    "QiraatLiveSync.swift#3: #endif",
+    "QiraatLiveSync.swift#4: #if DEBUG",
+    "QiraatLiveSync.swift#5: #endif",
+    "QiraatLiveSync.swift#6: #if DEBUG",
+    "QiraatLiveSync.swift#7: #else",
+    "QiraatLiveSync.swift#8: #endif",
+    "QiraatLiveSync.swift#9: #if DEBUG",
+    "QiraatNotesStore.swift#1: #if DEBUG",
+    "QiraatNotesStore.swift#2: #else",
+    "QiraatNotesStore.swift#3: #endif",
+    "QiraatReferences.swift#1: #if canImport(os)",
+    "QiraatReferences.swift#2: #endif",
+    "QiraatReferences.swift#3: #if canImport(os)",
+    "QiraatReferences.swift#4: #endif",
+    "QiraatSheet.swift#1: #if DEBUG",
+    "QiraatSheet.swift#2: #endif",
+    "QiraatSheet.swift#3: #if DEBUG",
+    "QiraatSheet.swift#4: #endif",
+    "QuranReadingDatabase.swift#1: #if DEBUG",
+    "QuranReadingDatabase.swift#2: #else",
+    "QuranReadingDatabase.swift#3: #endif",
+    "ReaderSettingsView.swift#1: #if DEBUG",
+    "ReaderSettingsView.swift#2: #endif",
+    "ReaderSettingsView.swift#3: #if DEBUG",
+    "ReaderSettingsView.swift#4: #endif",
+    "ReaderSettingsView.swift#5: #if DEBUG",
+    "ReaderSettingsView.swift#6: #endif",
+    "ReaderSettingsView.swift#7: #if DEBUG",
+    "ReaderSettingsView.swift#8: #endif",
+    "ReaderView.swift#1: #if DEBUG",
+    "ReaderView.swift#2: #endif",
+    "ReaderView.swift#3: #if DEBUG",
+    "ReaderView.swift#4: #endif",
+    "ReaderView.swift#5: #if DEBUG",
+    "ReaderView.swift#6: #endif",
+    "ReaderView.swift#7: #if DEBUG",
+    "ReaderView.swift#8: #endif",
+    "ReadingStatisticsView.swift#1: #if DEBUG",
+    "ReadingStatisticsView.swift#2: #else",
+    "ReadingStatisticsView.swift#3: #endif",
+    "ReferenceApply.swift#1: #if DEBUG",
+    "ReferenceApply.swift#2: #endif",
+    "ReferenceData.swift#1: #if DEBUG",
+    "ReferenceData.swift#2: #endif",
+    "ReferenceGroup.swift#1: #if DEBUG",
+    "ReferenceGroup.swift#2: #endif",
+    "ReferenceProvider.swift#1: #if DEBUG",
+    "ReferenceProvider.swift#2: #endif",
+    "ReferenceStepView.swift#1: #if DEBUG",
+    "ReferenceStepView.swift#2: #endif",
+    "ReviewAPI.swift#1: #if DEBUG",
+    "ReviewAPI.swift#2: #endif",
+    "ReviewDraft.swift#1: #if DEBUG",
+    "ReviewDraft.swift#2: #endif",
+    "ReviewEditorEntry.swift#1: #if DEBUG",
+    "ReviewEditorEntry.swift#2: #endif",
+    "ReviewEndpoint.swift#1: #if DEBUG",
+    "ReviewEndpoint.swift#2: #endif",
+    "ReviewError.swift#1: #if DEBUG",
+    "ReviewError.swift#2: #endif",
+    "ReviewHistoryView.swift#1: #if DEBUG",
+    "ReviewHistoryView.swift#2: #endif",
+    "ReviewHomeView.swift#1: #if DEBUG",
+    "ReviewHomeView.swift#2: #endif",
+    "ReviewHost+Library.swift#1: #if DEBUG",
+    "ReviewHost+Library.swift#2: #endif",
+    "ReviewHost.swift#1: #if DEBUG",
+    "ReviewHost.swift#2: #endif",
+    "ReviewModels.swift#1: #if DEBUG",
+    "ReviewModels.swift#2: #endif",
+    "ReviewNavigation.swift#1: #if DEBUG",
+    "ReviewNavigation.swift#2: #endif",
+    "ReviewPageCanvas.swift#1: #if DEBUG",
+    "ReviewPageCanvas.swift#2: #endif",
+    "ReviewPageEditing.swift#1: #if DEBUG",
+    "ReviewPageEditing.swift#2: #endif",
+    "ReviewPageScreen.swift#1: #if DEBUG",
+    "ReviewPageScreen.swift#2: #endif",
+    "ReviewQueue.swift#1: #if DEBUG",
+    "ReviewQueue.swift#2: #endif",
+    "ReviewStatsBars.swift#1: #if DEBUG",
+    "ReviewStatsBars.swift#2: #endif",
+    "ReviewStore+Bulk.swift#1: #if DEBUG",
+    "ReviewStore+Bulk.swift#2: #endif",
+    "ReviewStore+Editing.swift#1: #if DEBUG",
+    "ReviewStore+Editing.swift#2: #endif",
+    "ReviewStore+History.swift#1: #if DEBUG",
+    "ReviewStore+History.swift#2: #endif",
+    "ReviewStore.swift#1: #if DEBUG",
+    "ReviewStore.swift#2: #endif",
+    "ReviewWordKeys.swift#1: #if DEBUG",
+    "ReviewWordKeys.swift#2: #endif",
+    "ReviewWordSheet.swift#1: #if DEBUG",
+    "ReviewWordSheet.swift#2: #endif",
+    "SameWordView.swift#1: #if DEBUG",
+    "SameWordView.swift#2: #endif",
+    "ShamilMatching.swift#1: #if DEBUG",
+    "ShamilMatching.swift#2: #endif",
+    "StubReviewServer.swift#1: #if DEBUG",
+    "StubReviewServer.swift#2: #endif",
+    "StubReviewTransport.swift#1: #if DEBUG",
+    "StubReviewTransport.swift#2: #endif",
+    "SuggestionLogic.swift#1: #if DEBUG",
+    "SuggestionLogic.swift#2: #endif",
+    "SuggestionsView.swift#1: #if DEBUG",
+    "SuggestionsView.swift#2: #endif",
+    "WordContextIndex.swift#1: #if DEBUG",
+    "WordContextIndex.swift#2: #endif"
+  ],
+  "environmentKeys": [
+    "QIRAAT_TEST_ISOLATION",
+    "QIRAAT_UI_TEST_NO_ANIMATIONS",
+    "SIMULATOR_HOST_HOME"
+  ],
+  "keyConstants": [
+    "AppLanguage.storageKey = \"app:language:v1\"",
+    "BackupService.lastSuccessKey = \"backup:last-success:v1\"",
+    "DeveloperSettings.cardReviewKey = \"developer:card-review:v1\"",
+    "LandscapeView.storageKey = \"mushaf:landscapeView:v1\"",
+    "MatnSymbolSettings.key = \"mutoon:symbols:v1\"",
+    "MemorizationStore.ayahMarkerKey = \"memorization:show-ayah-marker:v1\"",
+    "MemorizationStore.bannerMarkKey = \"memorization:show-banner-mark:v1\"",
+    "MemorizationStore.currentFromKey = \"current_from\"",
+    "MemorizationStore.currentToKey = \"current_to\"",
+    "MemorizationStore.seenKey = \"milestones_seen\"",
+    "MushafAppearance.storageKey = \"mushaf1441:theme:v1\"",
+    "PageTurnStyle.storageKey = \"mushaf:pageTurn:v1\"",
+    "QiraatBulkSync.lastCompletedKey = \"qiraat:bulk-sync-completed:v1\"",
+    "QiraatBulkSync.lastUsedFallbackKey = \"qiraat:bulk-sync-used-fallback:v1\"",
+    "QiraatFirstUseHint.storageKey = \"qiraat:first-use-hint:v1\"",
+    "QiraatPreferences.filterKey = \"mushaf1441:qiraat-filter:v1\"",
+    "QiraatPreferences.hiddenUsulCategoriesKey = \"mushaf1441:qiraat-hidden-usul-categories:v1\"",
+    "QiraatPreferences.hidesUsulKey = \"mushaf1441:qiraat-hide-usul:v1\"",
+    "QiraatPreferences.layerKey = \"mushaf1441:reader-layer:v1\"",
+    "QiraatPreferences.showSubcategoryKey = \"mushaf1441:qiraat-show-subcategory:v1\"",
+    "ReadingPosition.key = \"mushaf1441:last-page:v1\"",
+    "ReviewEndpoint.deviceKey = \"qiraat-review-device-id\"",
+    "SurahBannerStyle.storageKey = \"mushaf:surahBanner:v1\""
+  ],
+  "launchArguments": [
+    "-backup-folder",
+    "-memorization-ayah-marker",
+    "-memorization-banner-mark",
+    "-memorization-seed",
+    "-mutoon-fixture",
+    "-open-add-session",
+    "-open-bookmarks",
+    "-open-memorization",
+    "-open-mutshabehat",
+    "-open-statistics",
+    "-page",
+    "-qiraat-notes-fresh",
+    "-qiraat-references-empty",
+    "-qiraat-references-fixture",
+    "-reading-fresh",
+    "-review-stub",
+    "-review-stub needs the bundled mushaf.sqlite; refusing to use the live review API",
+    "-shm",
+    "-show-chrome",
+    "-wal"
+  ],
+  "locations": {
+    "accessibilityIdentifiers": {
+      "acknowledgements-view": [
+        "AcknowledgementsView.swift"
+      ],
+      "add-mutshabehat-group-button": [
+        "MutshabehatView.swift"
+      ],
+      "app-version": [
+        "ReaderSettingsView.swift"
+      ],
+      "auto-hide-footer-toggle": [
+        "ReaderSettingsView.swift"
+      ],
+      "ayah-sheet-bookmark-ayah": [
+        "AyahSheet.swift"
+      ],
+      "ayah-sheet-bookmark-page": [
+        "AyahSheet.swift"
+      ],
+      "close-mutshabehat-button": [
+        "MutshabehatView.swift"
+      ],
+      "cloud-email": [
+        "CloudAccountView.swift"
+      ],
+      "cloud-email-shown": [
+        "CloudAccountView.swift"
+      ],
+      "cloud-google": [
+        "CloudAccountView.swift"
+      ],
+      "cloud-mode": [
+        "CloudAccountView.swift"
+      ],
+      "cloud-name": [
+        "CloudAccountView.swift"
+      ],
+      "cloud-password": [
+        "CloudAccountView.swift"
+      ],
+      "cloud-recovery": [
+        "CloudAccountView.swift"
+      ],
+      "cloud-submit": [
+        "CloudAccountView.swift"
+      ],
+      "day-detail-add-button": [
+        "ReadingDayDetailView.swift"
+      ],
+      "day-detail-save-sync": [
+        "ReadingDayDetailView.swift"
+      ],
+      "developer-card-review-toggle": [
+        "ReaderSettingsView.swift"
+      ],
+      "export-mutshabehat-database": [
+        "DeveloperDataTransfer.swift"
+      ],
+      "export-qiraat-database": [
+        "DeveloperDataTransfer.swift"
+      ],
+      "import-mutshabehat-database": [
+        "DeveloperDataTransfer.swift"
+      ],
+      "import-qiraat-database": [
+        "DeveloperDataTransfer.swift"
+      ],
+      "index-row-\\(surah.name)": [
+        "IndexSheet.swift"
+      ],
+      "index-row-\\(title)": [
+        "IndexSheet.swift"
+      ],
+      "keep-screen-awake-toggle": [
+        "ReaderSettingsView.swift"
+      ],
+      "khatma-progress": [
+        "ReaderTopBar.swift"
+      ],
+      "landscape-view-picker": [
+        "ReaderSettingsView.swift"
+      ],
+      "language-\\(option.rawValue)": [
+        "ReaderSettingsView.swift"
+      ],
+      "memo-ayah-filter": [
+        "AyahStatusListView.swift"
+      ],
+      "memo-ayah-learning": [
+        "AyahSheet.swift"
+      ],
+      "memo-ayah-list": [
+        "AyahStatusListView.swift"
+      ],
+      "memo-ayah-page-all": [
+        "AyahSheet.swift"
+      ],
+      "memo-ayah-row-\\(key.surah)-\\(key.ayah)": [
+        "AyahStatusListView.swift"
+      ],
+      "memo-ayah-status-\\(status.rawValue)": [
+        "AyahSheet.swift"
+      ],
+      "memo-backup": [
+        "BackupSettingsView.swift"
+      ],
+      "memo-backup-banner": [
+        "DashboardView.swift"
+      ],
+      "memo-backup-choose-folder": [
+        "BackupSettingsView.swift"
+      ],
+      "memo-backup-folder-state": [
+        "BackupSettingsView.swift"
+      ],
+      "memo-backup-last": [
+        "BackupSettingsView.swift"
+      ],
+      "memo-backup-link": [
+        "DashboardView.swift"
+      ],
+      "memo-backup-now": [
+        "BackupSettingsView.swift"
+      ],
+      "memo-backup-snapshot-\\(info.name)": [
+        "BackupSettingsView.swift"
+      ],
+      "memo-banner-mark-\\(page)": [
+        "PageStatusMark.swift"
+      ],
+      "memo-chart": [
+        "ProgressSection.swift"
+      ],
+      "memo-chart-learning": [
+        "ProgressSection.swift"
+      ],
+      "memo-chart-range": [
+        "ProgressSection.swift"
+      ],
+      "memo-close": [
+        "MemorizationView.swift"
+      ],
+      "memo-completed": [
+        "DashboardView.swift"
+      ],
+      "memo-current": [
+        "DashboardView.swift"
+      ],
+      "memo-current-range": [
+        "DashboardView.swift"
+      ],
+      "memo-detail-count-\\(status.rawValue)": [
+        "SurahDetailView.swift"
+      ],
+      "memo-detail-learning": [
+        "SurahDetailView.swift"
+      ],
+      "memo-detail-open": [
+        "SurahDetailView.swift"
+      ],
+      "memo-detail-strict": [
+        "SurahDetailView.swift"
+      ],
+      "memo-detail-strip": [
+        "SurahDetailView.swift"
+      ],
+      "memo-detail-update": [
+        "SurahDetailView.swift"
+      ],
+      "memo-due-count": [
+        "DashboardView.swift"
+      ],
+      "memo-due-row-\\(row.surah)": [
+        "DashboardView.swift"
+      ],
+      "memo-export-json": [
+        "BackupSettingsView.swift"
+      ],
+      "memo-export-share": [
+        "BackupSettingsView.swift"
+      ],
+      "memo-goal-\\(goal.id.uuidString)": [
+        "GoalsSection.swift"
+      ],
+      "memo-goal-add": [
+        "GoalsSection.swift"
+      ],
+      "memo-goal-amount": [
+        "GoalsSection.swift"
+      ],
+      "memo-goal-fraction": [
+        "GoalsSection.swift"
+      ],
+      "memo-goal-kind": [
+        "GoalsSection.swift"
+      ],
+      "memo-goal-save": [
+        "GoalsSection.swift"
+      ],
+      "memo-goals": [
+        "GoalsSection.swift"
+      ],
+      "memo-history": [
+        "HistoryView.swift"
+      ],
+      "memo-history-link": [
+        "DashboardView.swift"
+      ],
+      "memo-history-row-\\(index)": [
+        "HistoryView.swift"
+      ],
+      "memo-history-undo-\\(index)": [
+        "HistoryView.swift"
+      ],
+      "memo-import-json": [
+        "BackupSettingsView.swift"
+      ],
+      "memo-import-merge": [
+        "BackupSettingsView.swift"
+      ],
+      "memo-import-replace": [
+        "BackupSettingsView.swift"
+      ],
+      "memo-keyboard-done": [
+        "UpdateSheet.swift"
+      ],
+      "memo-milestone": [
+        "UndoToast.swift"
+      ],
+      "memo-page-ayah-row-\\(key.surah)-\\(key.ayah)": [
+        "PageSheet.swift"
+      ],
+      "memo-page-cell-\\(progress.page)": [
+        "PageGridView.swift"
+      ],
+      "memo-page-grid": [
+        "PageGridView.swift"
+      ],
+      "memo-page-legend": [
+        "PageGridView.swift"
+      ],
+      "memo-page-pick": [
+        "PageSheet.swift"
+      ],
+      "memo-page-status-\\(status.rawValue)": [
+        "PageSheet.swift"
+      ],
+      "memo-page-summary": [
+        "PageSheet.swift"
+      ],
+      "memo-progress": [
+        "ProgressSection.swift"
+      ],
+      "memo-range-cancel": [
+        "AyahSheet.swift"
+      ],
+      "memo-range-pill": [
+        "AyahSheet.swift"
+      ],
+      "memo-range-start": [
+        "AyahSheet.swift"
+      ],
+      "memo-restore-apply": [
+        "BackupSettingsView.swift"
+      ],
+      "memo-restore-confirm": [
+        "BackupSettingsView.swift"
+      ],
+      "memo-restore-replace": [
+        "BackupSettingsView.swift"
+      ],
+      "memo-restore-report": [
+        "BackupSettingsView.swift"
+      ],
+      "memo-restore-store-\\(String(describing: store))": [
+        "BackupSettingsView.swift"
+      ],
+      "memo-review-count": [
+        "ReviewView.swift"
+      ],
+      "memo-review-empty": [
+        "ReviewView.swift"
+      ],
+      "memo-review-start": [
+        "DashboardView.swift"
+      ],
+      "memo-search": [
+        "DashboardView.swift"
+      ],
+      "memo-search-result": [
+        "DashboardView.swift"
+      ],
+      "memo-setting-ayah-marker": [
+        "ReaderSettingsView.swift"
+      ],
+      "memo-setting-banner-mark": [
+        "ReaderSettingsView.swift"
+      ],
+      "memo-status-\\(candidate.rawValue)": [
+        "UpdateSheet.swift"
+      ],
+      "memo-status-bar": [
+        "DashboardView.swift"
+      ],
+      "memo-status-row-\\(status.rawValue)": [
+        "DashboardView.swift"
+      ],
+      "memo-storage-problem": [
+        "MemorizationView.swift"
+      ],
+      "memo-streak": [
+        "ProgressSection.swift"
+      ],
+      "memo-strict": [
+        "DashboardView.swift"
+      ],
+      "memo-strip-seg-\\(run.from)": [
+        "SurahDetailView.swift"
+      ],
+      "memo-suggestion": [
+        "SuggestionCard.swift"
+      ],
+      "memo-suggestion-action": [
+        "SuggestionCard.swift"
+      ],
+      "memo-suggestion-text": [
+        "SuggestionCard.swift"
+      ],
+      "memo-surah-detail": [
+        "SurahDetailView.swift"
+      ],
+      "memo-surah-filter": [
+        "SurahListView.swift"
+      ],
+      "memo-surah-list": [
+        "SurahListView.swift"
+      ],
+      "memo-surah-row-\\(surah.number)": [
+        "SurahListView.swift"
+      ],
+      "memo-surah-search": [
+        "SurahListView.swift"
+      ],
+      "memo-surah-sort": [
+        "SurahListView.swift"
+      ],
+      "memo-undo-button": [
+        "UndoToast.swift"
+      ],
+      "memo-undo-toast": [
+        "UndoToast.swift"
+      ],
+      "memo-update-apply": [
+        "UpdateSheet.swift"
+      ],
+      "memo-update-button": [
+        "MemorizationView.swift"
+      ],
+      "memo-update-count": [
+        "UpdateSheet.swift"
+      ],
+      "memo-update-juz-\\(number)": [
+        "UpdateSheet.swift"
+      ],
+      "memo-update-learning": [
+        "UpdateSheet.swift"
+      ],
+      "memo-update-mode": [
+        "UpdateSheet.swift"
+      ],
+      "memo-update-search": [
+        "UpdateSheet.swift"
+      ],
+      "memo-update-set-current": [
+        "UpdateSheet.swift"
+      ],
+      "memo-update-surah": [
+        "UpdateSheet.swift"
+      ],
+      "memorization-button": [
+        "ReaderActionRail.swift",
+        "ReaderBottomBar.swift"
+      ],
+      "mutoon-button": [
+        "ReaderActionRail.swift",
+        "ReaderBottomBar.swift"
+      ],
+      "mutoon-chapter-\\(index)": [
+        "MutoonView.swift"
+      ],
+      "mutoon-close": [
+        "MutoonView.swift"
+      ],
+      "mutoon-empty": [
+        "MutoonView.swift"
+      ],
+      "mutoon-line-\\(verse.number)-\\(index)": [
+        "MutoonView.swift"
+      ],
+      "mutoon-search-clear": [
+        "MutoonView.swift"
+      ],
+      "mutoon-search-field": [
+        "MutoonView.swift"
+      ],
+      "mutoon-search-result": [
+        "MutoonView.swift"
+      ],
+      "mutoon-symbol-card": [
+        "MutoonView.swift"
+      ],
+      "mutoon-symbol-done": [
+        "MutoonView.swift"
+      ],
+      "mutoon-symbol-names": [
+        "MutoonView.swift"
+      ],
+      "mutoon-symbol-reader": [
+        "MutoonView.swift"
+      ],
+      "mutoon-symbol-text": [
+        "MutoonView.swift"
+      ],
+      "mutoon-symbols-key": [
+        "MutoonView.swift"
+      ],
+      "mutoon-symbols-toggle": [
+        "MutoonView.swift"
+      ],
+      "mutoon-verse-\\(verse.number)": [
+        "MutoonView.swift"
+      ],
+      "mutoon-verse-action-\\(verse.number)": [
+        "MutoonView.swift"
+      ],
+      "mutoon-verse-readers-\\(verse.number)": [
+        "MutoonView.swift"
+      ],
+      "mutoon-verse-sheet": [
+        "MutoonView.swift"
+      ],
+      "mutoon-verse-sheet-close": [
+        "MutoonView.swift"
+      ],
+      "mutoon-verse-sheet-next": [
+        "MutoonView.swift"
+      ],
+      "mutoon-verse-sheet-prev": [
+        "MutoonView.swift"
+      ],
+      "mutoon-verse-sheet-sharh-empty": [
+        "MutoonView.swift"
+      ],
+      "mutoon-verse-sheet-sharh-text": [
+        "MutoonView.swift"
+      ],
+      "mutoon-work-\\(work.work.rawValue)": [
+        "MutoonView.swift"
+      ],
+      "mutshabehat-button": [
+        "ReaderActionRail.swift",
+        "ReaderBottomBar.swift"
+      ],
+      "mutshabehat-group-cancel-button": [
+        "MutshabehatGroupEditorView.swift"
+      ],
+      "mutshabehat-group-save-button": [
+        "MutshabehatGroupEditorView.swift"
+      ],
+      "mutshabehat-group-title-input": [
+        "MutshabehatGroupEditorView.swift"
+      ],
+      "open-acknowledgements": [
+        "ReaderSettingsView.swift"
+      ],
+      "open-bookmarks-settings": [
+        "ReaderSettingsView.swift"
+      ],
+      "open-database-settings": [
+        "ReaderSettingsView.swift"
+      ],
+      "open-icloud-sync-settings": [
+        "ReaderSettingsView.swift"
+      ],
+      "open-language-settings": [
+        "ReaderSettingsView.swift"
+      ],
+      "open-privacy-policy": [
+        "ReaderSettingsView.swift"
+      ],
+      "open-qiraat-picker": [
+        "ReaderSettingsView.swift"
+      ],
+      "open-qiraat-usul-categories": [
+        "ReaderSettingsView.swift"
+      ],
+      "open-reading-statistics": [
+        "ReaderSettingsView.swift"
+      ],
+      "open-review-editor": [
+        "ReaderSettingsView.swift"
+      ],
+      "open-support": [
+        "ReaderSettingsView.swift"
+      ],
+      "open-surah-banner-settings": [
+        "ReaderSettingsView.swift"
+      ],
+      "open-theme-settings": [
+        "ReaderSettingsView.swift"
+      ],
+      "page-turn-picker": [
+        "ReaderSettingsView.swift"
+      ],
+      "qiraat-card-approve-\\(row.entryId)": [
+        "QiraatCardReview.swift"
+      ],
+      "qiraat-card-approve-all": [
+        "QiraatCardReview.swift"
+      ],
+      "qiraat-card-confirm-delete": [
+        "QiraatCardReview.swift"
+      ],
+      "qiraat-card-delete-\\(row.entryId)": [
+        "QiraatCardReview.swift"
+      ],
+      "qiraat-card-edit-\\(row.entryId)": [
+        "QiraatCardReview.swift"
+      ],
+      "qiraat-card-face-\\(row.entryId)": [
+        "QiraatCardReview.swift"
+      ],
+      "qiraat-card-new-face": [
+        "QiraatCardReview.swift"
+      ],
+      "qiraat-card-review": [
+        "QiraatCardReview.swift"
+      ],
+      "qiraat-card-status-\\(row.entryId)": [
+        "QiraatCardReview.swift"
+      ],
+      "qiraat-card-undo-delete": [
+        "QiraatCardReview.swift"
+      ],
+      "qiraat-classification": [
+        "QiraatClassificationLine.swift"
+      ],
+      "qiraat-compare": [
+        "QiraatCompareView.swift"
+      ],
+      "qiraat-compare-column-\\(side)": [
+        "QiraatCompareView.swift"
+      ],
+      "qiraat-compare-locus": [
+        "QiraatCompareView.swift"
+      ],
+      "qiraat-compare-open": [
+        "QiraatSheet.swift"
+      ],
+      "qiraat-compare-picker-\\(side)": [
+        "QiraatCompareView.swift"
+      ],
+      "qiraat-compare-verdict": [
+        "QiraatCompareView.swift"
+      ],
+      "qiraat-dabt-sakt": [
+        "RulingCard.swift"
+      ],
+      "qiraat-dabt-tashil": [
+        "RulingCard.swift"
+      ],
+      "qiraat-data-unavailable": [
+        "ReaderSettingsView.swift"
+      ],
+      "qiraat-favorite-toggle": [
+        "QiraatNoteButton.swift"
+      ],
+      "qiraat-filter": [
+        "QiraatHub.swift"
+      ],
+      "qiraat-filter-chip": [
+        "ReaderTopBar.swift"
+      ],
+      "qiraat-filter-close": [
+        "QiraatFilterGrid.swift"
+      ],
+      "qiraat-first-use-hint": [
+        "QiraatFirstUseHint.swift"
+      ],
+      "qiraat-first-use-hint-dismiss": [
+        "QiraatFirstUseHint.swift"
+      ],
+      "qiraat-hide-usul-toggle": [
+        "ReaderSettingsView.swift"
+      ],
+      "qiraat-hub-legend": [
+        "QiraatHub.swift"
+      ],
+      "qiraat-hub-page-summary": [
+        "QiraatHub.swift"
+      ],
+      "qiraat-hub-search": [
+        "QiraatHub.swift"
+      ],
+      "qiraat-hub-toggle": [
+        "QiraatHub.swift"
+      ],
+      "qiraat-hub-usul-index": [
+        "QiraatHub.swift"
+      ],
+      "qiraat-legend": [
+        "QiraatLegendSheet.swift"
+      ],
+      "qiraat-legend-close": [
+        "QiraatLegendSheet.swift"
+      ],
+      "qiraat-legend-tab-marks": [
+        "QiraatLegendSheet.swift"
+      ],
+      "qiraat-legend-tab-readers": [
+        "QiraatLegendSheet.swift"
+      ],
+      "qiraat-legend-tab-usul": [
+        "QiraatLegendSheet.swift"
+      ],
+      "qiraat-legend-tabs": [
+        "QiraatLegendSheet.swift"
+      ],
+      "qiraat-narrator-\\(narrator.id)": [
+        "QiraatFilterGrid.swift",
+        "QiraatReaderPicker.swift"
+      ],
+      "qiraat-note-edit": [
+        "QiraatNoteButton.swift"
+      ],
+      "qiraat-note-save": [
+        "QiraatNoteButton.swift"
+      ],
+      "qiraat-note-text": [
+        "QiraatNoteButton.swift"
+      ],
+      "qiraat-notes-toggle": [
+        "RulingCard.swift"
+      ],
+      "qiraat-page-summary": [
+        "QiraatPageSummaryView.swift"
+      ],
+      "qiraat-page-summary-close": [
+        "QiraatPageSummaryView.swift"
+      ],
+      "qiraat-page-summary-empty": [
+        "QiraatPageSummaryView.swift"
+      ],
+      "qiraat-page-summary-unavailable": [
+        "QiraatPageSummaryView.swift"
+      ],
+      "qiraat-picker-done": [
+        "QiraatReaderPicker.swift"
+      ],
+      "qiraat-reader-\\(reader.id)": [
+        "QiraatFilterGrid.swift",
+        "QiraatReaderPicker.swift"
+      ],
+      "qiraat-reader-all": [
+        "QiraatFilterGrid.swift",
+        "QiraatReaderPicker.swift"
+      ],
+      "qiraat-reference-chip-\\(work.rawValue)": [
+        "QiraatReferencesRow.swift"
+      ],
+      "qiraat-reference-lines": [
+        "QiraatReferencesRow.swift"
+      ],
+      "qiraat-reference-mismatch": [
+        "QiraatReferencesRow.swift"
+      ],
+      "qiraat-reference-source": [
+        "QiraatReferencesRow.swift"
+      ],
+      "qiraat-references-none": [
+        "QiraatReferencesRow.swift"
+      ],
+      "qiraat-references-row": [
+        "QiraatReferencesRow.swift"
+      ],
+      "qiraat-report-error": [
+        "QiraatSyncStatusView.swift"
+      ],
+      "qiraat-ruling-group-word": [
+        "RulingCard.swift"
+      ],
+      "qiraat-ruling-word": [
+        "RulingCard.swift"
+      ],
+      "qiraat-search": [
+        "QiraatSearchView.swift"
+      ],
+      "qiraat-search-field": [
+        "QiraatSearchView.swift"
+      ],
+      "qiraat-search-result-\\(result.id)": [
+        "QiraatSearchView.swift"
+      ],
+      "qiraat-sheet-close": [
+        "QiraatSheet.swift"
+      ],
+      "qiraat-sheet-empty-state": [
+        "QiraatSheet.swift"
+      ],
+      "qiraat-sheet-next": [
+        "QiraatSheetNavigator.swift"
+      ],
+      "qiraat-sheet-position": [
+        "QiraatSheetNavigator.swift"
+      ],
+      "qiraat-sheet-prev": [
+        "QiraatSheetNavigator.swift"
+      ],
+      "qiraat-show-subcategory-toggle": [
+        "ReaderSettingsView.swift"
+      ],
+      "qiraat-side-bar": [
+        "ReaderView.swift"
+      ],
+      "qiraat-side-bar-enable": [
+        "ReaderView.swift"
+      ],
+      "qiraat-side-bar-unavailable": [
+        "ReaderView.swift"
+      ],
+      "qiraat-span-heading": [
+        "RulingCard.swift",
+        "VariantCard.swift"
+      ],
+      "qiraat-sync-status": [
+        "QiraatSyncStatusView.swift"
+      ],
+      "qiraat-toggle": [
+        "QiraatControls.swift"
+      ],
+      "qiraat-usul-toggle-\\(category.code)": [
+        "ReaderSettingsView.swift"
+      ],
+      "qiraat-usul-toggle-all": [
+        "ReaderSettingsView.swift"
+      ],
+      "qiraat-variant-reader-group": [
+        "VariantCard.swift"
+      ],
+      "qiraat-variant-text": [
+        "VariantCard.swift"
+      ],
+      "qiraat-word-peek": [
+        "QiraatWordPeekView.swift"
+      ],
+      "reading-chart": [
+        "DailyReadingProgressChartCard.swift"
+      ],
+      "reading-chart-day": [
+        "DailyReadingProgressChartCard.swift"
+      ],
+      "reading-chart-metric": [
+        "DailyReadingProgressChartCard.swift"
+      ],
+      "reading-chart-range": [
+        "DailyReadingProgressChartCard.swift"
+      ],
+      "reading-chart-summary": [
+        "DailyReadingProgressChartCard.swift"
+      ],
+      "reading-page-number": [
+        "ReaderTopBar.swift"
+      ],
+      "reading-section-text": [
+        "ReaderTopBar.swift"
+      ],
+      "reading-surah-title": [
+        "ReaderTopBar.swift"
+      ],
+      "review-add-reference": [
+        "ReferenceStepView.swift"
+      ],
+      "review-apply-all-close": [
+        "ApplyAllView.swift"
+      ],
+      "review-apply-selected": [
+        "ApplyAllView.swift"
+      ],
+      "review-apply-suggestion": [
+        "EditStepView.swift"
+      ],
+      "review-approve": [
+        "ReviewWordSheet.swift"
+      ],
+      "review-builder": [
+        "FaceBuilderView.swift"
+      ],
+      "review-builder-add": [
+        "FaceBuilderView.swift"
+      ],
+      "review-builder-narrator-\\(narrator.id)": [
+        "FaceBuilderView.swift"
+      ],
+      "review-bulk-result": [
+        "ApplyAllView.swift"
+      ],
+      "review-category-\\(category.code)": [
+        "EditStepView.swift"
+      ],
+      "review-category-search": [
+        "EditStepView.swift"
+      ],
+      "review-close": [
+        "ReviewHomeView.swift"
+      ],
+      "review-continue": [
+        "ReviewHomeView.swift"
+      ],
+      "review-copy-back": [
+        "SameWordView.swift"
+      ],
+      "review-copy-confirm": [
+        "SameWordView.swift"
+      ],
+      "review-copy-preview": [
+        "SameWordView.swift"
+      ],
+      "review-edit-step": [
+        "EditStepView.swift"
+      ],
+      "review-face-\\(row.entryId)": [
+        "FacesStepView.swift"
+      ],
+      "review-face-approve-\\(row.entryId)": [
+        "FacesStepView.swift"
+      ],
+      "review-face-delete-\\(row.entryId)": [
+        "FacesStepView.swift"
+      ],
+      "review-face-flag-\\(row.entryId)": [
+        "FacesStepView.swift"
+      ],
+      "review-history-button": [
+        "ReviewPageScreen.swift"
+      ],
+      "review-history-undo-\\(tx.txid)": [
+        "ReviewHistoryView.swift"
+      ],
+      "review-home-progress": [
+        "ReviewHomeView.swift"
+      ],
+      "review-jump-button": [
+        "ReviewHomeView.swift"
+      ],
+      "review-jump-field": [
+        "ReviewHomeView.swift"
+      ],
+      "review-kind": [
+        "EditStepView.swift"
+      ],
+      "review-link-next": [
+        "ReviewPageScreen.swift"
+      ],
+      "review-narrator-\\(narrator.id)": [
+        "EditStepView.swift"
+      ],
+      "review-new-face": [
+        "FacesStepView.swift"
+      ],
+      "review-next-page": [
+        "ReviewPageScreen.swift"
+      ],
+      "review-next-unreviewed": [
+        "ReviewPageScreen.swift"
+      ],
+      "review-next-unreviewed-page": [
+        "ReviewHomeView.swift"
+      ],
+      "review-occurrence-\\(occurrence.canonicalKey)": [
+        "ApplyAllView.swift"
+      ],
+      "review-open-apply-all-\\(row.entryId)": [
+        "FacesStepView.swift"
+      ],
+      "review-open-builder": [
+        "EditStepView.swift"
+      ],
+      "review-open-same-word": [
+        "FacesStepView.swift"
+      ],
+      "review-open-verified-same-word": [
+        "FacesStepView.swift"
+      ],
+      "review-page-canvas": [
+        "ReviewPageScreen.swift"
+      ],
+      "review-page-title": [
+        "ReviewPageScreen.swift"
+      ],
+      "review-previous-page": [
+        "ReviewPageScreen.swift"
+      ],
+      "review-reader-\\(reader.id)": [
+        "EditStepView.swift"
+      ],
+      "review-reading-text": [
+        "EditStepView.swift"
+      ],
+      "review-reference-source": [
+        "ReferenceStepView.swift"
+      ],
+      "review-same-word-close": [
+        "SameWordView.swift"
+      ],
+      "review-same-word-match-\\(row.entryId)": [
+        "SameWordView.swift"
+      ],
+      "review-same-word-verified-only": [
+        "SameWordView.swift"
+      ],
+      "review-save": [
+        "ReviewWordSheet.swift"
+      ],
+      "review-save-status": [
+        "ReviewStatsBars.swift"
+      ],
+      "review-sheet-close": [
+        "ReviewWordSheet.swift"
+      ],
+      "review-sheet-next": [
+        "ReviewWordSheet.swift"
+      ],
+      "review-sheet-word": [
+        "ReviewWordSheet.swift"
+      ],
+      "review-side-placeholder": [
+        "ReviewPageScreen.swift"
+      ],
+      "review-stats-bar": [
+        "ReviewStatsBars.swift"
+      ],
+      "review-steps": [
+        "ReviewWordSheet.swift"
+      ],
+      "review-suggestion-\\(suggestion.key)": [
+        "SuggestionsView.swift"
+      ],
+      "review-suggestion-add-\\(suggestion.key)": [
+        "SuggestionsView.swift"
+      ],
+      "review-undo-delete": [
+        "FacesStepView.swift"
+      ],
+      "review-unsaved": [
+        "ReviewWordSheet.swift"
+      ],
+      "search-field": [
+        "AyahSearchView.swift"
+      ],
+      "search-mode": [
+        "AyahSearchView.swift"
+      ],
+      "search-result-\\(result.ayah.description)": [
+        "AyahSearchView.swift"
+      ],
+      "search-submit": [
+        "AyahSearchView.swift"
+      ],
+      "surah-banner-\\(option.rawValue)": [
+        "SurahBannerSettingsView.swift"
+      ],
+      "surah-progress-row-\\(progress.surahNumber)": [
+        "ReadingStatisticsCards.swift"
+      ],
+      "theme-\\(option.rawValue)": [
+        "ReaderSettingsView.swift"
+      ],
+      "usul-category-\\(category.code)": [
+        "UsulIndexView.swift"
+      ],
+      "usul-index": [
+        "UsulIndexView.swift"
+      ],
+      "usul-index-close": [
+        "UsulIndexView.swift"
+      ],
+      "usul-index-empty": [
+        "UsulIndexView.swift"
+      ],
+      "usul-place-\\(place.page)-\\(place.surah)-\\(place.ayah)-\\(place.startToken)": [
+        "UsulIndexView.swift"
+      ]
+    },
+    "appShortcutPhrases": {
+      "افتح \\(.applicationName)": [
+        "QiraatIntents.swift"
+      ],
+      "افتح \\(\\.$surah) في \\(.applicationName)": [
+        "QiraatIntents.swift"
+      ],
+      "افتح صفحة في \\(.applicationName)": [
+        "QiraatIntents.swift"
+      ],
+      "تابع القراءة في \\(.applicationName)": [
+        "QiraatIntents.swift"
+      ]
+    },
+    "debugConditionalLines": {
+      "AppEndpoints.swift#1: #if DEBUG": [
+        "AppEndpoints.swift"
+      ],
+      "AppEndpoints.swift#2: #endif": [
+        "AppEndpoints.swift"
+      ],
+      "AppEndpoints.swift#3: #if DEBUG": [
+        "AppEndpoints.swift"
+      ],
+      "AppEndpoints.swift#4: #endif": [
+        "AppEndpoints.swift"
+      ],
+      "AppEndpoints.swift#5: #if DEBUG": [
+        "AppEndpoints.swift"
+      ],
+      "AppEndpoints.swift#6: #endif": [
+        "AppEndpoints.swift"
+      ],
+      "AppEndpoints.swift#7: #if DEBUG": [
+        "AppEndpoints.swift"
+      ],
+      "AppEndpoints.swift#8: #else": [
+        "AppEndpoints.swift"
+      ],
+      "AppEndpoints.swift#9: #endif": [
+        "AppEndpoints.swift"
+      ],
+      "ApplyAllView.swift#1: #if DEBUG": [
+        "ApplyAllView.swift"
+      ],
+      "ApplyAllView.swift#2: #endif": [
+        "ApplyAllView.swift"
+      ],
+      "Arabic.swift#1: #if DEBUG": [
+        "Arabic.swift"
+      ],
+      "Arabic.swift#2: #endif": [
+        "Arabic.swift"
+      ],
+      "BackupRuntime.swift#1: #if DEBUG": [
+        "BackupRuntime.swift"
+      ],
+      "BackupRuntime.swift#2: #endif": [
+        "BackupRuntime.swift"
+      ],
+      "CanonicalReaders.swift#1: #if DEBUG": [
+        "CanonicalReaders.swift"
+      ],
+      "CanonicalReaders.swift#2: #endif": [
+        "CanonicalReaders.swift"
+      ],
+      "CloudAccount.swift#1: #if DEBUG": [
+        "CloudAccount.swift"
+      ],
+      "CloudAccount.swift#2: #endif": [
+        "CloudAccount.swift"
+      ],
+      "DeveloperDataTransfer.swift#1: #if DEBUG": [
+        "DeveloperDataTransfer.swift"
+      ],
+      "DeveloperDataTransfer.swift#2: #endif": [
+        "DeveloperDataTransfer.swift"
+      ],
+      "EditStepView.swift#1: #if DEBUG": [
+        "EditStepView.swift"
+      ],
+      "EditStepView.swift#2: #endif": [
+        "EditStepView.swift"
+      ],
+      "FaceBuilderView.swift#1: #if DEBUG": [
+        "FaceBuilderView.swift"
+      ],
+      "FaceBuilderView.swift#2: #endif": [
+        "FaceBuilderView.swift"
+      ],
+      "FaceBuilders.swift#1: #if DEBUG": [
+        "FaceBuilders.swift"
+      ],
+      "FaceBuilders.swift#2: #endif": [
+        "FaceBuilders.swift"
+      ],
+      "FacesStepView.swift#1: #if DEBUG": [
+        "FacesStepView.swift"
+      ],
+      "FacesStepView.swift#2: #endif": [
+        "FacesStepView.swift"
+      ],
+      "HistorySummary.swift#1: #if DEBUG": [
+        "HistorySummary.swift"
+      ],
+      "HistorySummary.swift#2: #endif": [
+        "HistorySummary.swift"
+      ],
+      "ICloudDatabaseSyncService.swift#1: #if DEBUG": [
+        "ICloudDatabaseSyncService.swift"
+      ],
+      "ICloudDatabaseSyncService.swift#2: #else": [
+        "ICloudDatabaseSyncService.swift"
+      ],
+      "ICloudDatabaseSyncService.swift#3: #endif": [
+        "ICloudDatabaseSyncService.swift"
+      ],
+      "ICloudDatabaseSyncService.swift#4: #if DEBUG": [
+        "ICloudDatabaseSyncService.swift"
+      ],
+      "ICloudDatabaseSyncService.swift#5: #endif": [
+        "ICloudDatabaseSyncService.swift"
+      ],
+      "ICloudDatabaseSyncService.swift#6: #if targetEnvironment(simulator)": [
+        "ICloudDatabaseSyncService.swift"
+      ],
+      "ICloudDatabaseSyncService.swift#7: #endif": [
+        "ICloudDatabaseSyncService.swift"
+      ],
+      "ICloudDatabaseSyncService.swift#8: #if DEBUG": [
+        "ICloudDatabaseSyncService.swift"
+      ],
+      "ICloudDatabaseSyncService.swift#9: #endif": [
+        "ICloudDatabaseSyncService.swift"
+      ],
+      "ICloudSyncSettingsView.swift#1: #if DEBUG": [
+        "ICloudSyncSettingsView.swift"
+      ],
+      "ICloudSyncSettingsView.swift#2: #endif": [
+        "ICloudSyncSettingsView.swift"
+      ],
+      "ICloudSyncSettingsView.swift#3: #if DEBUG": [
+        "ICloudSyncSettingsView.swift"
+      ],
+      "ICloudSyncSettingsView.swift#4: #endif": [
+        "ICloudSyncSettingsView.swift"
+      ],
+      "LaunchHooks.swift#1: #if DEBUG": [
+        "LaunchHooks.swift"
+      ],
+      "LaunchHooks.swift#2: #else": [
+        "LaunchHooks.swift"
+      ],
+      "LaunchHooks.swift#3: #endif": [
+        "LaunchHooks.swift"
+      ],
+      "MatnLibrary.swift#1: #if canImport(os)": [
+        "MatnLibrary.swift"
+      ],
+      "MatnLibrary.swift#2: #endif": [
+        "MatnLibrary.swift"
+      ],
+      "MatnLibrary.swift#3: #if canImport(os)": [
+        "MatnLibrary.swift"
+      ],
+      "MatnLibrary.swift#4: #endif": [
+        "MatnLibrary.swift"
+      ],
+      "MatnSharh.swift#1: #if canImport(os)": [
+        "MatnSharh.swift"
+      ],
+      "MatnSharh.swift#2: #endif": [
+        "MatnSharh.swift"
+      ],
+      "MatnSharh.swift#3: #if canImport(os)": [
+        "MatnSharh.swift"
+      ],
+      "MatnSharh.swift#4: #endif": [
+        "MatnSharh.swift"
+      ],
+      "MemorizationRuntime.swift#1: #if DEBUG": [
+        "MemorizationRuntime.swift"
+      ],
+      "MemorizationRuntime.swift#2: #endif": [
+        "MemorizationRuntime.swift"
+      ],
+      "MemorizationRuntime.swift#3: #if DEBUG": [
+        "MemorizationRuntime.swift"
+      ],
+      "MemorizationRuntime.swift#4: #endif": [
+        "MemorizationRuntime.swift"
+      ],
+      "MemorizationSeed.swift#1: #if DEBUG": [
+        "MemorizationSeed.swift"
+      ],
+      "MemorizationSeed.swift#2: #endif": [
+        "MemorizationSeed.swift"
+      ],
+      "MushafLibrary.swift#1: #if DEBUG": [
+        "MushafLibrary.swift"
+      ],
+      "MushafLibrary.swift#2: #endif": [
+        "MushafLibrary.swift"
+      ],
+      "MushafLibrary.swift#3: #if DEBUG": [
+        "MushafLibrary.swift"
+      ],
+      "MushafLibrary.swift#4: #endif": [
+        "MushafLibrary.swift"
+      ],
+      "MushafLibrary.swift#5: #if DEBUG": [
+        "MushafLibrary.swift"
+      ],
+      "MushafLibrary.swift#6: #endif": [
+        "MushafLibrary.swift"
+      ],
+      "MushafLibrary.swift#7: #if DEBUG": [
+        "MushafLibrary.swift"
+      ],
+      "MushafLibrary.swift#8: #endif": [
+        "MushafLibrary.swift"
+      ],
+      "MutshabehatApp.swift#1: #if DEBUG": [
+        "MutshabehatApp.swift"
+      ],
+      "MutshabehatApp.swift#2: #endif": [
+        "MutshabehatApp.swift"
+      ],
+      "MutshabehatView.swift#1: #if DEBUG": [
+        "MutshabehatView.swift"
+      ],
+      "MutshabehatView.swift#2: #else": [
+        "MutshabehatView.swift"
+      ],
+      "MutshabehatView.swift#3: #endif": [
+        "MutshabehatView.swift"
+      ],
+      "NarratorChipsView.swift#1: #if DEBUG": [
+        "NarratorChipsView.swift"
+      ],
+      "NarratorChipsView.swift#2: #endif": [
+        "NarratorChipsView.swift"
+      ],
+      "NarratorDisplay.swift#1: #if DEBUG": [
+        "NarratorDisplay.swift"
+      ],
+      "NarratorDisplay.swift#2: #endif": [
+        "NarratorDisplay.swift"
+      ],
+      "NquranMatching.swift#1: #if DEBUG": [
+        "NquranMatching.swift"
+      ],
+      "NquranMatching.swift#2: #endif": [
+        "NquranMatching.swift"
+      ],
+      "QiraatCardReview.swift#1: #if DEBUG": [
+        "QiraatCardReview.swift"
+      ],
+      "QiraatCardReview.swift#2: #endif": [
+        "QiraatCardReview.swift"
+      ],
+      "QiraatLiveSync.swift#10: #endif": [
+        "QiraatLiveSync.swift"
+      ],
+      "QiraatLiveSync.swift#1: #if DEBUG": [
+        "QiraatLiveSync.swift"
+      ],
+      "QiraatLiveSync.swift#2: #else": [
+        "QiraatLiveSync.swift"
+      ],
+      "QiraatLiveSync.swift#3: #endif": [
+        "QiraatLiveSync.swift"
+      ],
+      "QiraatLiveSync.swift#4: #if DEBUG": [
+        "QiraatLiveSync.swift"
+      ],
+      "QiraatLiveSync.swift#5: #endif": [
+        "QiraatLiveSync.swift"
+      ],
+      "QiraatLiveSync.swift#6: #if DEBUG": [
+        "QiraatLiveSync.swift"
+      ],
+      "QiraatLiveSync.swift#7: #else": [
+        "QiraatLiveSync.swift"
+      ],
+      "QiraatLiveSync.swift#8: #endif": [
+        "QiraatLiveSync.swift"
+      ],
+      "QiraatLiveSync.swift#9: #if DEBUG": [
+        "QiraatLiveSync.swift"
+      ],
+      "QiraatNotesStore.swift#1: #if DEBUG": [
+        "QiraatNotesStore.swift"
+      ],
+      "QiraatNotesStore.swift#2: #else": [
+        "QiraatNotesStore.swift"
+      ],
+      "QiraatNotesStore.swift#3: #endif": [
+        "QiraatNotesStore.swift"
+      ],
+      "QiraatReferences.swift#1: #if canImport(os)": [
+        "QiraatReferences.swift"
+      ],
+      "QiraatReferences.swift#2: #endif": [
+        "QiraatReferences.swift"
+      ],
+      "QiraatReferences.swift#3: #if canImport(os)": [
+        "QiraatReferences.swift"
+      ],
+      "QiraatReferences.swift#4: #endif": [
+        "QiraatReferences.swift"
+      ],
+      "QiraatSheet.swift#1: #if DEBUG": [
+        "QiraatSheet.swift"
+      ],
+      "QiraatSheet.swift#2: #endif": [
+        "QiraatSheet.swift"
+      ],
+      "QiraatSheet.swift#3: #if DEBUG": [
+        "QiraatSheet.swift"
+      ],
+      "QiraatSheet.swift#4: #endif": [
+        "QiraatSheet.swift"
+      ],
+      "QuranReadingDatabase.swift#1: #if DEBUG": [
+        "QuranReadingDatabase.swift"
+      ],
+      "QuranReadingDatabase.swift#2: #else": [
+        "QuranReadingDatabase.swift"
+      ],
+      "QuranReadingDatabase.swift#3: #endif": [
+        "QuranReadingDatabase.swift"
+      ],
+      "ReaderSettingsView.swift#1: #if DEBUG": [
+        "ReaderSettingsView.swift"
+      ],
+      "ReaderSettingsView.swift#2: #endif": [
+        "ReaderSettingsView.swift"
+      ],
+      "ReaderSettingsView.swift#3: #if DEBUG": [
+        "ReaderSettingsView.swift"
+      ],
+      "ReaderSettingsView.swift#4: #endif": [
+        "ReaderSettingsView.swift"
+      ],
+      "ReaderSettingsView.swift#5: #if DEBUG": [
+        "ReaderSettingsView.swift"
+      ],
+      "ReaderSettingsView.swift#6: #endif": [
+        "ReaderSettingsView.swift"
+      ],
+      "ReaderSettingsView.swift#7: #if DEBUG": [
+        "ReaderSettingsView.swift"
+      ],
+      "ReaderSettingsView.swift#8: #endif": [
+        "ReaderSettingsView.swift"
+      ],
+      "ReaderView.swift#1: #if DEBUG": [
+        "ReaderView.swift"
+      ],
+      "ReaderView.swift#2: #endif": [
+        "ReaderView.swift"
+      ],
+      "ReaderView.swift#3: #if DEBUG": [
+        "ReaderView.swift"
+      ],
+      "ReaderView.swift#4: #endif": [
+        "ReaderView.swift"
+      ],
+      "ReaderView.swift#5: #if DEBUG": [
+        "ReaderView.swift"
+      ],
+      "ReaderView.swift#6: #endif": [
+        "ReaderView.swift"
+      ],
+      "ReaderView.swift#7: #if DEBUG": [
+        "ReaderView.swift"
+      ],
+      "ReaderView.swift#8: #endif": [
+        "ReaderView.swift"
+      ],
+      "ReadingStatisticsView.swift#1: #if DEBUG": [
+        "ReadingStatisticsView.swift"
+      ],
+      "ReadingStatisticsView.swift#2: #else": [
+        "ReadingStatisticsView.swift"
+      ],
+      "ReadingStatisticsView.swift#3: #endif": [
+        "ReadingStatisticsView.swift"
+      ],
+      "ReferenceApply.swift#1: #if DEBUG": [
+        "ReferenceApply.swift"
+      ],
+      "ReferenceApply.swift#2: #endif": [
+        "ReferenceApply.swift"
+      ],
+      "ReferenceData.swift#1: #if DEBUG": [
+        "ReferenceData.swift"
+      ],
+      "ReferenceData.swift#2: #endif": [
+        "ReferenceData.swift"
+      ],
+      "ReferenceGroup.swift#1: #if DEBUG": [
+        "ReferenceGroup.swift"
+      ],
+      "ReferenceGroup.swift#2: #endif": [
+        "ReferenceGroup.swift"
+      ],
+      "ReferenceProvider.swift#1: #if DEBUG": [
+        "ReferenceProvider.swift"
+      ],
+      "ReferenceProvider.swift#2: #endif": [
+        "ReferenceProvider.swift"
+      ],
+      "ReferenceStepView.swift#1: #if DEBUG": [
+        "ReferenceStepView.swift"
+      ],
+      "ReferenceStepView.swift#2: #endif": [
+        "ReferenceStepView.swift"
+      ],
+      "ReviewAPI.swift#1: #if DEBUG": [
+        "ReviewAPI.swift"
+      ],
+      "ReviewAPI.swift#2: #endif": [
+        "ReviewAPI.swift"
+      ],
+      "ReviewDraft.swift#1: #if DEBUG": [
+        "ReviewDraft.swift"
+      ],
+      "ReviewDraft.swift#2: #endif": [
+        "ReviewDraft.swift"
+      ],
+      "ReviewEditorEntry.swift#1: #if DEBUG": [
+        "ReviewEditorEntry.swift"
+      ],
+      "ReviewEditorEntry.swift#2: #endif": [
+        "ReviewEditorEntry.swift"
+      ],
+      "ReviewEndpoint.swift#1: #if DEBUG": [
+        "ReviewEndpoint.swift"
+      ],
+      "ReviewEndpoint.swift#2: #endif": [
+        "ReviewEndpoint.swift"
+      ],
+      "ReviewError.swift#1: #if DEBUG": [
+        "ReviewError.swift"
+      ],
+      "ReviewError.swift#2: #endif": [
+        "ReviewError.swift"
+      ],
+      "ReviewHistoryView.swift#1: #if DEBUG": [
+        "ReviewHistoryView.swift"
+      ],
+      "ReviewHistoryView.swift#2: #endif": [
+        "ReviewHistoryView.swift"
+      ],
+      "ReviewHomeView.swift#1: #if DEBUG": [
+        "ReviewHomeView.swift"
+      ],
+      "ReviewHomeView.swift#2: #endif": [
+        "ReviewHomeView.swift"
+      ],
+      "ReviewHost+Library.swift#1: #if DEBUG": [
+        "ReviewHost+Library.swift"
+      ],
+      "ReviewHost+Library.swift#2: #endif": [
+        "ReviewHost+Library.swift"
+      ],
+      "ReviewHost.swift#1: #if DEBUG": [
+        "ReviewHost.swift"
+      ],
+      "ReviewHost.swift#2: #endif": [
+        "ReviewHost.swift"
+      ],
+      "ReviewModels.swift#1: #if DEBUG": [
+        "ReviewModels.swift"
+      ],
+      "ReviewModels.swift#2: #endif": [
+        "ReviewModels.swift"
+      ],
+      "ReviewNavigation.swift#1: #if DEBUG": [
+        "ReviewNavigation.swift"
+      ],
+      "ReviewNavigation.swift#2: #endif": [
+        "ReviewNavigation.swift"
+      ],
+      "ReviewPageCanvas.swift#1: #if DEBUG": [
+        "ReviewPageCanvas.swift"
+      ],
+      "ReviewPageCanvas.swift#2: #endif": [
+        "ReviewPageCanvas.swift"
+      ],
+      "ReviewPageEditing.swift#1: #if DEBUG": [
+        "ReviewPageEditing.swift"
+      ],
+      "ReviewPageEditing.swift#2: #endif": [
+        "ReviewPageEditing.swift"
+      ],
+      "ReviewPageScreen.swift#1: #if DEBUG": [
+        "ReviewPageScreen.swift"
+      ],
+      "ReviewPageScreen.swift#2: #endif": [
+        "ReviewPageScreen.swift"
+      ],
+      "ReviewQueue.swift#1: #if DEBUG": [
+        "ReviewQueue.swift"
+      ],
+      "ReviewQueue.swift#2: #endif": [
+        "ReviewQueue.swift"
+      ],
+      "ReviewStatsBars.swift#1: #if DEBUG": [
+        "ReviewStatsBars.swift"
+      ],
+      "ReviewStatsBars.swift#2: #endif": [
+        "ReviewStatsBars.swift"
+      ],
+      "ReviewStore+Bulk.swift#1: #if DEBUG": [
+        "ReviewStore+Bulk.swift"
+      ],
+      "ReviewStore+Bulk.swift#2: #endif": [
+        "ReviewStore+Bulk.swift"
+      ],
+      "ReviewStore+Editing.swift#1: #if DEBUG": [
+        "ReviewStore+Editing.swift"
+      ],
+      "ReviewStore+Editing.swift#2: #endif": [
+        "ReviewStore+Editing.swift"
+      ],
+      "ReviewStore+History.swift#1: #if DEBUG": [
+        "ReviewStore+History.swift"
+      ],
+      "ReviewStore+History.swift#2: #endif": [
+        "ReviewStore+History.swift"
+      ],
+      "ReviewStore.swift#1: #if DEBUG": [
+        "ReviewStore.swift"
+      ],
+      "ReviewStore.swift#2: #endif": [
+        "ReviewStore.swift"
+      ],
+      "ReviewWordKeys.swift#1: #if DEBUG": [
+        "ReviewWordKeys.swift"
+      ],
+      "ReviewWordKeys.swift#2: #endif": [
+        "ReviewWordKeys.swift"
+      ],
+      "ReviewWordSheet.swift#1: #if DEBUG": [
+        "ReviewWordSheet.swift"
+      ],
+      "ReviewWordSheet.swift#2: #endif": [
+        "ReviewWordSheet.swift"
+      ],
+      "SameWordView.swift#1: #if DEBUG": [
+        "SameWordView.swift"
+      ],
+      "SameWordView.swift#2: #endif": [
+        "SameWordView.swift"
+      ],
+      "ShamilMatching.swift#1: #if DEBUG": [
+        "ShamilMatching.swift"
+      ],
+      "ShamilMatching.swift#2: #endif": [
+        "ShamilMatching.swift"
+      ],
+      "StubReviewServer.swift#1: #if DEBUG": [
+        "StubReviewServer.swift"
+      ],
+      "StubReviewServer.swift#2: #endif": [
+        "StubReviewServer.swift"
+      ],
+      "StubReviewTransport.swift#1: #if DEBUG": [
+        "StubReviewTransport.swift"
+      ],
+      "StubReviewTransport.swift#2: #endif": [
+        "StubReviewTransport.swift"
+      ],
+      "SuggestionLogic.swift#1: #if DEBUG": [
+        "SuggestionLogic.swift"
+      ],
+      "SuggestionLogic.swift#2: #endif": [
+        "SuggestionLogic.swift"
+      ],
+      "SuggestionsView.swift#1: #if DEBUG": [
+        "SuggestionsView.swift"
+      ],
+      "SuggestionsView.swift#2: #endif": [
+        "SuggestionsView.swift"
+      ],
+      "WordContextIndex.swift#1: #if DEBUG": [
+        "WordContextIndex.swift"
+      ],
+      "WordContextIndex.swift#2: #endif": [
+        "WordContextIndex.swift"
+      ]
+    },
+    "environmentKeys": {
+      "QIRAAT_TEST_ISOLATION": [
+        "CloudAccount.swift",
+        "ICloudDatabaseSyncService.swift",
+        "MushafLibrary.swift",
+        "QiraatCardReview.swift",
+        "QiraatLiveSync.swift"
+      ],
+      "QIRAAT_UI_TEST_NO_ANIMATIONS": [
+        "MutshabehatApp.swift"
+      ],
+      "SIMULATOR_HOST_HOME": [
+        "ICloudDatabaseSyncService.swift"
+      ]
+    },
+    "keyConstants": {
+      "AppLanguage.storageKey = \"app:language:v1\"": [
+        "AppLanguage.swift"
+      ],
+      "BackupService.lastSuccessKey = \"backup:last-success:v1\"": [
+        "BackupService.swift"
+      ],
+      "DeveloperSettings.cardReviewKey = \"developer:card-review:v1\"": [
+        "DeveloperSettings.swift"
+      ],
+      "LandscapeView.storageKey = \"mushaf:landscapeView:v1\"": [
+        "ReaderLayout.swift"
+      ],
+      "MatnSymbolSettings.key = \"mutoon:symbols:v1\"": [
+        "MutoonView.swift"
+      ],
+      "MemorizationStore.ayahMarkerKey = \"memorization:show-ayah-marker:v1\"": [
+        "MemorizationStore.swift"
+      ],
+      "MemorizationStore.bannerMarkKey = \"memorization:show-banner-mark:v1\"": [
+        "MemorizationStore.swift"
+      ],
+      "MemorizationStore.currentFromKey = \"current_from\"": [
+        "MemorizationStore.swift"
+      ],
+      "MemorizationStore.currentToKey = \"current_to\"": [
+        "MemorizationStore.swift"
+      ],
+      "MemorizationStore.seenKey = \"milestones_seen\"": [
+        "MemorizationStore.swift"
+      ],
+      "MushafAppearance.storageKey = \"mushaf1441:theme:v1\"": [
+        "MushafAppearance.swift"
+      ],
+      "PageTurnStyle.storageKey = \"mushaf:pageTurn:v1\"": [
+        "ReaderLayout.swift"
+      ],
+      "QiraatBulkSync.lastCompletedKey = \"qiraat:bulk-sync-completed:v1\"": [
+        "QiraatBulkSync.swift"
+      ],
+      "QiraatBulkSync.lastUsedFallbackKey = \"qiraat:bulk-sync-used-fallback:v1\"": [
+        "QiraatBulkSync.swift"
+      ],
+      "QiraatFirstUseHint.storageKey = \"qiraat:first-use-hint:v1\"": [
+        "QiraatFirstUseHint.swift"
+      ],
+      "QiraatPreferences.filterKey = \"mushaf1441:qiraat-filter:v1\"": [
+        "QiraatPreferences.swift"
+      ],
+      "QiraatPreferences.hiddenUsulCategoriesKey = \"mushaf1441:qiraat-hidden-usul-categories:v1\"": [
+        "QiraatPreferences.swift"
+      ],
+      "QiraatPreferences.hidesUsulKey = \"mushaf1441:qiraat-hide-usul:v1\"": [
+        "QiraatPreferences.swift"
+      ],
+      "QiraatPreferences.layerKey = \"mushaf1441:reader-layer:v1\"": [
+        "QiraatPreferences.swift"
+      ],
+      "QiraatPreferences.showSubcategoryKey = \"mushaf1441:qiraat-show-subcategory:v1\"": [
+        "QiraatPreferences.swift"
+      ],
+      "ReadingPosition.key = \"mushaf1441:last-page:v1\"": [
+        "Navigation.swift"
+      ],
+      "ReviewEndpoint.deviceKey = \"qiraat-review-device-id\"": [
+        "ReviewEndpoint.swift"
+      ],
+      "SurahBannerStyle.storageKey = \"mushaf:surahBanner:v1\"": [
+        "SurahBannerStyle.swift"
+      ]
+    },
+    "launchArguments": {
+      "-backup-folder": [
+        "BackupRuntime.swift"
+      ],
+      "-memorization-ayah-marker": [
+        "MemorizationRuntime.swift"
+      ],
+      "-memorization-banner-mark": [
+        "MemorizationRuntime.swift"
+      ],
+      "-memorization-seed": [
+        "MemorizationRuntime.swift"
+      ],
+      "-mutoon-fixture": [
+        "MushafLibrary.swift",
+        "QiraatLiveSync.swift"
+      ],
+      "-open-add-session": [
+        "ReadingStatisticsView.swift"
+      ],
+      "-open-bookmarks": [
+        "ReaderView.swift"
+      ],
+      "-open-memorization": [
+        "ReaderView.swift"
+      ],
+      "-open-mutshabehat": [
+        "ReaderView.swift"
+      ],
+      "-open-statistics": [
+        "ReaderView.swift"
+      ],
+      "-page": [
+        "ReaderView.swift"
+      ],
+      "-qiraat-notes-fresh": [
+        "QiraatNotesStore.swift"
+      ],
+      "-qiraat-references-empty": [
+        "ReaderView.swift"
+      ],
+      "-qiraat-references-fixture": [
+        "ReaderView.swift"
+      ],
+      "-reading-fresh": [
+        "ICloudDatabaseSyncService.swift",
+        "QuranReadingDatabase.swift"
+      ],
+      "-review-stub": [
+        "ReviewEditorEntry.swift"
+      ],
+      "-review-stub needs the bundled mushaf.sqlite; refusing to use the live review API": [
+        "ReviewEditorEntry.swift"
+      ],
+      "-shm": [
+        "QiraatNotesStore.swift"
+      ],
+      "-show-chrome": [
+        "ReaderView.swift"
+      ],
+      "-wal": [
+        "QiraatNotesStore.swift"
+      ]
+    },
+    "notificationNames": {
+      "iCloudSyncStatusDidChange": [
+        "ICloudDatabaseSyncService.swift"
+      ],
+      "mutoonDidChange": [
+        "QiraatLiveSync.swift"
+      ],
+      "mutshabehatDatabaseDidUpdate": [
+        "ICloudDatabaseSyncService.swift"
+      ],
+      "qiraatDatabaseDidUpdate": [
+        "ICloudDatabaseSyncService.swift"
+      ],
+      "qiraatPageDidChange": [
+        "QiraatLiveSync.swift"
+      ],
+      "readingDatabaseDidUpdate": [
+        "ICloudDatabaseSyncService.swift"
+      ]
+    },
+    "uiTestLaunchArguments": {
+      "-AppleLanguages": [
+        "AppStoreScreenshotsUITests.swift",
+        "QiraatFeaturesUITests.swift",
+        "ReaderUITests.swift"
+      ],
+      "-AppleLocale": [
+        "AppStoreScreenshotsUITests.swift",
+        "QiraatFeaturesUITests.swift",
+        "ReaderUITests.swift"
+      ],
+      "-UIPreferredContentSizeCategoryName": [
+        "QiraatSheetAccessibilityUITests.swift",
+        "QiraatTopBarUITests.swift"
+      ],
+      "-app:language:v1": [
+        "AppStoreScreenshotsUITests.swift",
+        "MemorizationBackupUITests.swift",
+        "MemorizationProgressUITests.swift",
+        "MutoonUITests.swift",
+        "QiraatCardReviewUITests.swift",
+        "QiraatFeaturesUITests.swift",
+        "QiraatLocalizationUITests.swift",
+        "QiraatTopBarUITests.swift",
+        "QiraatUITests.swift",
+        "ReaderUITests.swift"
+      ],
+      "-backup-folder": [
+        "AppStoreScreenshotsUITests.swift",
+        "MemorizationBackupUITests.swift",
+        "MemorizationProgressUITests.swift",
+        "MutoonUITests.swift",
+        "QiraatTopBarUITests.swift"
+      ],
+      "-memorization-seed": [
+        "MemorizationBackupUITests.swift",
+        "MemorizationProgressUITests.swift",
+        "MutoonUITests.swift",
+        "QiraatTopBarUITests.swift"
+      ],
+      "-mushaf1441:last-page:v1": [
+        "AppStoreScreenshotsUITests.swift",
+        "MutoonUITests.swift",
+        "QiraatCardReviewUITests.swift",
+        "QiraatFeaturesUITests.swift",
+        "QiraatLocalizationUITests.swift",
+        "QiraatReferencesUITests.swift",
+        "QiraatSheetAccessibilityUITests.swift",
+        "QiraatTopBarUITests.swift",
+        "QiraatUITests.swift",
+        "ReaderUITests.swift",
+        "ReviewBulkUITests.swift",
+        "ReviewEditorUITests.swift"
+      ],
+      "-mushaf1441:qiraat-filter:v1": [
+        "AppStoreScreenshotsUITests.swift",
+        "QiraatCardReviewUITests.swift",
+        "QiraatFeaturesUITests.swift",
+        "QiraatLocalizationUITests.swift",
+        "QiraatReferencesUITests.swift",
+        "QiraatSheetAccessibilityUITests.swift",
+        "QiraatTopBarUITests.swift",
+        "QiraatUITests.swift"
+      ],
+      "-mushaf1441:qiraat-show-subcategory:v1": [
+        "QiraatLocalizationUITests.swift",
+        "QiraatUITests.swift"
+      ],
+      "-mushaf1441:reader-layer:v1": [
+        "AppStoreScreenshotsUITests.swift",
+        "MemorizationBackupUITests.swift",
+        "MemorizationProgressUITests.swift",
+        "MutoonUITests.swift",
+        "QiraatCardReviewUITests.swift",
+        "QiraatFeaturesUITests.swift",
+        "QiraatLocalizationUITests.swift",
+        "QiraatReferencesUITests.swift",
+        "QiraatSheetAccessibilityUITests.swift",
+        "QiraatTopBarUITests.swift",
+        "QiraatUITests.swift",
+        "ReaderUITests.swift",
+        "ReviewBulkUITests.swift",
+        "ReviewEditorUITests.swift"
+      ],
+      "-mushaf:landscapeView:v1": [
+        "QiraatUITests.swift"
+      ],
+      "-mushaf:pageTurn:v1": [
+        "ReaderUITests.swift"
+      ],
+      "-mutoon-fixture": [
+        "MutoonUITests.swift"
+      ],
+      "-open-memorization": [
+        "MemorizationBackupUITests.swift",
+        "MemorizationProgressUITests.swift"
+      ],
+      "-qiraat-notes-fresh": [
+        "AppStoreScreenshotsUITests.swift",
+        "QiraatFeaturesUITests.swift"
+      ],
+      "-qiraat-references-empty": [
+        "QiraatReferencesUITests.swift"
+      ],
+      "-qiraat-references-fixture": [
+        "QiraatReferencesUITests.swift"
+      ],
+      "-qiraat:first-use-hint:v1": [
+        "AppStoreScreenshotsUITests.swift"
+      ],
+      "-reading-fresh": [
+        "AppStoreScreenshotsUITests.swift",
+        "MutoonUITests.swift",
+        "QiraatCardReviewUITests.swift",
+        "QiraatFeaturesUITests.swift",
+        "QiraatTopBarUITests.swift",
+        "QiraatUITests.swift",
+        "ReaderUITests.swift"
+      ],
+      "-review-stub": [
+        "QiraatCardReviewUITests.swift",
+        "ReviewBulkUITests.swift",
+        "ReviewEditorUITests.swift"
+      ],
+      "-review:last-page:v1": [
+        "ReviewBulkUITests.swift",
+        "ReviewEditorUITests.swift"
+      ],
+      "-show-chrome": [
+        "QiraatUITests.swift"
+      ]
+    },
+    "userDefaultsKeys": {
+      "?autoSyncKey": [
+        "ICloudDatabaseSyncService.swift"
+      ],
+      "?bookmarkKey": [
+        "ICloudDatabaseSyncService.swift"
+      ],
+      "?importedKey(\"mutshabehat\")": [
+        "ICloudDatabaseSyncService.swift"
+      ],
+      "?importedKey(\"qiraat\")": [
+        "ICloudDatabaseSyncService.swift"
+      ],
+      "?key": [
+        "ReviewAPI.swift"
+      ],
+      "?lastSyncKey": [
+        "ICloudDatabaseSyncService.swift"
+      ],
+      "?readingDeviceIDKey": [
+        "ICloudDatabaseSyncService.swift"
+      ],
+      "app:language:v1": [
+        "AppLocalized.swift"
+      ],
+      "app:language:v1 = AppLanguage.defaultCode": [
+        "AdvancedSearchGuideView.swift",
+        "AyahSearchView.swift",
+        "CloudAccountView.swift",
+        "DailyReadingProgressChartCard.swift",
+        "ICloudSyncSettingsView.swift",
+        "MemorizationView.swift",
+        "ReaderView.swift",
+        "ReadingDayDetailView.swift"
+      ],
+      "backup:last-success:v1": [
+        "BackupService.swift"
+      ],
+      "developer:card-review:v1 = true": [
+        "ReaderSettingsView.swift",
+        "ReaderView.swift"
+      ],
+      "memorization:show-ayah-marker:v1": [
+        "MemorizationStore.swift"
+      ],
+      "memorization:show-banner-mark:v1": [
+        "MemorizationStore.swift"
+      ],
+      "mushaf1441:last-page:v1": [
+        "Navigation.swift"
+      ],
+      "mushaf1441:qiraat-filter:v1": [
+        "QiraatPreferences.swift"
+      ],
+      "mushaf1441:qiraat-hidden-usul-categories:v1": [
+        "QiraatPreferences.swift"
+      ],
+      "mushaf1441:qiraat-hide-usul:v1": [
+        "QiraatPreferences.swift"
+      ],
+      "mushaf1441:qiraat-show-subcategory:v1 = false": [
+        "ReaderSettingsView.swift",
+        "VariantCard.swift"
+      ],
+      "mushaf1441:reader-layer:v1": [
+        "QiraatPreferences.swift"
+      ],
+      "mushaf1441:theme:v1 = MushafAppearance.system.rawValue": [
+        "QiraatLegendSheet.swift",
+        "ReaderView.swift"
+      ],
+      "mushaf:autoHidesFooter = false": [
+        "ReaderView.swift"
+      ],
+      "mushaf:keepScreenAwake = true": [
+        "ReaderView.swift"
+      ],
+      "mushaf:landscapeView:v1 = LandscapeView.reading.rawValue": [
+        "ReaderSettingsView.swift",
+        "ReaderView.swift"
+      ],
+      "mushaf:pageTurn:v1 = PageTurnStyle.curl.rawValue": [
+        "ReaderSettingsView.swift",
+        "ReaderView.swift"
+      ],
+      "mushaf:surahBanner:v1": [
+        "SurahBannerStyle.swift"
+      ],
+      "mushaf:surahBanner:v1 = SurahBannerStyle.royal.rawValue": [
+        "ReaderSettingsView.swift",
+        "ReaderView.swift"
+      ],
+      "mutoon:symbols:v1 = true": [
+        "MutoonView.swift"
+      ],
+      "qiraat:bulk-sync-completed:v1": [
+        "QiraatBulkSync.swift"
+      ],
+      "qiraat:bulk-sync-used-fallback:v1": [
+        "QiraatBulkSync.swift"
+      ],
+      "qiraat:first-use-hint:v1": [
+        "ReaderView.swift"
+      ],
+      "qiraat:first-use-hint:v1 = false": [
+        "QiraatFirstUseHint.swift"
+      ],
+      "reading.chart.metric = .pages": [
+        "DailyReadingProgressChartCard.swift"
+      ],
+      "reading.chart.range = .days7": [
+        "DailyReadingProgressChartCard.swift"
+      ],
+      "review:last-page:v1 = 1": [
+        "ReviewHomeView.swift",
+        "ReviewPageScreen.swift"
+      ],
+      "review:reference-source:v1 = ReferenceSource.nquran.rawValue": [
+        "ReferenceStepView.swift"
+      ]
+    }
+  },
+  "notificationNames": [
+    "iCloudSyncStatusDidChange",
+    "mutoonDidChange",
+    "mutshabehatDatabaseDidUpdate",
+    "qiraatDatabaseDidUpdate",
+    "qiraatPageDidChange",
+    "readingDatabaseDidUpdate"
+  ],
+  "uiTestLaunchArguments": [
+    "-AppleLanguages",
+    "-AppleLocale",
+    "-UIPreferredContentSizeCategoryName",
+    "-app:language:v1",
+    "-backup-folder",
+    "-memorization-seed",
+    "-mushaf1441:last-page:v1",
+    "-mushaf1441:qiraat-filter:v1",
+    "-mushaf1441:qiraat-show-subcategory:v1",
+    "-mushaf1441:reader-layer:v1",
+    "-mushaf:landscapeView:v1",
+    "-mushaf:pageTurn:v1",
+    "-mutoon-fixture",
+    "-open-memorization",
+    "-qiraat-notes-fresh",
+    "-qiraat-references-empty",
+    "-qiraat-references-fixture",
+    "-qiraat:first-use-hint:v1",
+    "-reading-fresh",
+    "-review-stub",
+    "-review:last-page:v1",
+    "-show-chrome"
+  ],
+  "userDefaultsKeys": [
+    "?autoSyncKey",
+    "?bookmarkKey",
+    "?importedKey(\"mutshabehat\")",
+    "?importedKey(\"qiraat\")",
+    "?key",
+    "?lastSyncKey",
+    "?readingDeviceIDKey",
+    "app:language:v1",
+    "app:language:v1 = AppLanguage.defaultCode",
+    "backup:last-success:v1",
+    "developer:card-review:v1 = true",
+    "memorization:show-ayah-marker:v1",
+    "memorization:show-banner-mark:v1",
+    "mushaf1441:last-page:v1",
+    "mushaf1441:qiraat-filter:v1",
+    "mushaf1441:qiraat-hidden-usul-categories:v1",
+    "mushaf1441:qiraat-hide-usul:v1",
+    "mushaf1441:qiraat-show-subcategory:v1 = false",
+    "mushaf1441:reader-layer:v1",
+    "mushaf1441:theme:v1 = MushafAppearance.system.rawValue",
+    "mushaf:autoHidesFooter = false",
+    "mushaf:keepScreenAwake = true",
+    "mushaf:landscapeView:v1 = LandscapeView.reading.rawValue",
+    "mushaf:pageTurn:v1 = PageTurnStyle.curl.rawValue",
+    "mushaf:surahBanner:v1",
+    "mushaf:surahBanner:v1 = SurahBannerStyle.royal.rawValue",
+    "mutoon:symbols:v1 = true",
+    "qiraat:bulk-sync-completed:v1",
+    "qiraat:bulk-sync-used-fallback:v1",
+    "qiraat:first-use-hint:v1",
+    "qiraat:first-use-hint:v1 = false",
+    "reading.chart.metric = .pages",
+    "reading.chart.range = .days7",
+    "review:last-page:v1 = 1",
+    "review:reference-source:v1 = ReferenceSource.nquran.rawValue"
+  ],
+  "xcstrings": {
+    "AppShortcuts.xcstrings": {
+      "keyCount": 4,
+      "staleKeyCount": 1,
+      "translatedUnitCountByLanguage": {
+        "en": 4
+      }
+    },
+    "InfoPlist.xcstrings": {
+      "keyCount": 2,
+      "staleKeyCount": 0,
+      "translatedUnitCountByLanguage": {
+        "ar": 2,
+        "en": 2
+      }
+    },
+    "Localizable.xcstrings": {
+      "keyCount": 732,
+      "staleKeyCount": 100,
+      "translatedUnitCountByLanguage": {
+        "ar": 57,
+        "en": 671
+      }
+    }
+  }
+}
