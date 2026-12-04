@@ -1,5 +1,10 @@
 # Qiraat iOS app — changelog
 
+## 2026-12-04 — Speed: reading streaks computed ~150x faster (page turns and reading credits)
+
+- **`Reading/QuranReadingDatabase+Activity.swift`:** `recalculateStreaks(asOf:)` ran a `DateFormatter` parse and a `Calendar` day diff for every reading day in history, on the main thread, after every reading credit (`ReadingTracker.refreshStats()`). With 2 years of history that took ~65 ms on the simulator (more on an iPhone). The math is now a pure function, `streaks(sortedDayStrings:today:)`, using integer civil-day numbers: ~0.4 ms for 730 days, and `refreshStats()` went from ~65 ms to ~0.8 ms. Same SQL, same `longest_streak` metadata write, same results (including how the lenient formatter rolls dates like "02-30" over).
+- **`Tests/StreakCalculationTests.swift` (10 tests):** The original loop is kept in the test as a reference, and 3,500 generated cases (gaps, month and year ends, leap years incl. 2000/2100, unparseable strings) must match it exactly; plus database-level streak cases, the metadata write, and a < 5 ms budget for 2 years of history.
+
 ## 2026-12-04 — Speed: page turns no longer wait on the database for bookmarks
 
 - **`Reading/ReadingTracker.swift`:** `isPageBookmarked`, `isAyahBookmarked` and `bookmarkedAyahs(on:)` now read in-memory sets built by `refreshBookmarksCache()` from one `allBookmarks()` query, instead of one SQLite query per laid-out page under the reading database's lock. A page turn during a background sync or merge no longer stalls the main thread on bookmark checks. The cache is rebuilt on every bookmark change and every `reloadFromDatabase()` (restore, iCloud-folder merge, cloud apply), and the results match the old SQL exactly (page bookmarks by page; ayah bookmarks by stored page for the page overlay, by surah+ayah for the sheet).

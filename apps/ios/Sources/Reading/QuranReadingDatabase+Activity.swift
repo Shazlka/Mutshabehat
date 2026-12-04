@@ -191,47 +191,8 @@ extension QuranReadingDatabase {
 
         guard !days.isEmpty else { return (0, 0) }
 
-        let calendar = Calendar.autoupdatingCurrent
-        var streak = 0
-        var maxStreak = 0
-        var prevDate: Date? = nil
-
-        for dayStr in days {
-            guard let curDate = Self.dayFormatter.date(from: dayStr) else { continue }
-            if let prev = prevDate {
-                let diff = calendar.dateComponents([.day], from: prev, to: curDate).day ?? 0
-                if diff == 1 {
-                    streak += 1
-                } else if diff > 1 {
-                    streak = 1
-                }
-            } else {
-                streak = 1
-            }
-            maxStreak = max(maxStreak, streak)
-            prevDate = curDate
-        }
-
-        // Now determine if current streak is still active today
         let todayStr = Self.dayFormatter.string(from: date)
-        guard let lastRecordedStr = days.last,
-              let lastRecordedDate = Self.dayFormatter.date(from: lastRecordedStr),
-              let todayDate = Self.dayFormatter.date(from: todayStr) else {
-            return (0, maxStreak)
-        }
-
-        let diffFromToday = calendar.dateComponents([.day], from: lastRecordedDate, to: todayDate).day ?? 0
-        var activeStreak = 0
-        if diffFromToday <= 0 {
-            // Read today (or a clock moved back leaves the last day ahead of today)
-            activeStreak = streak
-        } else if diffFromToday == 1 {
-            // Read yesterday, today not yet finished
-            activeStreak = streak
-        } else {
-            // Missed a full calendar day
-            activeStreak = 0
-        }
+        let (activeStreak, maxStreak) = Self.streaks(sortedDayStrings: days, today: todayStr)
 
         // Store longest streak in metadata
         let metaSql = """
@@ -241,6 +202,74 @@ extension QuranReadingDatabase {
         sqlite3_exec(db, metaSql, nil, nil, nil)
 
         return (activeStreak, maxStreak)
+    }
+
+    /// Current and longest streak from ascending "yyyy-MM-dd" day strings (as `dayFormatter` writes them).
+    /// Pure integer math on civil day numbers: the distance between two local midnights equals the civil
+    /// day difference, so no DateFormatter or Calendar is needed. Strings that are not valid dates are
+    /// skipped; if the last string or `today` is not a valid date the current streak is 0.
+    nonisolated static func streaks(sortedDayStrings days: [String], today: String) -> (current: Int, longest: Int) {
+        guard !days.isEmpty else { return (0, 0) }
+
+        var streak = 0
+        var maxStreak = 0
+        var previous: Int?
+        for day in days {
+            guard let number = civilDayNumber(day) else { continue }
+            if let previous {
+                let diff = number - previous
+                if diff == 1 {
+                    streak += 1
+                } else if diff > 1 {
+                    streak = 1
+                }
+            } else {
+                streak = 1
+            }
+            maxStreak = max(maxStreak, streak)
+            previous = number
+        }
+
+        guard let last = days.last, let lastNumber = civilDayNumber(last), let todayNumber = civilDayNumber(today) else {
+            return (0, maxStreak)
+        }
+        // Read today (or a clock moved back leaves the last day ahead of today) or yesterday: still alive.
+        // A full missed calendar day ends it.
+        return (todayNumber - lastNumber <= 1 ? streak : 0, maxStreak)
+    }
+
+    /// Days since 1970-01-01 in the proleptic Gregorian calendar for "yyyy-MM-dd"; nil for anything that is
+    /// not in that exact shape or has a month or day outside 1-12 / 1-31.
+    nonisolated private static func civilDayNumber(_ text: String) -> Int? {
+        var digits = [Int](repeating: 0, count: 8)
+        var index = 0
+        var position = 0
+        for byte in text.utf8 {
+            if position == 4 || position == 7 {
+                guard byte == UInt8(ascii: "-") else { return nil }
+            } else {
+                guard byte >= UInt8(ascii: "0"), byte <= UInt8(ascii: "9"), index < 8 else { return nil }
+                digits[index] = Int(byte - UInt8(ascii: "0"))
+                index += 1
+            }
+            position += 1
+        }
+        guard position == 10, index == 8 else { return nil }
+
+        let year = digits[0] * 1000 + digits[1] * 100 + digits[2] * 10 + digits[3]
+        let month = digits[4] * 10 + digits[5]
+        let day = digits[6] * 10 + digits[7]
+        guard year >= 1, (1...12).contains(month) else { return nil }
+        // DateFormatter (non-strict) rolls "02-30" over into March, and the day-number arithmetic below does too.
+        guard (1...31).contains(day) else { return nil }
+
+        // Days from civil (Howard Hinnant): March-based years so the leap day is the year's last.
+        let shiftedYear = month <= 2 ? year - 1 : year
+        let era = shiftedYear / 400
+        let yearOfEra = shiftedYear - era * 400
+        let dayOfYear = (153 * (month > 2 ? month - 3 : month + 9) + 2) / 5 + day - 1
+        let dayOfEra = yearOfEra * 365 + yearOfEra / 4 - yearOfEra / 100 + dayOfYear
+        return era * 146_097 + dayOfEra - 719_468
     }
 
     func fetchTotalReadingDays() -> Int {
