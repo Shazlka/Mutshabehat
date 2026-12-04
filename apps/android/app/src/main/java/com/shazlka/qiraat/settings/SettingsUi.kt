@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CloudSync
+import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.History
@@ -204,6 +205,15 @@ fun SettingsScreen(
                         )
                         SettingsRowDivider()
                         SettingsNavRow(
+                            title = "مزامنة الختمة مع تطبيق iOS",
+                            subtitle = "تصدير واستيراد ودمج سجل الختمة والقراءة مع جهاز آيفون",
+                            icon = Icons.Default.Sync,
+                            iconColor = Color(0xFF2E7D32),
+                            badgeColor = Color(0xFFE8F5E9),
+                            onClick = { subScreen = SettingsSubScreen.KHATMA_SYNC },
+                        )
+                        SettingsRowDivider()
+                        SettingsNavRow(
                             title = "إحصائيات القراءة والختمة",
                             subtitle = "متابعة الصفحات، الساعات، وسجلات الأيام",
                             icon = Icons.Default.Insights,
@@ -212,12 +222,6 @@ fun SettingsScreen(
                             onClick = { subScreen = SettingsSubScreen.READING_STATS },
                         )
                         SettingsRowDivider()
-                        SettingsNavRow(
-                            title = "مزامنة الختمة مع تطبيق iOS",
-                            subtitle = "تصدير واستيراد ودمج سجل الختمة والقراءة مع جهاز آيفون",
-                            onClick = { subScreen = SettingsSubScreen.KHATMA_SYNC },
-                        )
-                        HorizontalDivider()
                         SettingsNavRow(
                             title = "الفواصل والعلامات",
                             subtitle = "${model.readingTracker.bookmarkedPages.size + model.readingTracker.bookmarkedAyahs.size} فاصلة محفوظة",
