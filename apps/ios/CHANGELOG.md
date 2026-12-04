@@ -1,5 +1,11 @@
 # Qiraat iOS app — changelog
 
+## 2026-12-04 — Main-thread freeze watchdog (Debug and Perf only)
+
+- **`Shared/PerfWatchdog.swift`, `MutshabehatApp.swift`, `PerfSignpost.swift`:** In Debug and Perf builds only (`#if DEBUG || PERF`), a background timer pings the main thread every 25 ms and logs every stall over 50 ms (time, duration, last screen, last event) to `Documents/PerfWatchdog/stalls-<date>.log`, capped at 5 MB a day and written off the main thread. Off in test-isolation runs. Finds the freezes during a normal day of use. Not compiled into Release.
+- **`scripts/release_guard.py`:** `PerfWatchdog` added to the forbidden symbols, so an App Store build that includes it fails the guard.
+- **`docs/modularization/inventory-current.json`:** Rolling contract-string snapshot that later steps are diffed against (the original stays in `baseline/`).
+
 ## 2026-12-04 — `Perf` build configuration (profiling only)
 
 - **`project.yml`:** Added a third configuration, `Perf`: Release optimisation (`-O`), the same cloud settings as Debug, a `PERF` Swift compilation condition and unstripped symbols for Instruments. Build scripts treat it as neither Debug nor Release. For on-device profiling only; never archived or uploaded. Debug and Release are unchanged.

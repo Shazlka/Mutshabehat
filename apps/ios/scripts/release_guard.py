@@ -10,7 +10,7 @@ import sqlite3
 import sys
 
 FORBIDDEN_SYMBOLS = ("qiraat-review", "Qiraat-iOS-Review", "ReviewStore", "ReviewEditorEntry", "ReviewAPI", "ReviewQueue",
-                     "URLSessionReviewTransport", "ReferenceLibrary")
+                     "URLSessionReviewTransport", "ReferenceLibrary", "PerfWatchdog")
 FORBIDDEN_DIRS = ("ReviewReference",)
 _PRINTABLE = re.compile(rb"[\x20-\x7e]{4,}")
 

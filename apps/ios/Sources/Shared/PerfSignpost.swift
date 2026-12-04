@@ -13,5 +13,8 @@ enum PerfSignpost {
 
     nonisolated static func event(_ name: StaticString) {
         signposter.emitEvent(name)
+#if DEBUG || PERF
+        PerfWatchdog.note(name)
+#endif
     }
 }

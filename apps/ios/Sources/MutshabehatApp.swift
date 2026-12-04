@@ -12,6 +12,11 @@ struct MutshabehatApp: App {
     }
 
     init() {
+#if DEBUG || PERF
+        if ProcessInfo.processInfo.environment["QIRAAT_TEST_ISOLATION"] != "1" {
+            PerfWatchdog.start()
+        }
+#endif
 #if DEBUG
         // The iPad UI tests set this: the simulator's keyboard hide animation sometimes never reports completion
         // to the test runner, which then waits minutes for an idle app that is in fact idle. DEBUG builds only.
