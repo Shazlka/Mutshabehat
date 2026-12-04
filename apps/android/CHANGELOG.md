@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-04 — Parity Task 1: shared design tokens (colours, motion, hit target)
+
+- New `design-tokens/tokens.json` (values copied from iOS `Design/AppColors.swift`), generator `scripts/gen_tokens.py` writes `ui/Tokens.kt`; `python3 scripts/gen_tokens.py --check` fails if `Tokens.kt` or the iOS source drifts from the JSON. No screen uses the tokens yet and iOS code is unchanged. Test: `TokensTest` (not yet run: this cloud session has no Android SDK, run `./gradlew testDebugUnitTest` on the Mac). Done by Claude directly. Plan: `docs/superpowers/plans/2026-12-04-android-ios-ui-parity.md`.
+
 ## 2026-12-04 — Qiraat Base: this app and iOS now share one baseline branch
 
 - `qiraat/base` (tag `qiraat-baseline-2026-12-04`) holds this app's v14-parity source together with the iOS speed work. Start future work from it. 149 unit tests and the debug build pass. Handoff: `apps/ios/HANDOFF.md`, top section.
