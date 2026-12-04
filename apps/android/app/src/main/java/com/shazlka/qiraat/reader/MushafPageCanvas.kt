@@ -1,13 +1,20 @@
 package com.shazlka.qiraat.reader
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffColorFilter
 import android.graphics.RectF
-import android.view.View
+import android.graphics.Typeface
 import android.view.GestureDetector
+import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
+import android.view.View
 import android.view.ViewConfiguration
 import androidx.compose.ui.graphics.toArgb
 import com.shazlka.qiraat.core.AyahKey
@@ -26,8 +33,15 @@ import com.shazlka.qiraat.core.QiraatUnderline
 import com.shazlka.qiraat.core.WordMarks
 import com.shazlka.qiraat.memorization.MemorizationStatus
 import com.shazlka.qiraat.settings.MushafAppearance
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import java.lang.ref.WeakReference
 import kotlin.math.abs
 import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
 
 class MushafPageCanvas(context: Context) : View(context) {
     init {
@@ -72,7 +86,7 @@ class MushafPageCanvas(context: Context) : View(context) {
         override fun onDown(e: MotionEvent): Boolean = true
         override fun onSingleTapUp(e: MotionEvent): Boolean {
             val word = currentLayout?.wordAt(Point(e.x, e.y))
-            if (word != null) {
+            if (word != null && onWordTap != null) {
                 onWordTap?.invoke(word)
             } else {
                 onPageTap?.invoke()
@@ -80,7 +94,12 @@ class MushafPageCanvas(context: Context) : View(context) {
             return true
         }
         override fun onLongPress(e: MotionEvent) {
-            currentLayout?.wordAt(Point(e.x, e.y))?.let { onWordLongPress?.invoke(it) }
+            if (!isDragging) {
+                currentLayout?.wordAt(Point(e.x, e.y))?.let { word ->
+                    performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                    onWordLongPress?.invoke(word)
+                }
+            }
         }
     })
 
@@ -176,7 +195,17 @@ class MushafPageCanvas(context: Context) : View(context) {
                     canvas.restore()
                     wordMarks?.let { drawMarks(canvas, box.frame, it, layout.fontSize) }
                 }
-                is LaidOutLineContent.SurahHeader -> drawSurahHeader(canvas, content.surah, line.rect, layout.fontSize, currentPaperColor)
+                is LaidOutLineContent.SurahHeader -> drawSurahHeader(
+                    canvas = canvas,
+                    surah = content.surah,
+                    rect = line.rect,
+                    fontSize = layout.fontSize,
+                    paperColor = currentPaperColor,
+                    isDark = isDark,
+                    goldColor = baseGold.toArgb(),
+                    brownColor = baseBrown.toArgb(),
+                    inkColor = defaultInkArgb,
+                )
                 LaidOutLineContent.Basmala -> drawBasmala(canvas, line.rect, layout.fontSize, fonts)
                 LaidOutLineContent.Empty -> Unit
             }
@@ -203,6 +232,10 @@ class MushafPageCanvas(context: Context) : View(context) {
                     if (dx > touchSlop || dy > touchSlop) {
                         isDragging = true
                         parent?.requestDisallowInterceptTouchEvent(false)
+                        val cancelEvent = MotionEvent.obtain(event)
+                        cancelEvent.action = MotionEvent.ACTION_CANCEL
+                        gestures.onTouchEvent(cancelEvent)
+                        cancelEvent.recycle()
                         return false
                     }
                 } else {
@@ -284,63 +317,396 @@ class MushafPageCanvas(context: Context) : View(context) {
 
     private fun parseColor(hex: String) = runCatching { Color.parseColor(hex) }.getOrDefault(Color.GRAY)
 
-    private fun drawSurahHeader(canvas: Canvas, surah: Int, rect: Rect, fontSize: Float, paperColor: Int) {
-        val outerInset = fontSize * 0.08f
-        val banner = RectF(rect.left + outerInset, rect.top + outerInset, rect.right - outerInset, rect.bottom - outerInset)
-        val cornerRadius = banner.height() * 0.18f
+    private fun getUthmanicTypeface(): Typeface? {
+        QcfFontStore.cachedUthmanicHafsTypeface()?.let { return it }
+        requestUthmanicTypefaceAsync(context, this)
+        return null
+    }
 
-        // Outer rounded border
-        val outerStroke = max(1.4f, width * 0.003f)
-        linePaint.strokeWidth = outerStroke
-        linePaint.style = Paint.Style.STROKE
-        canvas.drawRoundRect(banner, cornerRadius, cornerRadius, linePaint)
+    private class BannerParts(
+        val leftWing: Bitmap,
+        val rightWing: Bitmap,
+        val midLine: Bitmap,
+    )
 
-        // Inner rounded border
-        val innerInsetX = outerStroke * 2.2f
-        val innerInsetY = outerStroke * 2.0f
-        val innerBanner = RectF(banner.left + innerInsetX, banner.top + innerInsetY, banner.right - innerInsetX, banner.bottom - innerInsetY)
-        linePaint.strokeWidth = max(0.8f, outerStroke * 0.6f)
-        canvas.drawRoundRect(innerBanner, cornerRadius * 0.7f, cornerRadius * 0.7f, linePaint)
+    internal data class BannerSliceBounds(
+        val wingWidth: Int,
+        val rightWingStart: Int,
+        val midX: Int,
+        val midWidth: Int,
+    )
 
-        // Surah title
-        val title = "سُورَةُ ${surahNames[surah] ?: surah}"
-        decorationPaint.textSize = fontSize * 0.66f
-        val textWidth = decorationPaint.measureText(title)
-        val textPad = fontSize * 0.45f
-        val cartoucheWidth = max(banner.width() * 0.45f, textWidth + textPad * 2)
-        val cartouche = RectF(
-            banner.centerX() - cartoucheWidth / 2f,
-            innerBanner.top + 1f,
-            banner.centerX() + cartoucheWidth / 2f,
-            innerBanner.bottom - 1f,
+    companion object {
+        private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        private val assetLock = Any()
+
+        @Volatile
+        private var cachedBannerParts: BannerParts? = null
+
+        @Volatile
+        private var bannerLoadStarted: Boolean = false
+
+        @Volatile
+        private var uthmanicLoadStarted: Boolean = false
+
+        private val pendingBannerViews = mutableListOf<WeakReference<View>>()
+        private val pendingUthmanicViews = mutableListOf<WeakReference<View>>()
+
+        internal val canonicalSurahTitles: Map<Int, String> = mapOf(
+            1 to "الفَاتِحَةِ",
+            2 to "البَقَرَةِ",
+            3 to "آلِ عِمْرَانَ",
+            4 to "النِّسَاءِ",
+            5 to "المَائِدَةِ",
+            6 to "الأَنْعَامِ",
+            7 to "الأَعْرَافِ",
+            8 to "الأَنْفَالِ",
+            9 to "التَّوْبَةِ",
+            10 to "يُونُسَ",
+            11 to "هُودٍ",
+            12 to "يُوسُفَ",
+            13 to "الرَّعْدِ",
+            14 to "إِبْرَاهِيمَ",
+            15 to "الحِجْرِ",
+            16 to "النَّحْلِ",
+            17 to "الإِسْرَاءِ",
+            18 to "الكَهْفِ",
+            19 to "مَرْيَمَ",
+            20 to "طه",
+            21 to "الأَنْبِيَاءِ",
+            22 to "الحَجِّ",
+            23 to "المُؤْمِنُونَ",
+            24 to "النُّورِ",
+            25 to "الفُرْقَانِ",
+            26 to "الشُّعَرَاءِ",
+            27 to "النَّمْلِ",
+            28 to "القَصَصِ",
+            29 to "العَنْكَبُوتِ",
+            30 to "الرُّومِ",
+            31 to "لُقْمَانَ",
+            32 to "السَّجْدَةِ",
+            33 to "الأَحْزَابِ",
+            34 to "سَبَإٍ",
+            35 to "فَاطِرٍ",
+            36 to "يس",
+            37 to "الصَّافَّاتِ",
+            38 to "ص",
+            39 to "الزُّمَرِ",
+            40 to "غَافِرٍ",
+            41 to "فُصِّلَتْ",
+            42 to "الشُّورَى",
+            43 to "الزُّخْرُفِ",
+            44 to "الدُّخَانِ",
+            45 to "الجَاثِيَةِ",
+            46 to "الأَحْقَافِ",
+            47 to "مُحَمَّدٍ",
+            48 to "الفَتْحِ",
+            49 to "الحُجُرَاتِ",
+            50 to "ق",
+            51 to "الذَّارِيَاتِ",
+            52 to "الطُّورِ",
+            53 to "النَّجْمِ",
+            54 to "القَمَرِ",
+            55 to "الرَّحْمَٰنِ",
+            56 to "الوَاقِعَةِ",
+            57 to "الحَدِيدِ",
+            58 to "المُجَادَلَةِ",
+            59 to "الحَشْرِ",
+            60 to "المُمْتَحَنَةِ",
+            61 to "الصَّفِّ",
+            62 to "الجُمُعَةِ",
+            63 to "المُنَافِقُونَ",
+            64 to "التَّغَابُنِ",
+            65 to "الطَّلَاقِ",
+            66 to "التَّحْرِيمِ",
+            67 to "المُلْكِ",
+            68 to "القَلَمِ",
+            69 to "الحَاقَّةِ",
+            70 to "المَعَارِجِ",
+            71 to "نُوحٍ",
+            72 to "الجِنِّ",
+            73 to "المُزَّمِّلِ",
+            74 to "المُدَّثِّرِ",
+            75 to "القِيَامَةِ",
+            76 to "الإِنْسَانِ",
+            77 to "المُرْسَلَاتِ",
+            78 to "النَّبَإِ",
+            79 to "النَّازِعَاتِ",
+            80 to "عَبَسَ",
+            81 to "التَّكْوِيرِ",
+            82 to "الانْفِطَارِ",
+            83 to "المُطَفِّفِينَ",
+            84 to "الانْشِقَاقِ",
+            85 to "البُرُوجِ",
+            86 to "الطَّارِقِ",
+            87 to "الأَعْلَى",
+            88 to "الغَاشِيَةِ",
+            89 to "الفَجْرِ",
+            90 to "البَلَدِ",
+            91 to "الشَّمْسِ",
+            92 to "اللَّيْلِ",
+            93 to "الضُّحَى",
+            94 to "الشَّرْحِ",
+            95 to "التِّينِ",
+            96 to "العَلَقِ",
+            97 to "القَدْرِ",
+            98 to "البَيِّنَةِ",
+            99 to "الزَّلْزَلَةِ",
+            100 to "العَادِيَاتِ",
+            101 to "القَارِعَةِ",
+            102 to "التَّكَاثُرِ",
+            103 to "العَصْرِ",
+            104 to "الهُمَزَةِ",
+            105 to "الفِيلِ",
+            106 to "قُرَيْشٍ",
+            107 to "المَاعُونِ",
+            108 to "الكَوْثَرِ",
+            109 to "الكَافِرُونَ",
+            110 to "النَّصْرِ",
+            111 to "المَسَدِ",
+            112 to "الإِخْلَاصِ",
+            113 to "الفَلَقِ",
+            114 to "النَّاسِ",
         )
 
-        // Side decoration lines (flanking the cartouche, never passing through the text)
-        val lineY = banner.centerY()
-        val lineLeftEnd = cartouche.left - fontSize * 0.2f
-        val lineRightStart = cartouche.right + fontSize * 0.2f
-        val lineMargin = fontSize * 0.35f
-        if (lineLeftEnd > innerBanner.left + lineMargin) {
-            canvas.drawLine(innerBanner.left + lineMargin, lineY, lineLeftEnd, lineY, linePaint)
-            canvas.drawCircle(lineLeftEnd, lineY, max(1.5f, fontSize * 0.04f), linePaint)
-        }
-        if (lineRightStart < innerBanner.right - lineMargin) {
-            canvas.drawLine(lineRightStart, lineY, innerBanner.right - lineMargin, lineY, linePaint)
-            canvas.drawCircle(lineRightStart, lineY, max(1.5f, fontSize * 0.04f), linePaint)
+        internal fun computeBannerSliceBounds(width: Int, height: Int): BannerSliceBounds? {
+            if (width < 4 || height <= 0) return null
+            val scale = height / 60f
+            val wingPx = (180f * scale).roundToInt().coerceAtMost(width / 2)
+            if (wingPx <= 0) return null
+            val midX = (220f * scale).roundToInt().coerceIn(0, width - 2)
+            val midW = max(2, (20f * scale).roundToInt()).coerceAtMost(width - midX)
+            if (midW <= 0) return null
+            return BannerSliceBounds(
+                wingWidth = wingPx,
+                rightWingStart = width - wingPx,
+                midX = midX,
+                midWidth = midW,
+            )
         }
 
-        // Cartouche: filled with opaque paper background and stroked with gold border
+        internal fun formatSurahBannerTitle(
+            surah: Int,
+            surahNames: Map<Int, String>,
+            useCanonical: Boolean = true,
+        ): String {
+            val rawName = if (useCanonical) {
+                canonicalSurahTitles[surah] ?: surahNames[surah] ?: surah.toString()
+            } else {
+                surahNames[surah] ?: canonicalSurahTitles[surah] ?: surah.toString()
+            }
+            return if (rawName.startsWith("سورة") || rawName.startsWith("سُورَة")) {
+                rawName
+            } else {
+                "سُورَةُ $rawName"
+            }
+        }
+
+        private fun getBannerParts(context: Context, view: View): BannerParts? {
+            cachedBannerParts?.let { return it }
+            val shouldStart = synchronized(assetLock) {
+                cachedBannerParts?.let { return it }
+                if (bannerLoadStarted) {
+                    pendingBannerViews.add(WeakReference(view))
+                    false
+                } else {
+                    bannerLoadStarted = true
+                    pendingBannerViews.add(WeakReference(view))
+                    true
+                }
+            }
+            if (shouldStart) {
+                val appContext = context.applicationContext
+                ioScope.launch {
+                    val loaded = runCatching {
+                        appContext.assets.open("SurahBannerTemplate.png").use { stream ->
+                            val bmp = BitmapFactory.decodeStream(stream) ?: return@use null
+                            val bounds = computeBannerSliceBounds(bmp.width, bmp.height) ?: return@use null
+                            val leftWing = Bitmap.createBitmap(bmp, 0, 0, bounds.wingWidth, bmp.height)
+                            val rightWing = Bitmap.createBitmap(bmp, bounds.rightWingStart, 0, bounds.wingWidth, bmp.height)
+                            val midLine = Bitmap.createBitmap(bmp, bounds.midX, 0, bounds.midWidth, bmp.height)
+                            BannerParts(leftWing, rightWing, midLine)
+                        }
+                    }.getOrNull()
+                    val viewsToNotify = synchronized(assetLock) {
+                        cachedBannerParts = loaded
+                        val snapshot = pendingBannerViews.toList()
+                        pendingBannerViews.clear()
+                        snapshot
+                    }
+                    if (loaded != null) {
+                        viewsToNotify.forEach { it.get()?.postInvalidate() }
+                    }
+                }
+            }
+            return cachedBannerParts
+        }
+
+        private fun requestUthmanicTypefaceAsync(context: Context, view: View) {
+            val shouldStart = synchronized(assetLock) {
+                if (QcfFontStore.cachedUthmanicHafsTypeface() != null) return
+                pendingUthmanicViews.add(WeakReference(view))
+                if (uthmanicLoadStarted) {
+                    false
+                } else {
+                    uthmanicLoadStarted = true
+                    true
+                }
+            }
+            if (shouldStart) {
+                val appContext = context.applicationContext
+                ioScope.launch {
+                    val loaded = runCatching {
+                        QcfFontStore.uthmanicHafsTypeface(appContext.assets)
+                    }.getOrNull()
+                    val viewsToNotify = synchronized(assetLock) {
+                        val snapshot = pendingUthmanicViews.toList()
+                        pendingUthmanicViews.clear()
+                        snapshot
+                    }
+                    if (loaded != null) {
+                        viewsToNotify.forEach { it.get()?.postInvalidate() }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun drawSurahHeader(
+        canvas: Canvas,
+        surah: Int,
+        rect: Rect,
+        fontSize: Float,
+        paperColor: Int,
+        isDark: Boolean,
+        goldColor: Int,
+        brownColor: Int,
+        inkColor: Int,
+    ) {
+        val insetX = max(2f, width * 0.008f)
+        val insetY = max(1.5f, rect.height * 0.08f)
+        val frame = RectF(
+            rect.left + insetX,
+            rect.top + insetY,
+            rect.right - insetX,
+            rect.bottom - insetY,
+        )
+        val strokeColor = if (isDark) goldColor else brownColor
+
         markPaint.style = Paint.Style.FILL
         markPaint.color = paperColor
-        val cartoucheRadius = cartouche.height() * 0.35f
-        canvas.drawRoundRect(cartouche, cartoucheRadius, cartoucheRadius, markPaint)
-        linePaint.strokeWidth = max(1f, outerStroke * 0.85f)
-        canvas.drawRoundRect(cartouche, cartoucheRadius, cartoucheRadius, linePaint)
+        canvas.drawRect(frame, markPaint)
 
-        // Centred title text
+        val parts = getBannerParts(context, this)
+        if (parts != null) {
+            val wingWidth = frame.height() * 3.0f
+            val leftWingRect = RectF(frame.left, frame.top, frame.left + wingWidth, frame.bottom)
+            val rightWingRect = RectF(frame.right - wingWidth, frame.top, frame.right, frame.bottom)
+            val midRect = RectF(leftWingRect.right, frame.top, max(leftWingRect.right, rightWingRect.left), frame.bottom)
+
+            val tintPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+                colorFilter = PorterDuffColorFilter(strokeColor, PorterDuff.Mode.SRC_IN)
+            }
+            canvas.drawBitmap(parts.leftWing, null, leftWingRect, tintPaint)
+            canvas.drawBitmap(parts.rightWing, null, rightWingRect, tintPaint)
+            if (midRect.width() > 0f) {
+                canvas.drawBitmap(parts.midLine, null, midRect, tintPaint)
+            }
+
+            val rightOvalCenterX = frame.right - frame.height() * 1.9833333f
+            drawHeaderNumber(canvas, surah, rightOvalCenterX, frame, inkColor)
+
+            val ayahCount = surahAyahCounts[surah] ?: 0
+            val leftOvalCenterX = frame.left + frame.height() * 1.95f
+            drawHeaderNumber(canvas, ayahCount, leftOvalCenterX, frame, inkColor)
+
+            val titleStr = formatSurahBannerTitle(surah, surahNames, useCanonical = true)
+            val cartoucheMidX = frame.centerX()
+            val maxCartoucheWidth = max(80f, rightWingRect.left - leftWingRect.right) * 0.88f
+            val targetWidth = 0.82f * maxCartoucheWidth
+            val baseSize = frame.height() * 0.52f
+
+            val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = inkColor
+                textAlign = Paint.Align.CENTER
+                typeface = getUthmanicTypeface() ?: Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                textSize = baseSize
+            }
+            val initialWidth = titlePaint.measureText(titleStr)
+            if (initialWidth > maxCartoucheWidth && initialWidth > 0f) {
+                titlePaint.textSize = max(frame.height() * 0.34f, baseSize * (maxCartoucheWidth / initialWidth))
+            } else if (initialWidth < targetWidth && initialWidth > 0f) {
+                titlePaint.textSize = min(frame.height() * 0.58f, baseSize * (targetWidth / initialWidth))
+            }
+
+            val metrics = titlePaint.fontMetrics
+            val baseline = frame.centerY() - (metrics.ascent + metrics.descent) / 2f
+            canvas.drawText(titleStr, cartoucheMidX, baseline, titlePaint)
+        } else {
+            drawFallbackSurahHeader(canvas, surah, frame, fontSize, strokeColor, inkColor, paperColor)
+        }
+    }
+
+    private fun drawHeaderNumber(canvas: Canvas, value: Int, centerX: Float, frame: RectF, color: Int) {
+        val text = toArabicDigits(value)
+        val maxWidth = frame.height() * 0.5f
+        val fontSize = frame.height() * 0.5f
+        val numPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            this.color = color
+            textAlign = Paint.Align.CENTER
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            textSize = fontSize
+        }
+        val measuredWidth = numPaint.measureText(text)
+        if (measuredWidth > maxWidth && measuredWidth > 0f) {
+            numPaint.textSize = fontSize * (maxWidth / measuredWidth)
+        }
+        val metrics = numPaint.fontMetrics
+        val baseline = frame.centerY() - (metrics.ascent + metrics.descent) / 2f
+        canvas.drawText(text, centerX, baseline, numPaint)
+    }
+
+    private fun drawFallbackSurahHeader(
+        canvas: Canvas,
+        surah: Int,
+        frame: RectF,
+        fontSize: Float,
+        strokeColor: Int,
+        titleColor: Int,
+        paperColor: Int,
+    ) {
+        val cornerRadius = frame.height() * 0.22f
+        markPaint.style = Paint.Style.FILL
+        markPaint.color = paperColor
+        canvas.drawRoundRect(frame, cornerRadius, cornerRadius, markPaint)
+
+        val outerStroke = max(1.5f, width * 0.0035f)
+        linePaint.strokeWidth = outerStroke
+        linePaint.style = Paint.Style.STROKE
+        linePaint.color = strokeColor
+        canvas.drawRoundRect(frame, cornerRadius, cornerRadius, linePaint)
+
+        val title = formatSurahBannerTitle(surah, surahNames, useCanonical = false)
+        decorationPaint.typeface = getUthmanicTypeface() ?: Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        decorationPaint.textSize = 0.65f * fontSize
+        decorationPaint.color = titleColor
         val metrics = decorationPaint.fontMetrics
-        val baseline = banner.centerY() - (metrics.ascent + metrics.descent) / 2
-        canvas.drawText(title, banner.centerX(), baseline, decorationPaint)
+        val baseline = frame.centerY() - (metrics.ascent + metrics.descent) / 2f
+        canvas.drawText(title, frame.centerX(), baseline, decorationPaint)
+    }
+
+    private fun drawIslamicDiamond(canvas: Canvas, cx: Float, cy: Float, size: Float, paint: Paint) {
+        val path = Path().apply {
+            moveTo(cx, cy - size)
+            lineTo(cx + size, cy)
+            lineTo(cx, cy + size)
+            lineTo(cx - size, cy)
+            close()
+        }
+        val origStyle = paint.style
+        paint.style = Paint.Style.FILL
+        canvas.drawPath(path, paint)
+        paint.style = origStyle
     }
 
     private fun drawBasmala(canvas: Canvas, rect: Rect, fontSize: Float, fonts: QcfFontStore) {

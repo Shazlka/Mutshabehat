@@ -6,6 +6,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -106,6 +107,11 @@ fun QiraatWordSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onDismiss
+                    )
                     .padding(horizontal = 16.dp)
                     .padding(bottom = 32.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -133,7 +139,13 @@ fun QiraatWordSheet(
 
                 // Word Header: Surah, Ayah & Word Info on Right, Word Glyph on Left
                 Surface(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = onDismiss
+                        ),
                     shape = RoundedCornerShape(12.dp),
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
@@ -213,7 +225,8 @@ fun QiraatWordSheet(
                             catalog = catalog,
                             filter = filter,
                             references = referenceStore?.references(variant).orEmpty(),
-                            uthmanicFont = uthmanicFont
+                            uthmanicFont = uthmanicFont,
+                            onClick = onDismiss,
                         )
                     }
                 }
@@ -232,7 +245,8 @@ fun QiraatWordSheet(
                             ruling = ruling,
                             catalog = catalog,
                             filter = filter,
-                            uthmanicFont = uthmanicFont
+                            uthmanicFont = uthmanicFont,
+                            onClick = onDismiss,
                         )
                     }
                 }
@@ -264,7 +278,8 @@ fun VariantCard(
     catalog: QiraatCatalog,
     filter: QiraatFilter,
     references: List<QiraatReference>,
-    uthmanicFont: FontFamily
+    uthmanicFont: FontFamily,
+    onClick: (() -> Unit)? = null,
 ) {
     val performanceOnly = variant.isPerformanceOnly && variant.performanceNote != null
     val text = variant.uthmaniText ?: if (performanceOnly) variant.hafsText else variant.variantText
@@ -278,7 +293,19 @@ fun VariantCard(
     }
 
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(
+                if (onClick != null) {
+                    Modifier.clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onClick
+                    )
+                } else {
+                    Modifier
+                }
+            ),
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
@@ -378,7 +405,8 @@ fun RulingCard(
     ruling: QiraatRuling,
     catalog: QiraatCatalog,
     filter: QiraatFilter,
-    uthmanicFont: FontFamily
+    uthmanicFont: FontFamily,
+    onClick: (() -> Unit)? = null,
 ) {
     val categoryColor = hexColor(ruling.color)
     val distinct = distinctRulingText(
@@ -391,7 +419,19 @@ fun RulingCard(
     }
 
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(
+                if (onClick != null) {
+                    Modifier.clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onClick
+                    )
+                } else {
+                    Modifier
+                }
+            ),
         shape = RoundedCornerShape(16.dp),
         color = categoryColor.copy(alpha = 0.06f),
         border = BorderStroke(1.dp, categoryColor)
