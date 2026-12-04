@@ -1,5 +1,10 @@
 # Qiraat iOS app — changelog
 
+## 2026-12-04 — Characterization tests before the speed work
+
+- **`Tests/Characterization*Tests.swift` (15 tests):** Pin today's behavior that the speed fixes will touch: cloud-sync debounce, replacement, per-dataset scheduling, the 2 s default delay and the flush; khatma celebration once per completion; day-detail totals and order; page-turn dwell/stat/sync ordering; the last-page key surviving a restart; bookmark toggle, newest-first order and reload; memorization totals, streak, history and goal progress on seeded data. All pass 3 times in a row on the unchanged code; breaking the sync debounce on purpose fails 3 of the 5 sync tests.
+- **`docs/modularization/DEVICE_SMOKE.md`:** Manual device checklist for what unit tests can't reach (sign-in rebuild, backup file picker, flush on background, statistics swipe threshold).
+
 ## 2026-12-04 — Main-thread freeze watchdog (Debug and Perf only)
 
 - **`Shared/PerfWatchdog.swift`, `MutshabehatApp.swift`, `PerfSignpost.swift`:** In Debug and Perf builds only (`#if DEBUG || PERF`), a background timer pings the main thread every 25 ms and logs every stall over 50 ms (time, duration, last screen, last event) to `Documents/PerfWatchdog/stalls-<date>.log`, capped at 5 MB a day and written off the main thread. Off in test-isolation runs. Finds the freezes during a normal day of use. Not compiled into Release.
