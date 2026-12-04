@@ -177,7 +177,7 @@ public struct WeeklyDayStatus: Identifiable, Hashable, Sendable {
     }
 }
 
-public struct ReadingStatsOverview: Sendable {
+public struct ReadingStatsOverview: Equatable, Sendable {
     public let currentKhatma: KhatmaRecord
     public let currentStreak: Int
     public let longestStreak: Int

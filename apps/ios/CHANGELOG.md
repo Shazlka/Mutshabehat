@@ -1,5 +1,9 @@
 # Qiraat iOS app — changelog
 
+## 2026-12-04 — Reading Statistics opens and scrolls without rebuilding every surah
+
+- Reading Statistics now builds surah rows lazily and stops recomputing filters and the reading position on every render, fixing 0.5 s freezes on open and after sync.
+
 ## 2026-12-04 — Speed: cloud sync snapshot work moved off the main actor
 
 - **`Cloud/CloudAccount.swift`:** Reading/memorization capture plus fingerprints, final fingerprints, guest capture, and compressed snapshot-cache reads/writes now run in awaited utility-priority detached tasks. The locked change re-checks and SQLite applies remain adjacent on the main actor. File stamps now describe the snapshot actually synced, so a local write during upload cannot be hidden by the next unchanged-cloud fast path.

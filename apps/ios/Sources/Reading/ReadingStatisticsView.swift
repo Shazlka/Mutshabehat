@@ -17,6 +17,9 @@ struct ReadingStatisticsView: View {
     @State private var overview: ReadingStatsOverview? = nil
     @State private var weeklyDays: [WeeklyDayStatus] = []
     @State private var recentDays: [ReadingDayRecord] = []
+    @State private var filteredSurahs: [SurahProgress] = []
+    @State private var surahCounts = SurahProgressCounts()
+    @State private var currentPosition: CurrentReadingPosition? = nil
     @State private var selectedFilter: SurahProgressFilter = .all
     @State private var searchText: String = ""
     @State private var selectedDayForDetail: SelectedReadingDay? = nil
@@ -27,69 +30,25 @@ struct ReadingStatisticsView: View {
     @State private var showingAddSessionSheet: Bool = false
 #endif
 
-    private var currentPositionPage: Int {
-        ReadingPosition().page
-    }
-
-    private var currentPositionSurah: Surah? {
-        guard let p = library.page(currentPositionPage),
-              let firstWord = p.lines.first?.words.first else {
-            return library.surahs.first
-        }
-        return library.surahs.first { $0.number == firstWord.ayahKey.surah }
-    }
-
-    private var currentPositionAyah: Int {
-        guard let p = library.page(currentPositionPage),
-              let firstWord = p.lines.first?.words.first else {
-            return 1
-        }
-        return firstWord.ayahKey.ayah
-    }
-
-    private var filteredSurahs: [SurahProgress] {
-        surahsProgress.filter { item in
-            // 1. Text Search Filter
-            let matchesSearch: Bool
-            if searchText.trimmingCharacters(in: .whitespaces).isEmpty {
-                matchesSearch = true
-            } else {
-                let q = searchText.trimmingCharacters(in: .whitespaces)
-                matchesSearch = item.surahName.localizedCaseInsensitiveContains(q) || "\(item.surahNumber)" == q
-            }
-            guard matchesSearch else { return false }
-
-            // 2. Category Filter (All, Remaining, Completed, Started)
-            switch selectedFilter {
-            case .all:
-                return true
-            case .remaining:
-                return !item.isCompleted
-            case .completed:
-                return item.isCompleted
-            case .started:
-                return item.isStarted
-            }
-        }
-    }
-
     var body: some View {
         ScrollView {
-            VStack(spacing: 20) {
+            LazyVStack(spacing: 8) {
                 if let stats = overview {
                     // 1. The current khatma and the lifetime figures, in one section
                     KhatmaSummaryCard(stats: stats)
+                        .padding(.bottom, 12)
 
                     // 3. Continue Reading Banner
-                    if let surah = currentPositionSurah {
+                    if let position = currentPosition, let surah = position.surah {
                         ContinueReadingBanner(
                             surahName: surah.name,
-                            ayahNumber: currentPositionAyah,
-                            pageNumber: currentPositionPage
+                            ayahNumber: position.ayah,
+                            pageNumber: position.page
                         ) {
-                            onSelectSurah(surah, currentPositionPage)
+                            onSelectSurah(surah, position.page)
                             dismiss()
                         }
+                        .padding(.bottom, 12)
                     }
 
                     // 4. 7-Day Weekly Streak Card
@@ -100,140 +59,136 @@ struct ReadingStatisticsView: View {
                         onAddSession: { showingAddSessionSheet = true },
                         onSelectDay: { PerfSignpost.event("tap.dayDetail"); selectedDayForDetail = SelectedReadingDay(id: $0) }
                     )
+                    .padding(.bottom, 12)
 
                     // 5. Daily Reading Progress Bar Chart (Ayahs, Pages, Juz')
                     DailyReadingProgressChartCard(
                         days: recentDays,
                         onSelectDay: { PerfSignpost.event("tap.dayDetail"); selectedDayForDetail = SelectedReadingDay(id: $0) }
                     )
+                    .padding(.bottom, 12)
 
                     // 6. Daily Reading History (Hours and minutes per day)
                     DailyReadingHistoryCard(
                         days: recentDays,
                         onSelectDay: { PerfSignpost.event("tap.dayDetail"); selectedDayForDetail = SelectedReadingDay(id: $0) }
                     )
+                    .padding(.bottom, 12)
                 }
 
                 // 6. Khatma by Surah Section with Remaining/Completed Filters
-                VStack(alignment: .leading, spacing: 14) {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("الختم على حسب السورة")
-                                .font(.title3.weight(.bold))
-                                .foregroundColor(.primary)
-                            Text("متابعة إنجاز كل سورة والمتبقي منها")
-                                .font(.caption)
-                                .foregroundColor(.secondary)
-                        }
-                        Spacer()
-                        Text("\(surahsProgress.filter(\.isCompleted).count) / 114")
-                            .font(.subheadline.bold())
-                            .foregroundColor(.progress)
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("الختم على حسب السورة")
+                            .font(.title3.weight(.bold))
+                            .foregroundColor(.primary)
+                        Text("متابعة إنجاز كل سورة والمتبقي منها")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
                     }
-                    .padding(.horizontal, 16)
+                    Spacer()
+                    Text("\(surahCounts.completed) / 114")
+                        .font(.subheadline.bold())
+                        .foregroundColor(.progress)
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 4)
+                .padding(.bottom, 6)
 
-                    // Search Bar
-                    HStack {
-                        Image(systemName: "magnifyingglass")
+                // Search Bar
+                HStack {
+                    Image(systemName: "magnifyingglass")
+                        .foregroundColor(.secondary)
+                        .accessibilityHidden(true)
+                    TextField("تصفية حسب الاسم أو الرقم...", text: $searchText)
+                        .textFieldStyle(.plain)
+                    if !searchText.isEmpty {
+                        Button {
+                            searchText = ""
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .foregroundColor(.secondary)
+                                .minimumHitTarget(overhang: 11)
+                        }
+                        .accessibilityLabel(Text("مسح التصفية"))
+                    }
+                }
+                .padding(10)
+                .background(Color(uiColor: .secondarySystemGroupedBackground))
+                .cornerRadius(12)
+                .padding(.horizontal, 16)
+                .padding(.bottom, 6)
+
+                // Filter Chips (All, Remaining, Completed, Started)
+                HStack(spacing: 6) {
+                    ForEach(SurahProgressFilter.allCases) { f in
+                        FilterChip(isSelected: selectedFilter == f,
+                                   unselectedFill: Color(uiColor: .secondarySystemGroupedBackground)) {
+                            selectedFilter = f
+                        } label: {
+                            HStack(spacing: 3) {
+                                Text(f.title)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.75)
+                                Text("(\(ArabicDigits.string(surahCounts[f])))")
+                                    .font(.caption2)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.75)
+                            }
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.bottom, 6)
+                .animation(.easeInOut(duration: 0.2), value: selectedFilter)
+
+                // Swipe Instruction Capsule
+                HStack(spacing: 6) {
+                    Image(systemName: "hand.draw")
+                        .font(.caption)
+                        .accessibilityHidden(true)
+                    Text("اسحب أي سورة لليمين لإكمالها أو إلغائها في الختمة")
+                        .font(.caption2)
+                }
+                .foregroundColor(.secondary)
+                .padding(.horizontal, 16)
+                .padding(.bottom, 6)
+
+                // Surah List
+                if filteredSurahs.isEmpty {
+                    VStack(spacing: 8) {
+                        Image(systemName: "tray")
+                            .scaledFont(size: 32)
                             .foregroundColor(.secondary)
                             .accessibilityHidden(true)
-                        TextField("تصفية حسب الاسم أو الرقم...", text: $searchText)
-                            .textFieldStyle(.plain)
-                        if !searchText.isEmpty {
-                            Button {
-                                searchText = ""
-                            } label: {
-                                Image(systemName: "xmark.circle.fill")
-                                    .foregroundColor(.secondary)
-                                    .minimumHitTarget(overhang: 11)
-                            }
-                            .accessibilityLabel(Text("مسح التصفية"))
-                        }
+                        Text("لا توجد سور مطابقة للتصفية")
+                            .font(.subheadline)
+                            .foregroundColor(.secondary)
                     }
-                    .padding(10)
-                    .background(Color(uiColor: .secondarySystemGroupedBackground))
-                    .cornerRadius(12)
+                    .frame(maxWidth: .infinity)
                     .padding(.horizontal, 16)
-
-                    // Filter Chips (All, Remaining, Completed, Started)
-                    HStack(spacing: 6) {
-                        ForEach(SurahProgressFilter.allCases) { f in
-                            let count: Int = {
-                                switch f {
-                                case .all: return surahsProgress.count
-                                case .remaining: return surahsProgress.filter { !$0.isCompleted }.count
-                                case .completed: return surahsProgress.filter(\.isCompleted).count
-                                case .started: return surahsProgress.filter(\.isStarted).count
-                                }
-                            }()
-
-                            FilterChip(isSelected: selectedFilter == f,
-                                       unselectedFill: Color(uiColor: .secondarySystemGroupedBackground)) {
-                                selectedFilter = f
-                            } label: {
-                                HStack(spacing: 3) {
-                                    Text(f.title)
-                                        .lineLimit(1)
-                                        .minimumScaleFactor(0.75)
-                                    Text("(\(ArabicDigits.string(count)))")
-                                        .font(.caption2)
-                                        .lineLimit(1)
-                                        .minimumScaleFactor(0.75)
-                                }
-                            }
-                            .frame(maxWidth: .infinity)
-                        }
-                    }
-                    .padding(.horizontal, 16)
-                    .animation(.easeInOut(duration: 0.2), value: selectedFilter)
-
-                    // Swipe Instruction Capsule
-                    HStack(spacing: 6) {
-                        Image(systemName: "hand.draw")
-                            .font(.caption)
-                            .accessibilityHidden(true)
-                        Text("اسحب أي سورة لليمين لإكمالها أو إلغائها في الختمة")
-                            .font(.caption2)
-                    }
-                    .foregroundColor(.secondary)
-                    .padding(.horizontal, 16)
-
-                    // Surah List
-                    LazyVStack(spacing: 8) {
-                        if filteredSurahs.isEmpty {
-                            VStack(spacing: 8) {
-                                Image(systemName: "tray")
-                                    .scaledFont(size: 32)
-                                    .foregroundColor(.secondary)
-                                    .accessibilityHidden(true)
-                                Text("لا توجد سور مطابقة للتصفية")
-                                    .font(.subheadline)
-                                    .foregroundColor(.secondary)
-                            }
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 32)
-                        } else {
-                            ForEach(filteredSurahs, id: \.surahNumber) { item in
-                                SwipeableSurahProgressRow(
-                                    progress: item,
-                                    onSelect: {
-                                        if let surah = library.surahs.first(where: { $0.number == item.surahNumber }) {
-                                            let targetPage = tracker.nextUnreadPage(for: surah, library: library)
-                                            onSelectSurah(surah, targetPage)
-                                            dismiss()
-                                        }
-                                    },
-                                    onToggleCompleted: {
-                                        toggleSurahCompletion(for: item.surahNumber)
-                                    }
-                                )
-                            }
-                        }
-                    }
+                    .padding(.vertical, 32)
                     .id(selectedFilter)
-                    .padding(.horizontal, 16)
+                } else {
+                    ForEach(filteredSurahs, id: \.surahNumber) { item in
+                        SwipeableSurahProgressRow(
+                            progress: item,
+                            onSelect: {
+                                if let surah = library.surahs.first(where: { $0.number == item.surahNumber }) {
+                                    let targetPage = tracker.nextUnreadPage(for: surah, library: library)
+                                    onSelectSurah(surah, targetPage)
+                                    dismiss()
+                                }
+                            },
+                            onToggleCompleted: {
+                                toggleSurahCompletion(for: item.surahNumber)
+                            }
+                        )
+                        .id("\(selectedFilter.rawValue)-\(item.surahNumber)")
+                        .padding(.horizontal, 16)
+                    }
                 }
-                .padding(.top, 4)
             }
             .padding(.vertical, 16)
         }
@@ -279,6 +234,12 @@ struct ReadingStatisticsView: View {
         .onReceive(NotificationCenter.default.publisher(for: .readingDatabaseDidUpdate)) { _ in
             loadData()
         }
+        .onChange(of: selectedFilter) {
+            refreshDerivedSurahData()
+        }
+        .onChange(of: searchText) {
+            refreshDerivedSurahData()
+        }
         .task {
             await library.cloudAccount?.syncOnScreenAppear(library: library, dataset: .khatma)
         }
@@ -295,15 +256,16 @@ struct ReadingStatisticsView: View {
             totalAyahsCount: current.totalAyahsCount,
             firstPage: current.firstPage
         )
+        var updatedProgress = surahsProgress
+        updatedProgress[idx] = updated
         withMotion {
-            surahsProgress[idx] = updated
+            surahsProgress = updatedProgress
+            refreshDerivedSurahData(from: updatedProgress)
         }
 
         Task { @MainActor in
             tracker.markSurahCompleted(surahNumber, completed: willComplete, library: library)
-            overview = tracker.statsOverview(library: library)
-            weeklyDays = tracker.currentWeekReadingDays()
-            recentDays = library.readingDatabase.allReadingDays()
+            loadData()
             if let account = library.cloudAccount, account.accountID != nil {
                 await account.sync(library: library, dataset: .khatma)
             }
@@ -311,9 +273,95 @@ struct ReadingStatisticsView: View {
     }
 
     private func loadData() {
-        overview = tracker.statsOverview(library: library)
-        surahsProgress = tracker.allSurahProgress(library: library)
-        weeklyDays = tracker.currentWeekReadingDays()
-        recentDays = library.readingDatabase.allReadingDays()
+        let newOverview = tracker.statsOverview(library: library)
+        let newSurahsProgress = tracker.allSurahProgress(library: library)
+        let newWeeklyDays = tracker.currentWeekReadingDays()
+        let newRecentDays = library.readingDatabase.allReadingDays()
+        let newCurrentPosition = makeCurrentReadingPosition()
+
+        if overview != newOverview { overview = newOverview }
+        if surahsProgress != newSurahsProgress {
+            surahsProgress = newSurahsProgress
+            refreshDerivedSurahData(from: newSurahsProgress)
+        }
+        if weeklyDays != newWeeklyDays { weeklyDays = newWeeklyDays }
+        if recentDays != newRecentDays { recentDays = newRecentDays }
+        if currentPosition != newCurrentPosition { currentPosition = newCurrentPosition }
+    }
+
+    private func refreshDerivedSurahData(from progress: [SurahProgress]? = nil) {
+        let progress = progress ?? surahsProgress
+        let newCounts = SurahProgressCounts(progress: progress)
+        let query = searchText.trimmingCharacters(in: .whitespaces)
+        let newFilteredSurahs = progress.filter { item in
+            let matchesSearch: Bool
+            if query.isEmpty {
+                matchesSearch = true
+            } else {
+                matchesSearch = item.surahName.localizedCaseInsensitiveContains(query) || "\(item.surahNumber)" == query
+            }
+            guard matchesSearch else { return false }
+
+            switch selectedFilter {
+            case .all:
+                return true
+            case .remaining:
+                return !item.isCompleted
+            case .completed:
+                return item.isCompleted
+            case .started:
+                return item.isStarted
+            }
+        }
+
+        if surahCounts != newCounts { surahCounts = newCounts }
+        if filteredSurahs != newFilteredSurahs { filteredSurahs = newFilteredSurahs }
+    }
+
+    private func makeCurrentReadingPosition() -> CurrentReadingPosition {
+        let pageNumber = ReadingPosition().page
+        guard let page = library.page(pageNumber),
+              let firstWord = page.lines.first?.words.first else {
+            return CurrentReadingPosition(surah: library.surahs.first, ayah: 1, page: pageNumber)
+        }
+        return CurrentReadingPosition(
+            surah: library.surahs.first { $0.number == firstWord.ayahKey.surah },
+            ayah: firstWord.ayahKey.ayah,
+            page: pageNumber
+        )
+    }
+}
+
+private struct CurrentReadingPosition: Equatable {
+    let surah: Surah?
+    let ayah: Int
+    let page: Int
+}
+
+private struct SurahProgressCounts: Equatable {
+    var all = 0
+    var remaining = 0
+    var completed = 0
+    var started = 0
+
+    init(progress: [SurahProgress] = []) {
+        all = progress.count
+        for item in progress {
+            if item.isCompleted {
+                completed += 1
+            } else {
+                remaining += 1
+            }
+            if item.isStarted { started += 1 }
+        }
+    }
+
+    subscript(filter: SurahProgressFilter) -> Int {
+        switch filter {
+        case .all: all
+        case .remaining: remaining
+        case .completed: completed
+        case .started: started
+        }
     }
 }
