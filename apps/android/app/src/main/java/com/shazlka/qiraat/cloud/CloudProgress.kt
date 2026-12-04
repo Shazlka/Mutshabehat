@@ -18,8 +18,12 @@ enum class ProgressDataset(val path: String, val title: String, val tables: List
     );
 
     fun hasProgress(snapshot: ProgressSnapshot): Boolean = tables.any { table ->
-        val rows = snapshot.getValue(table)
-        if (table == "khatmas") rows.any { it[4] == "completed" } else rows.isNotEmpty()
+        val rows = snapshot[table].orEmpty()
+        if (table == "khatmas") {
+            rows.any { row -> row.getOrNull(4) == "completed" || "completed" in row }
+        } else {
+            rows.isNotEmpty()
+        }
     }
 
     fun capture(db: SQLiteDatabase): ProgressSnapshot = SnapshotIO.capture(this, db)
@@ -27,13 +31,12 @@ enum class ProgressDataset(val path: String, val title: String, val tables: List
     fun replace(db: SQLiteDatabase, snapshot: ProgressSnapshot, current: ProgressSnapshot? = null) =
         SnapshotIO.replace(this, db, snapshot, current)
 
-    fun decode(value: JSONObject): ProgressSnapshot {
-        require(value.keys().asSequence().toSet() == tables.toSet())
-        return tables.associateWith { table ->
-            val rows = value.getJSONArray(table)
-            List(rows.length()) { index ->
-                val row = rows.getJSONArray(index)
-                List(row.length()) { column -> if (row.isNull(column)) null else row.getString(column) }
+    fun decode(value: JSONObject): ProgressSnapshot = tables.associateWith { table ->
+        val rows = value.optJSONArray(table) ?: return@associateWith emptyList()
+        buildList(rows.length()) {
+            for (index in 0 until rows.length()) {
+                val row = rows.optJSONArray(index) ?: continue
+                add(List(row.length()) { column -> if (row.isNull(column)) null else row.getString(column) })
             }
         }
     }
@@ -41,7 +44,7 @@ enum class ProgressDataset(val path: String, val title: String, val tables: List
     fun encode(snapshot: ProgressSnapshot): JSONObject = JSONObject().apply {
         for (table in tables) {
             put(table, JSONArray().apply {
-                for (row in snapshot.getValue(table)) put(JSONArray().apply {
+                for (row in snapshot[table].orEmpty()) put(JSONArray().apply {
                     row.forEach { put(it ?: JSONObject.NULL) }
                 })
             })
@@ -51,7 +54,7 @@ enum class ProgressDataset(val path: String, val title: String, val tables: List
     fun fingerprint(snapshot: ProgressSnapshot): String = ProgressDeltaCodec.fingerprint(this, snapshot)
 
     companion object {
-        internal fun sha256(value: String): String = MessageDigest.getInstance("SHA-256")
+        fun sha256(value: String): String = MessageDigest.getInstance("SHA-256")
             .digest(value.toByteArray()).joinToString("") { "%02x".format(it) }
     }
 }

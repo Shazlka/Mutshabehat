@@ -21,16 +21,14 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.shazlka.qiraat.cloud.CloudAccount
-import com.shazlka.qiraat.cloud.LiveSync
-import com.shazlka.qiraat.cloud.ProgressDataset
 import com.shazlka.qiraat.cloud.CloudAccountScreen
+import com.shazlka.qiraat.cloud.LiveSync
 import com.shazlka.qiraat.reader.ReaderScreen
 import com.shazlka.qiraat.reader.ReaderState
 import com.shazlka.qiraat.reader.ReaderViewModel
 import com.shazlka.qiraat.ui.QiraatTheme
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -62,42 +60,29 @@ class MainActivity : ComponentActivity() {
                 val observer = LifecycleEventObserver { _, event ->
                     if (event == Lifecycle.Event.ON_PAUSE) {
                         model.flushDwellForBackground()
-                        cloudAccount.flushPendingSync(model)
+                        LiveSync.flushPending()
                     }
                 }
                 lifecycleOwner.lifecycle.addObserver(observer)
                 onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
             }
-            LaunchedEffect(model, preparing) {
+            LaunchedEffect(model, accountId, preparing) {
                 if (accountId == null || preparing) return@LaunchedEffect
                 repeatOnLifecycle(Lifecycle.State.RESUMED) {
                     snapshotFlow { model.state }.first { it is ReaderState.Ready }
-                    LiveSync.withSourceSync(
-                        syncKhatma = {
-                            val ok = cloudAccount.sync(model, dataset = ProgressDataset.KHATMA)
-                            when {
-                                ProgressDataset.KHATMA in cloudAccount.conflicts -> false to LiveSync.CONFLICT
-                                !ok -> false to (cloudAccount.error ?: LiveSync.FAILED)
-                                else -> true to null
-                            }
-                        },
-                        schedule = { dataset, delayMs, coalesce ->
-                            cloudAccount.scheduleSync(model, dataset, delayMs, coalesce)
-                        },
-                        flush = { cloudAccount.flushPendingSync(model) },
-                        screenSync = { dataset -> cloudAccount.syncOnScreenAppear(model, dataset) },
-                    ) {
-                        while (isActive) {
-                            cloudAccount.sync(model)
-                            delay(cloudAccount.liveSyncIntervalMs)
-                        }
+                    try {
+                        LiveSync.loop(cloudAccount, model)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Throwable) {
+                        // SyncEngine already surfaces sync errors on cloudAccount.
                     }
                 }
             }
             key(accountId) {
                 QiraatTheme {
                     if (preparing && model.state is ReaderState.Ready) {
-                        CloudAccountScreen(model, isSetup = true, onBack = {})
+                        CloudAccountScreen(model, isSetup = true, onBack = { model.finishCloudSetup() })
                     } else {
                         ReaderScreen(model)
                     }
@@ -111,9 +96,15 @@ class MainActivity : ComponentActivity() {
         handleCallback(intent)
     }
 
-    private fun handleCallback(intent: Intent) {
-        val uri = intent.data ?: return
-        lifecycleScope.launch { cloudAccount.finishSignIn(uri) }
-        setIntent(Intent(this, MainActivity::class.java))
+    private fun handleCallback(intent: Intent?) {
+        val uri = intent?.data ?: return
+        if (uri.scheme == "com.shazlka.qiraat" && uri.host == "cloud" &&
+            (uri.path == "/callback" || uri.path?.startsWith("/callback") == true)
+        ) {
+            lifecycleScope.launch {
+                runCatching { cloudAccount.finishSignIn(uri) }
+            }
+            setIntent(Intent(this, MainActivity::class.java))
+        }
     }
 }
