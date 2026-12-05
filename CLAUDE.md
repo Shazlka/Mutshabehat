@@ -38,6 +38,10 @@ React 19, Supabase (SSR + RLS), Tailwind v4, D3 (network graph only).
 
 # Changelog
 
+## 2026-12-05 — Android reader header parity
+
+- Applied the iOS header’s adaptive layout, Arabic and English section labels, and header actions. The layout reserves room for juz and hizb on three-surah pages such as page 604. See `apps/android/CHANGELOG.md` for details.
+
 ## 2026-11-24 — Android reader: header always shown, footer shows and hides from the empty strip
 
 - Only the footer hides now; the header stays. A tap on the empty area under the page shows the footer (it was not tappable). Files: `apps/android/app/src/main/java/com/shazlka/qiraat/reader/{ReaderScreen,ReaderChromeTap}.kt`, `apps/android/scripts/patch_approved_apk.py`. Details in `apps/android/CHANGELOG.md`.

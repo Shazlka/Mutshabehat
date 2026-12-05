@@ -1,3 +1,7 @@
+## 2026-12-05 — Android reader header parity
+
+- Applied the iOS header’s adaptive layout, Arabic and English section labels, and header actions. The layout reserves room for juz and hizb on three-surah pages such as page 604. See `apps/android/CHANGELOG.md` for details.
+
 ## 2026-12-05 — Android: open items closed; build 0.4.9-parity (10) on the Samsung
 
 - الأصول first open: the 604 page files were parsed twice, one by one, and الأصول appeared only after search. Now read once, in parallel, and الأصول is published first (`core/QiraatStore.allPages`, `core/QiraatIndexes.kt`, `reader/ReaderViewModel.prepareHub`). Emulator: about 1.25 s to 0.62 s; on the Galaxy A24 the list is there within 2 s (spinner before).
