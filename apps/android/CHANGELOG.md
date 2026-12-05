@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-05 — 0.4.18-parity (19): khatma sync failing on Android
+
+- Cause: uploads from a phone with the older deletion-records table (Amr's Samsung) computed the change from its own copy, without the deletion records and with percentages written «100» instead of «100.0». Other devices could not verify such a change and reported «تغيّرت البيانات أثناء المزامنة» until the cloud made a new full copy.
+- Fix: a change is computed only from a copy proven equal to the cloud (else the cloud copy is downloaded first); percentages are read as iPhone writes them; changes already uploaded in the old forms are accepted only when the result matches exactly. No database or cloud format change.
+- Files: `cloud/SyncEngine.kt`, `cloud/FirebaseProgress.kt`, `cloud/ProgressDelta.kt`, `cloud/SnapshotIO.kt`, two tests (failed before the fix). 325 unit tests pass; reviewed by Codex (one finding, withdrawn after checking).
+
 ## 2026-12-05 — 0.4.17-parity (18): an old unfinished khatma never becomes current again
 
 - Same rule as iOS in `QuranReadingDatabase.getOrCreateActiveKhatma` and the file merge. Two new tests in `KhatmaSyncDatabaseTest` (failed before the fix); 323 unit tests pass.

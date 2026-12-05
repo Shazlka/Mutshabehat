@@ -212,6 +212,29 @@ internal object ProgressDeltaCodec {
         return false
     }
 
+    /** iPhone and the database engine write a whole percentage as "100.0"; Android builds up to 0.4.17 wrote "100". */
+    fun withPercentText(snapshot: ProgressSnapshot, decimal: Boolean): ProgressSnapshot {
+        val rows = snapshot["khatmas"] ?: return snapshot
+        return snapshot + ("khatmas" to rows.map { row ->
+            val value = row.getOrNull(5) ?: return@map row
+            val whole = value.removeSuffix(".0")
+            if (whole.toLongOrNull() == null) row
+            else row.toMutableList().also { it[5] = if (decimal) "$whole.0" else whole }
+        })
+    }
+
+    /**
+     * The snapshot a delta's writer computed it from: [current], or the form of it a phone held that wrote percentages
+     * differently or could not store deletion records. Null when none matches. The caller still checks the target hash.
+     */
+    fun writersBase(dataset: ProgressDataset, current: ProgressSnapshot, expected: String): ProgressSnapshot? {
+        if (hashMatches(dataset, current, expected)) return current
+        if (dataset != ProgressDataset.KHATMA) return null
+        val percents = listOf(current, withPercentText(current, true), withPercentText(current, false))
+        return (percents + percents.map { it + ("reading_deletions" to emptyList()) })
+            .firstOrNull { hashMatches(dataset, it, expected) }
+    }
+
     fun rowKey(row: List<String?>, table: String): List<String?> =
         primaryKeyColumns.getValue(table).map { index -> row.getOrNull(index) }
 

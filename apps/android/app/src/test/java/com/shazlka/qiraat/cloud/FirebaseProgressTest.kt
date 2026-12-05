@@ -202,7 +202,29 @@ class FirebaseProgressTest {
         assertTrue(ProgressDeltaCodec.hashMatches(ProgressDataset.KHATMA, snap, legacyHash))
     }
 
-    private class MemoryFirestore(private val rejectV2: Boolean = false) : HttpTransport {
+    @Test
+    fun readsDeltasWhoseBaseTheWriterHeldInAnotherForm() = runBlocking {
+        val dataset = ProgressDataset.KHATMA
+        fun khatma(percent: String) = listOf(listOf("k-1", "1", "2026-12-01T00:00:00Z", null, "active", percent))
+        val cloud = ProgressDeltaCodec.emptySnapshot(dataset) + ("khatmas" to khatma("100.0")) +
+            ("reading_deletions" to listOf(listOf("surah", "1", "2", "0", "0", "2026-12-01T00:00:00Z")))
+        val day = "reading_days" to listOf(listOf("2026-12-02", "1", "1", "0", "2026-12-02T00:00:00Z"))
+        // Builds up to 0.4.17: base without deletion records and/or with "100"; iPhone: "100.0" over a "100" cloud.
+        val cases = listOf(
+            cloud to cloud + ("reading_deletions" to emptyList()),
+            cloud to cloud + ("khatmas" to khatma("100")) + ("reading_deletions" to emptyList()),
+            cloud + ("khatmas" to khatma("100")) to cloud,
+        )
+        for ((held, writersBase) in cases) {
+            val client = FirebaseProgress("owner-uid", token = { "synthetic-token" }, transport = MemoryFirestore())
+            val first = client.writeDelta(dataset, held, ProgressDeltaCodec.emptySnapshot(dataset), null, 0)
+            val target = writersBase + day + ("reading_deletions" to cloud.getValue("reading_deletions"))
+            client.writeDelta(dataset, target, writersBase, first.manifest, 1)
+            assertEquals(target, client.readResult(dataset, 0, null).snapshot)
+        }
+    }
+
+    internal class MemoryFirestore(private val rejectV2: Boolean = false) : HttpTransport {
         val documents = mutableMapOf<String, JSONObject>()
         val getPaths = mutableListOf<String>()
         private var counter = 0

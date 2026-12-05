@@ -205,7 +205,7 @@ object SyncEngine {
         val remoteUnchanged: Boolean
         var incoming: ProgressSnapshot?
         if (firebase != null) {
-            val outcome = firebase.readResult(item, known, cachedBase)
+            val outcome = firebase.readResult(item, known, asInCloud(directory, item, base, cachedBase) ?: cachedBase)
             outcome.manifest?.let { cachedManifests[cacheKey] = it }
             remoteRevision = outcome.revision
             remoteUnchanged = outcome.unchanged
@@ -252,6 +252,7 @@ object SyncEngine {
         val decision = choice?.takeIf { conflictRevisions[cacheKey] == remoteRevision }
         var revision = remoteRevision
         var finalSnapshot = local
+        var inCloud = incoming
         val matches = incoming != null && withContext(Dispatchers.Default) { incoming == local }
         when {
             matches -> Unit
@@ -262,7 +263,13 @@ object SyncEngine {
             revision == 0 || decision == "DEVICE" || base?.revision == revision -> {
                 if (!hasChanges && revision == 0) return false
                 val outbound = withContext(Dispatchers.IO) { withCloudDeletions(directory, item, local) }
-                var previousForDelta = cachedBase
+                // The delta must be computed from exactly what the cloud holds at this revision.
+                var previousForDelta = when {
+                    revision == 0 -> null
+                    incoming != null -> incoming
+                    base?.revision == revision -> asInCloud(directory, item, base, cachedBase)
+                    else -> null
+                }
                 if (firebase != null && previousForDelta == null && revision > 0) {
                     val fetched = firebase.readResult(item, 0, null)
                     fetched.manifest?.let { cachedManifests[cacheKey] = it }
@@ -279,6 +286,8 @@ object SyncEngine {
                     }
                     out.revision
                 } else upload(account, item, outbound, revision, endpoint, access)
+                inCloud = outbound
+                rememberDeletions(directory, item, outbound)
             }
             incoming != null && decision == null -> {
                 // Concurrent edits on both devices: 3-way semantic merge instead of dropping into a manual conflict.
@@ -304,6 +313,8 @@ object SyncEngine {
                         }
                         out.revision
                     } else upload(account, item, outbound, revision, endpoint, access)
+                    inCloud = outbound
+                    rememberDeletions(directory, item, outbound)
                 }
             }
             else -> {
@@ -317,6 +328,7 @@ object SyncEngine {
         withContext(Dispatchers.IO) {
             writeBaseline(file, revision, appliedHash)
             writeCachedSnapshot(directory, item, finalSnapshot)
+            inCloud?.let { writeBaseline(cloudHashFile(directory, item), revision, ProgressDeltaCodec.fingerprint(item, it)) }
         }
         stamps[cacheKey] = syncedStamp
         clearConflict(account, item, cacheKey)
@@ -397,15 +409,31 @@ object SyncEngine {
         }
     }
 
+    private fun rememberedDeletions(directory: File): List<List<String?>>? = runCatching {
+        val rows = JSONObject(deletionsFile(directory).readText()).getJSONArray("rows")
+        List(rows.length()) { index ->
+            val row = rows.getJSONArray(index)
+            List(row.length()) { column -> if (row.isNull(column)) null else row.getString(column) }
+        }
+    }.getOrNull()
+
+    private fun cloudHashFile(directory: File, item: ProgressDataset) = File(directory, "${item.path}-cloud.json")
+
+    /**
+     * The saved snapshot as the cloud holds it at [base] (this phone's copy lacks deletion records it cannot store),
+     * or null when that cannot be proven; the caller then downloads the cloud copy.
+     */
+    private fun asInCloud(directory: File, item: ProgressDataset, base: Baseline?, cached: ProgressSnapshot?): ProgressSnapshot? {
+        val cloud = readBaseline(cloudHashFile(directory, item))
+        if (cached == null || base == null || cloud?.revision != base.revision) return null
+        val deletions = if (item == ProgressDataset.KHATMA) rememberedDeletions(directory) else null
+        val candidate = if (deletions == null) cached else cached + ("reading_deletions" to deletions)
+        return candidate.takeIf { ProgressDeltaCodec.fingerprint(item, it) == cloud.hash }
+    }
+
     private fun withCloudDeletions(directory: File, item: ProgressDataset, local: ProgressSnapshot): ProgressSnapshot {
         if (item != ProgressDataset.KHATMA) return local
-        val cached = runCatching {
-            val rows = JSONObject(deletionsFile(directory).readText()).getJSONArray("rows")
-            List(rows.length()) { index ->
-                val row = rows.getJSONArray(index)
-                List(row.length()) { column -> if (row.isNull(column)) null else row.getString(column) }
-            }
-        }.getOrNull() ?: return local
+        val cached = rememberedDeletions(directory) ?: return local
         // A legacy schema can acquire a canonical table on its first local edit. Preserve the
         // previously cached cloud records alongside the newly written local deletions.
         val merged = (cached + local.getValue("reading_deletions"))
@@ -422,7 +450,8 @@ object SyncEngine {
     private fun readCachedSnapshot(directory: File, item: ProgressDataset): ProgressSnapshot? = runCatching {
         val raw = snapshotCacheFile(directory, item).takeIf { it.exists() }?.readBytes() ?: return null
         val json = WireCompression.decompress(raw)
-        item.decode(JSONObject(String(json, Charsets.UTF_8)))
+        // Copies saved by builds up to 0.4.17 would otherwise differ from the database in every khatma.
+        ProgressDeltaCodec.withPercentText(item.decode(JSONObject(String(json, Charsets.UTF_8))), true)
     }.getOrNull()
 
     private fun writeCachedSnapshot(directory: File, item: ProgressDataset, snapshot: ProgressSnapshot) {

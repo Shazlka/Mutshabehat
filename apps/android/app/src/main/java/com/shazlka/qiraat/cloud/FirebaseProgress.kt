@@ -188,7 +188,7 @@ internal class FirebaseProgress(
             val baseHash = fields.getJSONObject("baseHash").getString("stringValue")
             val targetHash = fields.getJSONObject("targetHash").getString("stringValue")
             require(HASH_PATTERN.matches(baseHash) && HASH_PATTERN.matches(targetHash))
-            if (!ProgressDeltaCodec.hashMatches(dataset, current, baseHash)) return null
+            current = ProgressDeltaCodec.writersBase(dataset, current, baseHash) ?: return null
             val encodedPayload = fields.getJSONObject("payload").getString("bytesValue")
             val compressed = Base64.decode(encodedPayload, Base64.DEFAULT)
             val jsonBytes = WireCompression.decompress(compressed)

@@ -1,5 +1,6 @@
 package com.shazlka.qiraat.cloud
 
+import android.database.sqlite.SQLiteDatabase
 import com.shazlka.qiraat.reading.QuranReadingDatabase
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -244,6 +245,59 @@ class SyncEngineTest {
             assertTrue(SyncEngine.sync(account, model, ProgressDataset.KHATMA, null, false))
             assertEquals(2, uploads.size)
             assertTrue(uploads.last().getValue("khatma_read_ayahs").any { it[1] == "112" && it[2] == "2" })
+        } finally {
+            database.close()
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `upload from a phone with the older deletions table stays readable by other devices`() = runBlocking {
+        val directory = Files.createTempDirectory("qiraat-legacy-deletions").toFile()
+        val file = File(directory, "reading.sqlite")
+        QuranReadingDatabase.open(file).close()
+        // The table older installs still carry: sync can neither read nor write deletion records into it.
+        SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READWRITE).use {
+            it.execSQL("DROP TABLE IF EXISTS reading_deletions")
+            it.execSQL("CREATE TABLE reading_deletions (id TEXT PRIMARY KEY, table_name TEXT NOT NULL, record_id TEXT NOT NULL, deleted_at TEXT NOT NULL)")
+        }
+        val database = QuranReadingDatabase.open(file)
+        val account = FakeAccount(
+            session = FakeSession("owner-uid", "synthetic-token", "refresh-token", System.currentTimeMillis() + 3_600_000L),
+            issuer = "https://qiraat-mobile-sync.firebaseapp.com",
+            directory = File(directory, "account").apply { mkdirs() },
+        )
+        class Model(val readingDb: QuranReadingDatabase) {
+            val readingTracker = object { @Suppress("unused") fun reload() {} }
+        }
+        val model = Model(database)
+        val cloud = FirebaseProgressTest.MemoryFirestore()
+        SyncEngine.transport = cloud
+        val other = FirebaseProgress("owner-uid", token = { "synthetic-token" }, transport = cloud)
+        val dataset = ProgressDataset.KHATMA
+        val deletion = listOf("surah", "1", "2", "0", "0", "2026-12-01T00:00:00Z")
+        val seeded = ProgressDeltaCodec.emptySnapshot(dataset) +
+            ("khatmas" to listOf(listOf("k-1", "1", "2026-12-01T00:00:00Z", null, "active", "0.0"))) +
+            ("reading_deletions" to listOf(deletion))
+        other.writeDelta(dataset, seeded, ProgressDeltaCodec.emptySnapshot(dataset), null, 0)
+
+        try {
+            assertTrue(SyncEngine.sync(account, model, dataset, null, false))
+            database.recordReadAyahs("k-1", listOf(Triple(112, 1, 604)), Instant.parse("2026-12-02T00:00:00Z"))
+            assertTrue(SyncEngine.sync(account, model, dataset, null, false))
+
+            val fresh = other.readResult(dataset, 0, null)
+            assertEquals(2, fresh.revision)
+            assertEquals(listOf(deletion), fresh.snapshot?.get("reading_deletions"))
+            assertEquals("0.0", fresh.snapshot?.getValue("khatmas")?.single()?.get(5))
+
+            // And this phone can follow a later change from the other device.
+            val later = fresh.snapshot!! +
+                ("reading_days_legacy" to listOf(listOf("2026-11-01", "1", "1", "0", "2026-11-01T00:00:00Z")))
+            other.writeDelta(dataset, later, fresh.snapshot, fresh.manifest, 2)
+            cloud.getPaths.clear()
+            assertTrue(SyncEngine.sync(account, model, dataset, null, false))
+            assertFalse(cloud.getPaths.any { it.endsWith("/deltas/1") })
         } finally {
             database.close()
             directory.deleteRecursively()

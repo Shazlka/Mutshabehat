@@ -92,7 +92,10 @@ object SnapshotIO {
     @JvmStatic
     fun capture(dataset: ProgressDataset, db: SQLiteDatabase): ProgressSnapshot = dataset.tables.associateWith { table ->
         if (!usable(db, table)) return@associateWith emptyList<List<String?>>()
-        val list = columns.getValue(table).joinToString(", ") { "\"$it\"" }
+        // Left to the cursor, Android reads a REAL 100.0 as "100"; the engine's own text matches iPhone.
+        val list = columns.getValue(table).joinToString(", ") {
+            if (it == "percent_complete") "CAST(\"$it\" AS TEXT)" else "\"$it\""
+        }
         val filter = if (table == "memorization_meta") " WHERE key IN (${metadata.joinToString(",") { "'$it'" }})" else ""
         db.rawQuery("SELECT $list FROM $table$filter", null).use { cursor ->
             buildList {

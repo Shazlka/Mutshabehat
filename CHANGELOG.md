@@ -1,3 +1,9 @@
+## 2026-12-05 — Qiraat Android: khatma sync failing (0.4.18-parity (19))
+
+- Cause: uploads from a phone with the older deletion-records table (Amr's Samsung) computed the change from its own copy, without the deletion records and with percentages written «100» instead of «100.0». Other devices could not verify such a change and reported «تغيّرت البيانات أثناء المزامنة» until the cloud made a new full copy.
+- Fix: a change is computed only from a copy proven equal to the cloud (else the cloud copy is downloaded first); percentages are read as iPhone writes them; changes already uploaded in the old forms are accepted only when the result matches exactly. No database or cloud format change.
+- Files: `cloud/SyncEngine.kt`, `cloud/FirebaseProgress.kt`, `cloud/ProgressDelta.kt`, `cloud/SnapshotIO.kt`, two tests (failed before the fix). 325 unit tests pass; reviewed by Codex (one finding, withdrawn after checking).
+
 ## 2026-12-05 — Qiraat apps: an old unfinished khatma never becomes current again (iOS build 3, Android 0.4.17-parity (18))
 
 - After finishing a khatma the apps could reopen an older unfinished one. The current khatma is now only an unfinished one numbered above every finished khatma; otherwise the next number is created. The old one stays stored. Both apps; tests added on each (iOS 538, Android 323 unit tests pass).
