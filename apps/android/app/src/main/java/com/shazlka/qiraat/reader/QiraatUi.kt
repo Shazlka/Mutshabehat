@@ -1,5 +1,6 @@
 package com.shazlka.qiraat.reader
 
+import kotlinx.coroutines.launch
 import com.shazlka.qiraat.ui.SheetDetent
 import com.shazlka.qiraat.ui.QiraatBottomSheet
 import android.content.Intent
@@ -256,6 +257,8 @@ fun QiraatWordSheet(
                     }
                 }
 
+                QiraatNoteActions(word = value.word, store = model.qiraatNotesStore)
+
                 // Section 1: الفرش (Variant Cards)
                 if (value.selection.variants.isNotEmpty()) {
                     Text(
@@ -334,6 +337,146 @@ fun QiraatWordSheet(
                 ReportErrorLink(QiraatErrorReport(value))
             }
         }
+    }
+}
+
+@Composable
+private fun QiraatNoteActions(word: MushafWord, store: QiraatNotes) {
+    val scope = rememberCoroutineScope()
+    var saved by remember(word.id) { mutableStateOf<QiraatNote?>(null) }
+    var loaded by remember(word.id) { mutableStateOf(false) }
+    var editing by remember(word.id) { mutableStateOf(false) }
+    var draft by remember(word.id) { mutableStateOf("") }
+    var errorMessage by remember(word.id) { mutableStateOf<String?>(null) }
+
+    suspend fun reload() {
+        runCatching { store.note(word.ayahKey.surah, word.ayahKey.ayah, word.indexInAyah) }
+            .onSuccess {
+                saved = it
+                loaded = true
+            }
+            .onFailure {
+                loaded = false
+                errorMessage = it.message ?: "تعذر قراءة الملاحظات أو حفظها. أعد المحاولة."
+            }
+    }
+
+    LaunchedEffect(word.id, store) { reload() }
+
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            OutlinedButton(
+                enabled = loaded,
+                onClick = {
+                    scope.launch {
+                        runCatching {
+                            store.setFavorite(
+                                favorite = saved?.favorite != true,
+                                page = word.page,
+                                surah = word.ayahKey.surah,
+                                ayah = word.ayahKey.ayah,
+                                token = word.indexInAyah,
+                            )
+                        }.onSuccess { saved = it }
+                            .onFailure { errorMessage = it.message }
+                    }
+                },
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 48.dp)
+                    .testTag("qiraat-favorite-toggle")
+                    .semantics {
+                        stateDescription = if (saved?.favorite == true) "في المفضلة" else "ليست في المفضلة"
+                    },
+            ) {
+                Icon(
+                    imageVector = if (saved?.favorite == true) Icons.Default.Star else Icons.Default.StarBorder,
+                    contentDescription = null,
+                    tint = QiraatThemeColors.mushafBrown,
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(if (saved?.favorite == true) "إزالة من المفضلة" else "إضافة إلى المفضلة")
+            }
+            OutlinedButton(
+                enabled = loaded,
+                onClick = {
+                    draft = saved?.note.orEmpty()
+                    editing = true
+                },
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 48.dp)
+                    .testTag("qiraat-note-edit"),
+            ) {
+                Icon(Icons.Default.Edit, contentDescription = null, tint = QiraatThemeColors.mushafBrown)
+                Spacer(Modifier.width(6.dp))
+                Text(if (saved?.note.isNullOrEmpty()) "إضافة ملاحظة" else "تعديل الملاحظة")
+            }
+        }
+        if (!loaded && errorMessage != null) {
+            Text(
+                text = errorMessage.orEmpty(),
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+    }
+
+    if (editing) {
+        AlertDialog(
+            onDismissRequest = { editing = false },
+            title = { Text("ملاحظة الكلمة") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(word.textUthmani, style = MaterialTheme.typography.titleLarge)
+                    Text("سورة ${word.ayahKey.surah} · آية ${word.ayahKey.ayah} · كلمة ${word.indexInAyah} · صفحة ${word.page}")
+                    Text("ملاحظة شخصية", fontWeight = FontWeight.Bold)
+                    OutlinedTextField(
+                        value = draft,
+                        onValueChange = { draft = it },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 180.dp)
+                            .testTag("qiraat-note-text"),
+                    )
+                    Text(
+                        "لحذف الملاحظة، امسح النص ثم احفظ. تبقى الكلمة في المفضلة إذا كانت النجمة مفعّلة.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    errorMessage?.let {
+                        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        scope.launch {
+                            runCatching {
+                                store.setNote(draft, word.page, word.ayahKey.surah, word.ayahKey.ayah, word.indexInAyah)
+                            }.onSuccess {
+                                saved = it
+                                editing = false
+                            }.onFailure { errorMessage = it.message }
+                        }
+                    },
+                    enabled = loaded,
+                    modifier = Modifier.testTag("qiraat-note-save"),
+                ) { Text("حفظ") }
+            },
+            dismissButton = { TextButton(onClick = { editing = false }) { Text("إلغاء") } },
+        )
+    } else if (loaded && errorMessage != null) {
+        AlertDialog(
+            onDismissRequest = { errorMessage = null },
+            title = { Text("تعذر الحفظ") },
+            text = { Text(errorMessage.orEmpty()) },
+            confirmButton = { TextButton(onClick = { errorMessage = null }) { Text("حسنًا") } },
+        )
     }
 }
 

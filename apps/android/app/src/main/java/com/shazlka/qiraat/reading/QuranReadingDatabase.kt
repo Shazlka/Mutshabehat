@@ -191,6 +191,39 @@ class QuranReadingDatabase private constructor(
                     value TEXT NOT NULL
                 );
             """)
+            markReadingEventsMigrated(db)
+        }
+
+        /**
+         * Without this iOS marker, iOS copies every day total into legacy and counts event-backed days twice.
+         * Only the part of a day not already held by events or legacy belongs in legacy.
+         */
+        private fun markReadingEventsMigrated(db: SQLiteDatabase) {
+            val marked = db.rawQuery("SELECT 1 FROM reading_metadata WHERE key = 'reading_events_migrated'", null)
+                .use { it.moveToFirst() }
+            if (marked) return
+            db.beginTransaction()
+            try {
+                fun uncovered(column: String) =
+                    "MAX(d.$column - COALESCE((SELECT SUM($column) FROM reading_activity_events WHERE date_string = d.date_string), 0)" +
+                        " - COALESCE(l.$column, 0), 0)"
+                db.execSQL(
+                    """
+                    INSERT OR REPLACE INTO reading_days_legacy(date_string, ayahs_read, pages_read, seconds_read, last_read_at)
+                    SELECT d.date_string,
+                        COALESCE(l.ayahs_read, 0) + ${uncovered("ayahs_read")},
+                        COALESCE(l.pages_read, 0) + ${uncovered("pages_read")},
+                        COALESCE(l.seconds_read, 0) + ${uncovered("seconds_read")},
+                        COALESCE(l.last_read_at, d.last_read_at)
+                    FROM reading_days d LEFT JOIN reading_days_legacy l ON l.date_string = d.date_string
+                    WHERE ${uncovered("ayahs_read")} + ${uncovered("pages_read")} + ${uncovered("seconds_read")} > 0
+                    """.trimIndent(),
+                )
+                db.execSQL("INSERT OR IGNORE INTO reading_metadata(key, value) VALUES ('reading_events_migrated', '1')")
+                db.setTransactionSuccessful()
+            } finally {
+                db.endTransaction()
+            }
         }
     }
 

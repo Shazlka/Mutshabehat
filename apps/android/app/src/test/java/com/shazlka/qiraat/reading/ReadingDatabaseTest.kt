@@ -125,17 +125,35 @@ class ReadingDatabaseTest {
         database = QuranReadingDatabase.open(dbFile)
     }
 
-    /** This app wrote day totals without the iOS marker, so copying them to legacy would count them twice. */
+    /** iOS copies reading_days into legacy when the marker is missing, which would count event-backed days twice. */
     @Test
-    fun reopeningNeverCopiesDayTotalsIntoLegacy() {
+    fun openingAnUnmarkedDatabaseKeepsOnlyUncoveredTotalsInLegacy() {
         database.close()
         SQLiteDatabase.openDatabase(dbFile.path, null, SQLiteDatabase.OPEN_READWRITE).use { raw ->
-            raw.execSQL("INSERT INTO reading_days(date_string, ayahs_read, pages_read, seconds_read, last_read_at) VALUES ('2026-12-01', 7, 1, 0, '2026-12-01T10:00:00Z')")
+            raw.execSQL("DELETE FROM reading_metadata WHERE key = 'reading_events_migrated'")
+            fun day(table: String, date: String, ayahs: Int) =
+                raw.execSQL("INSERT INTO $table(date_string, ayahs_read, pages_read, seconds_read, last_read_at) VALUES ('$date', $ayahs, 1, 0, '2026-12-01T10:00:00Z')")
+            fun event(date: String, ayahs: Int) =
+                raw.execSQL("INSERT INTO reading_activity_events VALUES ('e-$date', '$date', $ayahs, 1, 0, '2026-12-01T10:00:00Z')")
+            day("reading_days", "2026-12-01", 7)                                              // no backing
+            day("reading_days", "2026-12-02", 9); event("2026-12-02", 9)                      // events only
+            day("reading_days", "2026-12-03", 5); day("reading_days_legacy", "2026-12-03", 5) // legacy only
+            day("reading_days", "2026-12-04", 10); event("2026-12-04", 4)                     // part events
         }
-        database = QuranReadingDatabase.open(dbFile)
-        database.close()
+
+        repeat(2) {
+            database = QuranReadingDatabase.open(dbFile)
+            database.close()
+        }
+
         SQLiteDatabase.openDatabase(dbFile.path, null, SQLiteDatabase.OPEN_READONLY).use { raw ->
-            assertEquals(0, raw.rawQuery("SELECT COUNT(*) FROM reading_days_legacy", null).use { it.moveToFirst(); it.getInt(0) })
+            fun rows(sql: String) = raw.rawQuery(sql, null).use { c -> buildList { while (c.moveToNext()) add(c.getString(0)) } }
+            assertEquals(
+                listOf("2026-12-01:7:1", "2026-12-03:5:1", "2026-12-04:6:0"),
+                rows("SELECT date_string || ':' || ayahs_read || ':' || pages_read FROM reading_days_legacy ORDER BY date_string"),
+            )
+            assertEquals(listOf("7", "9", "5", "10"), rows("SELECT ayahs_read FROM reading_days ORDER BY date_string"))
+            assertEquals(listOf("1"), rows("SELECT value FROM reading_metadata WHERE key = 'reading_events_migrated'"))
         }
         database = QuranReadingDatabase.open(dbFile)
     }

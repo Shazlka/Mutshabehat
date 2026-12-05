@@ -220,10 +220,20 @@ public final class QuranReadingDatabase: @unchecked Sendable {
         CREATE INDEX IF NOT EXISTS idx_khatma_page ON khatma_read_ayahs(khatma_id, page);
         """
 
+    /// Runs once per unmarked file. Only the part of a day not already held by events or legacy goes into
+    /// legacy, so event-backed days (files written without the marker, e.g. older Android builds) are not counted twice.
     static let legacyMigrationSQL = """
-            INSERT INTO reading_days_legacy(date_string, ayahs_read, pages_read, seconds_read, last_read_at)
-            SELECT date_string, ayahs_read, pages_read, seconds_read, last_read_at FROM reading_days
-            WHERE NOT EXISTS (SELECT 1 FROM reading_metadata WHERE key = 'reading_events_migrated');
+            INSERT OR REPLACE INTO reading_days_legacy(date_string, ayahs_read, pages_read, seconds_read, last_read_at)
+            SELECT d.date_string,
+                COALESCE(l.ayahs_read, 0) + MAX(d.ayahs_read - COALESCE((SELECT SUM(ayahs_read) FROM reading_activity_events WHERE date_string = d.date_string), 0) - COALESCE(l.ayahs_read, 0), 0),
+                COALESCE(l.pages_read, 0) + MAX(d.pages_read - COALESCE((SELECT SUM(pages_read) FROM reading_activity_events WHERE date_string = d.date_string), 0) - COALESCE(l.pages_read, 0), 0),
+                COALESCE(l.seconds_read, 0) + MAX(d.seconds_read - COALESCE((SELECT SUM(seconds_read) FROM reading_activity_events WHERE date_string = d.date_string), 0) - COALESCE(l.seconds_read, 0), 0),
+                COALESCE(l.last_read_at, d.last_read_at)
+            FROM reading_days d LEFT JOIN reading_days_legacy l ON l.date_string = d.date_string
+            WHERE NOT EXISTS (SELECT 1 FROM reading_metadata WHERE key = 'reading_events_migrated')
+                AND MAX(d.ayahs_read - COALESCE((SELECT SUM(ayahs_read) FROM reading_activity_events WHERE date_string = d.date_string), 0) - COALESCE(l.ayahs_read, 0), 0)
+                    + MAX(d.pages_read - COALESCE((SELECT SUM(pages_read) FROM reading_activity_events WHERE date_string = d.date_string), 0) - COALESCE(l.pages_read, 0), 0)
+                    + MAX(d.seconds_read - COALESCE((SELECT SUM(seconds_read) FROM reading_activity_events WHERE date_string = d.date_string), 0) - COALESCE(l.seconds_read, 0), 0) > 0;
             INSERT OR IGNORE INTO reading_metadata(key, value) VALUES ('reading_events_migrated', '1');
             """
 

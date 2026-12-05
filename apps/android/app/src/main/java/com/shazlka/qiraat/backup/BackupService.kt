@@ -1,6 +1,8 @@
 package com.shazlka.qiraat.backup
 
 import com.shazlka.qiraat.core.AyahKey
+import com.shazlka.qiraat.core.QiraatNotes
+import com.shazlka.qiraat.core.QiraatNotesStore
 import com.shazlka.qiraat.memorization.*
 import com.shazlka.qiraat.reading.ReadingStore
 import com.shazlka.qiraat.mutshabehat.MutshabehatStore
@@ -15,6 +17,7 @@ class BackupService(
     val memorizationStore: MemorizationStore,
     val readingStore: ReadingStore,
     val mutshabehatStore: MutshabehatStore,
+    val qiraatNotes: QiraatNotes? = null,
 ) {
     companion object {
         fun formatInstant(instant: Instant?): String? {
@@ -254,6 +257,14 @@ class BackupService(
             historyBatches,
             incoming.events.filter { it.batchID in historyBatchIDs },
         )
+    }
+
+    suspend fun exportQiraatNotes(): ByteArray =
+        requireNotNull(qiraatNotes) { "مفضلة وملاحظات القراءات غير متاحة." }.exportDatabase()
+
+    /** Merge import, matching iOS: newer rows win and local rows absent from the file are retained. */
+    suspend fun importQiraatNotes(data: ByteArray) {
+        requireNotNull(qiraatNotes) { "مفضلة وملاحظات القراءات غير متاحة." }.importDatabase(data)
     }
 
     fun buildBackupManifest(folder: File): BackupManifest {

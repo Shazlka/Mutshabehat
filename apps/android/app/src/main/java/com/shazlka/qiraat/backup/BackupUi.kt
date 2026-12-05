@@ -17,6 +17,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.shazlka.qiraat.core.QiraatNotesStore
+import kotlinx.coroutines.launch
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
@@ -26,6 +28,7 @@ fun BackupSettingsScreen(
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var message by remember { mutableStateOf<String?>(null) }
     var pendingImportJson by remember { mutableStateOf<String?>(null) }
     var showImportChoiceDialog by remember { mutableStateOf(false) }
@@ -60,6 +63,32 @@ fun BackupSettingsScreen(
             }.onFailure {
                 message = "الملف غير صالح كنسخة احتياطية"
             }
+        }
+    }
+
+    val createNotesLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/vnd.sqlite3"),
+    ) { uri: Uri? ->
+        if (uri != null) scope.launch {
+            runCatching {
+                val data = backupService.exportQiraatNotes()
+                context.contentResolver.openOutputStream(uri)?.use { it.write(data) }
+                    ?: error("تعذر فتح الملف.")
+                message = "تم تصدير مفضلة وملاحظات القراءات بنجاح"
+            }.onFailure { message = "تعذر تصدير الملف: ${it.message}" }
+        }
+    }
+
+    val openNotesLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri: Uri? ->
+        if (uri != null) scope.launch {
+            runCatching {
+                val data = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                    ?: error("تعذر فتح الملف.")
+                backupService.importQiraatNotes(data)
+                message = "تم دمج مفضلة وملاحظات القراءات بنجاح"
+            }.onFailure { message = "ملف الملاحظات غير صالح: ${it.message}" }
         }
     }
 
@@ -137,6 +166,27 @@ fun BackupSettingsScreen(
                         ) {
                             Text("استيراد ملف الحفظ (JSON)")
                         }
+                    }
+                }
+            }
+
+            if (backupService.qiraatNotes != null) item {
+                ElevatedCard(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text("مفضلة وملاحظات القراءات", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                        Text(
+                            "ملف SQLite متوافق مع Qiraat على iPhone وiPad. الاستيراد يدمج الأحدث ولا يحذف الملاحظات المحلية.",
+                            fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Button(
+                            onClick = { createNotesLauncher.launch(QiraatNotesStore.BACKUP_NAME) },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text("تصدير المفضلة والملاحظات") }
+                        OutlinedButton(
+                            onClick = { openNotesLauncher.launch(arrayOf("application/vnd.sqlite3", "application/octet-stream", "*/*")) },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text("استيراد المفضلة والملاحظات") }
                     }
                 }
             }

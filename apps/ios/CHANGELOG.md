@@ -1,5 +1,9 @@
 # Qiraat iOS app — changelog
 
+## 2026-12-05 — Reading-days conversion copies only uncovered totals
+
+- `QuranReadingDatabase.legacyMigrationSQL` now puts into `reading_days_legacy` only the part of each day not already held by activity events or legacy rows. A database without the conversion mark (older Android exports) is no longer double counted, and one with existing legacy rows no longer fails the copy. Test: `testUnmarkedDatabaseCopiesOnlyUncoveredTotalsIntoLegacy` (failed before the change).
+
 ## 2026-12-04 — Qiraat Base: this app and Android now share one baseline branch
 
 - `qiraat/base` (tag `qiraat-baseline-2026-12-04`) holds the iOS speed work on top of `ios/firebase-delta-sync`, together with the Android v14-parity work. Start future work from it. Simulator build verified; the app icon is the same artwork as Android's. Handoff: `HANDOFF.md`, top section.

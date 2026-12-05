@@ -24,6 +24,7 @@ import com.shazlka.qiraat.core.QiraatPreferences
 import com.shazlka.qiraat.core.QiraatReferenceStore
 import com.shazlka.qiraat.core.QiraatSearchIndex
 import com.shazlka.qiraat.core.QiraatStore
+import com.shazlka.qiraat.core.QiraatNotesStore
 import com.shazlka.qiraat.core.ReadingPosition
 import com.shazlka.qiraat.core.Surah
 import com.shazlka.qiraat.core.UsulCategory
@@ -133,6 +134,8 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
         private set
     lateinit var qiraatStore: QiraatStore
         private set
+    // Construction is cheap: the separate notes database opens only when a word card or backup first uses it.
+    val qiraatNotesStore = QiraatNotesStore(application)
 
     // Deferred background stores/services: loaded off-Main right after the critical set so cold start reaches Ready immediately.
     private val closeLock = Any()
@@ -468,7 +471,7 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
                     backupServiceDeferred.cancel()
                     return@launch
                 }
-                val backup = BackupService(loadedMemorizationStore, loadedReadingDb, store)
+                val backup = BackupService(loadedMemorizationStore, loadedReadingDb, store, qiraatNotesStore)
                 loadedBackupService = backup
                 logPerf("mutshabehat_bg", elapsedMs(start), elapsedMs(initStartNs))
                 mutshabehatStoreDeferred.complete(store)
@@ -707,6 +710,7 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
         }
         database?.close()
         if (::qiraatStore.isInitialized) qiraatStore.close()
+        qiraatNotesStore.close()
         runCatching { (storeToClose as? java.io.Closeable)?.close() }
         if (::readingDb.isInitialized) readingDb.close()
         if (::memorizationDb.isInitialized) memorizationDb.close()

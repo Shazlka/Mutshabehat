@@ -286,4 +286,34 @@ final class ReadingDatabaseTransferTests: XCTestCase {
         XCTAssertEqual(day.ayahsRead, 4)
         XCTAssertEqual(day.secondsRead, 80, "legacy activity uses the existing per-ayah estimate")
     }
+
+    func testUnmarkedDatabaseCopiesOnlyUncoveredTotalsIntoLegacy() throws {
+        let url = directory.appendingPathComponent("unmarked.sqlite")
+        var handle: OpaquePointer?
+        XCTAssertEqual(sqlite3_open(url.path, &handle), SQLITE_OK)
+        XCTAssertEqual(sqlite3_exec(handle, QuranReadingDatabase.schemaSQL + """
+            ;
+            INSERT INTO reading_days VALUES ('2026-12-01', 7, 1, 0, 't');
+            INSERT INTO reading_days VALUES ('2026-12-02', 9, 1, 0, 't');
+            INSERT INTO reading_activity_events VALUES ('e2', '2026-12-02', 9, 1, 0, 't');
+            INSERT INTO reading_days VALUES ('2026-12-03', 5, 1, 0, 't');
+            INSERT INTO reading_days_legacy VALUES ('2026-12-03', 5, 1, 0, 't');
+            INSERT INTO reading_days VALUES ('2026-12-04', 10, 1, 0, 't');
+            INSERT INTO reading_activity_events VALUES ('e4', '2026-12-04', 4, 1, 0, 't');
+            """, nil, nil, nil), SQLITE_OK)
+        sqlite3_close(handle)
+
+        _ = QuranReadingDatabase(url: url)
+
+        XCTAssertEqual(sqlite3_open(url.path, &handle), SQLITE_OK)
+        defer { sqlite3_close(handle) }
+        var statement: OpaquePointer?
+        XCTAssertEqual(sqlite3_prepare_v2(handle, """
+            SELECT group_concat(date_string || ':' || ayahs_read || ':' || pages_read, ',')
+            FROM (SELECT * FROM reading_days_legacy ORDER BY date_string)
+            """, -1, &statement, nil), SQLITE_OK)
+        defer { sqlite3_finalize(statement) }
+        XCTAssertEqual(sqlite3_step(statement), SQLITE_ROW)
+        XCTAssertEqual(String(cString: sqlite3_column_text(statement, 0)), "2026-12-01:7:1,2026-12-03:5:1,2026-12-04:6:0")
+    }
 }
