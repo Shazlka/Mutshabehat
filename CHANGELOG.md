@@ -1,3 +1,12 @@
+## 2026-12-05 — Android: sheets, accessibility, leftover bugs; build 0.4.11-parity (12)
+
+- One shared draggable sheet for index, verse options, word card, matn verse and statistics day; shared footer popup (task 7).
+- Accessibility: TalkBack labels and actions as on iPhone, including words and ayat on the Mushaf page; 48 dp touch targets; contrast tests (task 12).
+- «Keep screen on» now follows its setting (it was always on).
+- المتشابهات has one title bar; add-session has surah, ayah and page modes, date and time, quick durations (a «from memory» switch that is not stored, as on iPhone).
+- Dark mode: text on the full screens (search, المتشابهات) was black on black; the screen container now supplies the theme text colour (checked on the emulator; no unit test).
+- Written by Antigravity (continuing a Claude agent's start); compile fix, dark-mode fix, review, build and checks by Claude.
+
 ## 2026-12-05 — Android: parity tasks 3, 5, 8, 9, 10, 11 (and 4, 6); build 0.4.10-parity (11)
 
 - Header: iPhone's adaptive layout, no clipping on three-surah pages (task 3; Codex, finished by Claude).

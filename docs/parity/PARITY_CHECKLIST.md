@@ -161,10 +161,10 @@ SAME means identical layout, colours, text, spacing within 2 dp, and identical t
 | MUT-001 | Full-screen cover with NavigationStack | More > المتشابهات (`mutshabehat-button`) |  | VERIFY |  |  |  |
 | MUT-002 | Personal / automated picker (automated shown in DEBUG only) | top |  | VERIFY |  |  |  |
 | MUT-003 | Search groups | search field |  | VERIFY |  |  |  |
-| MUT-004 | Surah filter menu | toolbar |  | DIFF | 2026-12-05 | apps/android/verification/parity/close-1205/mutshabehat-library-light-{ios,android}.png | No surah filter on Android. |
-| MUT-005 | Favourites-only star filter | toolbar |  | DIFF | 2026-12-05 | apps/android/verification/parity/close-1205/mutshabehat-library-light-{ios,android}.png | No favourites-only filter on Android. |
-| MUT-006 | Colour legend | toolbar |  | DIFF | 2026-12-05 | apps/android/verification/parity/close-1205/mutshabehat-library-light-{ios,android}.png | No colour legend on Android. |
-| MUT-007 | Magazine feed (hero / pair / single), MagazineCard | list |  | DIFF | 2026-12-05 | apps/android/verification/parity/close-1205/mutshabehat-library-light-{ios,android}.png | iPhone magazine feed with coloured verse text; Android plain two-column grid. |
+| MUT-004 | Surah filter menu | toolbar |  | SAME | 2026-12-05 | apps/android/verification/parity/close-1205/mutshabehat-library-light-android-v12.png | Surah filter menu present. |
+| MUT-005 | Favourites-only star filter | toolbar |  | SAME | 2026-12-05 | apps/android/verification/parity/close-1205/mutshabehat-library-light-android-v12.png | Favourites star filter present. |
+| MUT-006 | Colour legend | toolbar |  | SAME | 2026-12-05 | apps/android/verification/parity/close-1205/mutshabehat-library-light-android-v12.png | Colour legend present. |
+| MUT-007 | Magazine feed (hero / pair / single), MagazineCard | list |  | SAME | 2026-12-05 | apps/android/verification/parity/close-1205/mutshabehat-library-light-android-v12.png | Magazine feed with coloured verse text. |
 | MUT-008 | Card context menu "عرض كامل التفاصيل"; favourite toggle; edit; copy automated to personal | long press card |  | VERIFY |  |  |  |
 | MUT-009 | Add group (`add-mutshabehat-group-button`) | toolbar |  | VERIFY |  |  |  |
 | MUT-010 | Close (`close-mutshabehat-button`) | toolbar |  | VERIFY |  |  |  |

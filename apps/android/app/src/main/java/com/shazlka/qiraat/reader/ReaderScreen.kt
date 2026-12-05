@@ -504,7 +504,8 @@ private fun ReadyReader(model: ReaderViewModel, initialPage: Int) {
                     }
                 }
 
-                Box(Modifier.weight(1f).fillMaxWidth()) {
+                // A Surface, not a bare Box: it supplies the theme's text colour (otherwise black in dark mode).
+                Surface(Modifier.weight(1f).fillMaxWidth(), color = MaterialTheme.colorScheme.background) {
                     when (tab) {
                         AppTab.MUTSHABEHAT -> MutshabehatLibraryScreen(model, onClose = { tab = AppTab.READER }) { page, ids ->
                             highlightedWordIDs = ids

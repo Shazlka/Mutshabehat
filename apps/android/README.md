@@ -47,8 +47,10 @@ On first launch, the bundled Mushaf database is copied atomically and opened rea
 
 ## Known differences from iOS
 
-- Compose uses a page-slide pager, not the UIKit/iBooks page curl.
-- The current surah banner is a native drawn cartouche rather than the iOS selectable illuminated banner asset system.
+- Compose uses a page slide, not the UIKit/iBooks page curl (owner decision).
+- Android keeps the system back button and Material draggable sheets; sheet motion is Material's own, the footer popups use 220 ms.
+- Android-only settings stay in an «Android» section.
 - The basmala slot uses the same canonical four Page 1 QCF glyphs as iOS. Quran page tokens themselves always use their own converted QCF page font.
-- Sync/backup, review editing, memorization, statistics, and page curl remain outside the Android phase scope.
-- No emulator is provisioned by this task, so the build and JVM core tests do not constitute visual-device verification.
+- The add-session «من الذاكرة» toggle is not stored, as on iOS.
+- At 360 dp width with 2.0 font scale, a three-surah header title is unreadably small.
+- Parity is not fully verified: see `docs/parity/PARITY_CHECKLIST.md` (most rows are still VERIFY).
