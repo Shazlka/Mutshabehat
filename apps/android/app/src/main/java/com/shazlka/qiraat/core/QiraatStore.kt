@@ -76,4 +76,19 @@ class QiraatPreferences(private val preferences: android.content.SharedPreferenc
     var hiddenCategories: Set<String>
         get() = preferences.getStringSet("qiraat.hidden-usul", emptySet())?.toSet().orEmpty()
         set(value) { preferences.edit().putStringSet("qiraat.hidden-usul", value).apply() }
+    var firstUseHintDismissed: Boolean
+        get() = preferences.getBoolean(FIRST_USE_HINT_KEY, false)
+        set(value) { preferences.edit().putBoolean(FIRST_USE_HINT_KEY, value).apply() }
+    var showSubcategory: Boolean
+        get() = preferences.getBoolean(SHOW_SUBCATEGORY_KEY, false)
+        set(value) { preferences.edit().putBoolean(SHOW_SUBCATEGORY_KEY, value).apply() }
+    var showsMutoonSymbols: Boolean
+        get() = preferences.getBoolean(MUTOON_SYMBOLS_KEY, true)
+        set(value) { preferences.edit().putBoolean(MUTOON_SYMBOLS_KEY, value).apply() }
+
+    companion object {
+        const val FIRST_USE_HINT_KEY = "qiraat:first-use-hint:v1"
+        const val SHOW_SUBCATEGORY_KEY = "mushaf1441:qiraat-show-subcategory:v1"
+        const val MUTOON_SYMBOLS_KEY = "mutoon:symbols:v1"
+    }
 }

@@ -91,6 +91,12 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
         private set
     var hiddenUsulCategories: Set<String> by mutableStateOf(emptySet())
         private set
+    var qiraatFirstUseHintDismissed by mutableStateOf(false)
+        private set
+    var showSubcategory by mutableStateOf(false)
+        private set
+    var showsMutoonSymbols by mutableStateOf(true)
+        private set
     var usulCategories: List<UsulCategory> by mutableStateOf(emptyList())
         private set
     var searchIndex: QiraatSearchIndex? by mutableStateOf(null)
@@ -183,6 +189,9 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
         val qiraatFilter: QiraatFilter,
         val hidesUsul: Boolean,
         val hiddenUsulCategories: Set<String>,
+        val firstUseHintDismissed: Boolean,
+        val showSubcategory: Boolean,
+        val showsMutoonSymbols: Boolean,
         val appearance: MushafAppearance,
         val language: AppLanguage,
         val surahBannerStyle: SurahBannerStyle,
@@ -251,6 +260,9 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
                                         qiraatFilter = qiraatPreferences.filter,
                                         hidesUsul = qiraatPreferences.hidesUsul,
                                         hiddenUsulCategories = qiraatPreferences.hiddenCategories,
+                                        firstUseHintDismissed = qiraatPreferences.firstUseHintDismissed,
+                                        showSubcategory = qiraatPreferences.showSubcategory,
+                                        showsMutoonSymbols = qiraatPreferences.showsMutoonSymbols,
                                         appearance = settings.appearance,
                                         language = settings.language,
                                         surahBannerStyle = settings.surahBannerStyle,
@@ -356,6 +368,9 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
                 qiraatFilter = loaded.prefs.qiraatFilter
                 hidesUsul = loaded.prefs.hidesUsul
                 hiddenUsulCategories = loaded.prefs.hiddenUsulCategories
+                qiraatFirstUseHintDismissed = loaded.prefs.firstUseHintDismissed
+                showSubcategory = loaded.prefs.showSubcategory
+                showsMutoonSymbols = loaded.prefs.showsMutoonSymbols
                 applyVisibility()
                 appearance = loaded.prefs.appearance
                 language = loaded.prefs.language
@@ -518,6 +533,26 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    /** Port of iOS `MushafLibrary.wordText(surah:ayah:token:near:)` for cross-word ruling reading forms. */
+    suspend fun wordText(surah: Int, ayah: Int, token: Int, nearPage: Int): String? {
+        for (number in listOf(nearPage, nearPage + 1, nearPage - 1)) {
+            if (number !in 1..com.shazlka.qiraat.core.MUSHAF_PAGE_COUNT) continue
+            val loaded = runCatching { page(number) }.getOrNull() ?: continue
+            for (line in loaded.lines) {
+                for (word in line.words) {
+                    if (word.charType == com.shazlka.qiraat.core.CharType.WORD &&
+                        word.ayahKey.surah == surah &&
+                        word.ayahKey.ayah == ayah &&
+                        word.indexInAyah == token
+                    ) {
+                        return word.textUthmani
+                    }
+                }
+            }
+        }
+        return null
+    }
+
     fun savePage(page: Int) {
         ReadingPosition(preferences).page = page
         onPageSelected(page)
@@ -596,6 +631,23 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
         hiddenUsulCategories = categories
         qiraatPreferences.hiddenCategories = categories
         applyVisibility()
+    }
+
+    fun dismissQiraatFirstUseHint() {
+        if (!qiraatFirstUseHintDismissed) {
+            qiraatFirstUseHintDismissed = true
+            qiraatPreferences.firstUseHintDismissed = true
+        }
+    }
+
+    fun updateShowSubcategory(value: Boolean) {
+        showSubcategory = value
+        qiraatPreferences.showSubcategory = value
+    }
+
+    fun updateShowsMutoonSymbols(value: Boolean) {
+        showsMutoonSymbols = value
+        qiraatPreferences.showsMutoonSymbols = value
     }
 
     private fun applyVisibility() {

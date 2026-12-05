@@ -320,6 +320,7 @@ private fun ReadyReader(model: ReaderViewModel, initialPage: Int) {
                                                     openFooterMenu = null
                                                 } else {
                                                     selectionOf(word)?.let {
+                                                        model.dismissQiraatFirstUseHint()
                                                         selected = it
                                                         highlightedWordIDs = setOf(word.id)
                                                     }
@@ -426,6 +427,15 @@ private fun ReadyReader(model: ReaderViewModel, initialPage: Int) {
                                 )
                             }
                         }
+                    }
+
+                    if (showsQiraatFirstUseHint(model.qiraatEnabled, model.qiraatFirstUseHintDismissed)) {
+                        QiraatFirstUseHint(
+                            onDismiss = model::dismissQiraatFirstUseHint,
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .padding(top = 60.dp, start = 12.dp, end = 12.dp),
+                        )
                     }
 
                     peek?.let { (value, frame) ->
@@ -609,7 +619,7 @@ private fun ReadyReader(model: ReaderViewModel, initialPage: Int) {
             RangeUpdateSheet(from, to, model, { toast = it }) { rangeStart = null; rangeEnd = null }
         }
         pageSheet?.let { page -> PageUpdateSheet(page, model, { toast = it }) { pageSheet = null } }
-        if (showPicker) QiraatPickerDialog(model) { showPicker = false }
+        if (showPicker) QiraatFilterGrid(model) { showPicker = false }
         if (showPreferences) QiraatPreferencesDialog(model) { showPreferences = false }
         if (showLegend) QiraatLegendDialog(model) { showLegend = false }
         showCompare?.let { QiraatCompareDialog(it, model) { showCompare = null } }

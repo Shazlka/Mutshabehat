@@ -3,6 +3,7 @@ package com.shazlka.qiraat.reader
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -48,7 +49,19 @@ fun MutshabehatLibraryScreen(model: ReaderViewModel, onClose: () -> Unit, onOpen
 
 @Composable
 fun QuranSearchScreen(model: ReaderViewModel, onResult: (AyahSearchResult) -> Unit) {
-    val scope = rememberCoroutineScope(); var query by remember { mutableStateOf("") }; var mode by remember { mutableStateOf(QuranSearchMode.SMART) }; var results by remember { mutableStateOf(emptyList<AyahSearchResult>()) }; var searched by remember { mutableStateOf(false) }; var working by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    var query by remember { mutableStateOf("") }
+    var mode by remember { mutableStateOf(QuranSearchMode.SMART) }
+    var results by remember { mutableStateOf(emptyList<AyahSearchResult>()) }
+    var variantPills by remember { mutableStateOf(emptyList<String>()) }
+    var selectedVariant by remember { mutableStateOf<String?>(null) }
+    var searched by remember { mutableStateOf(false) }
+    var working by remember { mutableStateOf(false) }
+
+    val displayedResults = remember(results, selectedVariant) {
+        filterSearchResultsByVariant(results, selectedVariant)
+    }
+
     fun search() {
         val requestedQuery = query
         val requestedMode = mode
@@ -58,6 +71,8 @@ fun QuranSearchScreen(model: ReaderViewModel, onResult: (AyahSearchResult) -> Un
             val found = model.searchQuran(requestedQuery, requestedMode)
             if (query == requestedQuery && mode == requestedMode) {
                 results = found
+                selectedVariant = null
+                variantPills = extractSearchVariantPills(found, requestedQuery)
                 searched = true
                 working = false
             }
@@ -66,6 +81,8 @@ fun QuranSearchScreen(model: ReaderViewModel, onResult: (AyahSearchResult) -> Un
     LaunchedEffect(query, mode) {
         if (!shouldRunLiveQuranSearch(query)) {
             results = emptyList()
+            variantPills = emptyList()
+            selectedVariant = null
             searched = false
             working = false
             return@LaunchedEffect
@@ -77,6 +94,8 @@ fun QuranSearchScreen(model: ReaderViewModel, onResult: (AyahSearchResult) -> Un
         val found = model.searchQuran(requestedQuery, requestedMode)
         if (query == requestedQuery && mode == requestedMode) {
             results = found
+            selectedVariant = null
+            variantPills = extractSearchVariantPills(found, requestedQuery)
             searched = true
             working = false
         }
@@ -103,10 +122,42 @@ fun QuranSearchScreen(model: ReaderViewModel, onResult: (AyahSearchResult) -> Un
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { search() }),
         )
-        when { working -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        if (variantPills.isNotEmpty()) {
+            LazyRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 6.dp)
+                    .testTag("search-variant-pills"),
+                contentPadding = PaddingValues(horizontal = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(variantPills, key = { it }) { pill ->
+                    FilterChip(
+                        selected = selectedVariant == pill,
+                        onClick = { selectedVariant = if (selectedVariant == pill) null else pill },
+                        label = { Text(pill) },
+                        modifier = Modifier.testTag("search-variant-pill-$pill"),
+                    )
+                }
+            }
+        }
+        when {
+            working -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             !searched -> SearchGuide { query = it; search() }
-            results.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("لا توجد نتائج — جرّب البحث الموسع أو راجع كتابة الكلمة") }
-            else -> LazyColumn(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { item { Text("إجمالي الآيات في نتائج البحث: ${results.size}", color = MaterialTheme.colorScheme.onSurfaceVariant) }; items(results, key = { "${it.ayah}-${it.wordIndex}" }) { result -> ElevatedCard(Modifier.fillMaxWidth().testTag("search-result-${result.ayah}").clickable { onResult(result) }) { Column(Modifier.padding(14.dp)) { Text("${model.surahNames[result.ayah.surah]} · ${result.ayah.ayah} · ص ${result.page}", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary); Spacer(Modifier.height(6.dp)); Text(result.text, fontSize = 19.sp, lineHeight = 31.sp); Text(matchLabel(result.matchType), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) } } } }
+            displayedResults.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("لا توجد نتائج — جرّب البحث الموسع أو راجع كتابة الكلمة") }
+            else -> LazyColumn(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                item { Text("إجمالي الآيات في نتائج البحث: ${displayedResults.size}", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                items(displayedResults, key = { "${it.ayah}-${it.wordIndex}" }) { result ->
+                    ElevatedCard(Modifier.fillMaxWidth().testTag("search-result-${result.ayah}").clickable { onResult(result) }) {
+                        Column(Modifier.padding(14.dp)) {
+                            Text("${model.surahNames[result.ayah.surah]} · ${result.ayah.ayah} · ص ${result.page}", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                            Spacer(Modifier.height(6.dp))
+                            Text(result.text, fontSize = 19.sp, lineHeight = 31.sp)
+                            Text(matchLabel(result.matchType), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
         }
     }
 }

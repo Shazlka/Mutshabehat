@@ -15,6 +15,14 @@ class QiraatReferenceStoreIndexTest {
     @Serializable
     private data class RawReferenceFile(val schemaVersion: Int, val entries: List<QiraatReference>)
 
+    /** The iOS rules: id first, key unless performance-only, ordered by work then verse (QiraatReferences.swift). */
+    private fun expectedReferences(entries: List<QiraatReference>, variant: QiraatVariant): List<QiraatReference> {
+        val byId = entries.filter { it.variantId == variant.id }
+        val byKey = if (variant.isPerformanceOnly) emptyList() else
+            entries.filter { it.variantKey == QiraatReferenceStore.key(variant) && it !in byId }
+        return (byId + byKey).sortedWith(compareBy({ it.work.ordinal }, { it.verse ?: Int.MAX_VALUE }))
+    }
+
     @Test
     fun syntheticIndexedLookupMatchesLinearScanAndPreservesOrderWithoutDuplicates() {
         val rawJson = """
@@ -95,7 +103,7 @@ class QiraatReferenceStoreIndexTest {
         )
 
         for (variant in variantsToCheck) {
-            val expected = rawEntries.filter { it.variantId == variant.id || it.variantKey == QiraatReferenceStore.key(variant) }
+            val expected = expectedReferences(rawEntries, variant)
             val actual = store.references(variant)
             assertEquals("Indexed lookup mismatch for ${variant.id}", expected, actual)
         }
@@ -123,9 +131,7 @@ class QiraatReferenceStoreIndexTest {
             val variants = qiraatStore.page(pageNumber)?.variants.orEmpty()
             for (variant in variants) {
                 checkedVariants++
-                val expected = rawEntries.filter {
-                    it.variantId == variant.id || it.variantKey == QiraatReferenceStore.key(variant)
-                }
+                val expected = expectedReferences(rawEntries, variant)
                 val actual = store.references(variant)
                 if (expected.isNotEmpty()) matchedVariants++
                 assertEquals(

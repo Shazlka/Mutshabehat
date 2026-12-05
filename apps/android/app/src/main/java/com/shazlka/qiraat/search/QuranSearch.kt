@@ -82,3 +82,50 @@ data class AyahSearchResult(
     val matchType: QuranSearchMatchType = QuranSearchMatchType.PLAIN,
     val score: Int = 95,
 )
+
+private fun normalizeVariantDisplay(text: String): String = QuranSearchNormalizer.plain(text)
+    .replace("ءا", "آ")
+    .replace("ءـ", "آ")
+    .replace("ء", "آ")
+    .trim()
+
+/** Exact port of iOS `AyahSearchView.extractVariantPills(from:query:)`. */
+fun extractSearchVariantPills(results: List<AyahSearchResult>, query: String): List<String> {
+    if (query.trim().isEmpty()) return emptyList()
+    val cleanQuery = QuranSearchNormalizer.canonical(QuranSearchNormalizer.plain(query))
+    if (cleanQuery.isEmpty()) return emptyList()
+
+    val seen = HashSet<String>()
+    val list = mutableListOf<String>()
+    for (result in results) {
+        for (word in result.text.split(' ')) {
+            if (word.isEmpty()) continue
+            val cleanWord = QuranSearchNormalizer.canonical(QuranSearchNormalizer.plain(word))
+            val matches = cleanWord == cleanQuery ||
+                cleanWord.contains(cleanQuery) ||
+                (cleanWord.isNotEmpty() && cleanQuery.contains(cleanWord) && cleanWord.length > 2)
+            if (matches) {
+                val display = normalizeVariantDisplay(word)
+                if (display.isNotEmpty() && seen.add(display)) {
+                    list += display
+                }
+            }
+        }
+    }
+
+    return list.sortedWith(
+        compareBy<String>(
+            { it.startsWith("ال") || it.startsWith("وال") || it.startsWith("بال") },
+            { it.length },
+            { it },
+        ),
+    )
+}
+
+/** Exact port of iOS `AyahSearchView.displayedResults` variant pill filtering. */
+fun filterSearchResultsByVariant(results: List<AyahSearchResult>, selectedVariant: String?): List<AyahSearchResult> {
+    if (selectedVariant == null) return results
+    return results.filter { result ->
+        normalizeVariantDisplay(result.text).contains(selectedVariant)
+    }
+}
