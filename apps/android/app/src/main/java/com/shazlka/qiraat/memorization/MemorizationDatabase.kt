@@ -31,6 +31,10 @@ interface MemorizationStoreDatabase : Closeable {
     fun batches(limit: Int = 100, offset: Int = 0): List<BatchRecord>
     fun batch(id: UUID): BatchRecord?
     fun events(batchID: UUID): List<ChangeEvent>
+    /** Read only: the status changes at or after [since] (all of them when null), in the order written. */
+    fun statusEventsSince(since: Instant?): List<ChangeEvent>
+    /** Read only: the stored JSON of every goal. */
+    fun goalRows(): List<String>
     fun undoConflicts(batchID: UUID): List<BatchRecord>
     fun qualifyingDays(): Set<LocalDate>
     fun meta(key: String): String?
@@ -472,6 +476,28 @@ class SQLiteMemorizationDatabase private constructor(
             }
         }
     }
+
+    @Synchronized
+    override fun statusEventsSince(since: Instant?): List<ChangeEvent> {
+        val sql = "SELECT batch_id, surah, ayah, at, old_status, new_status FROM memorization_events WHERE at >= ? ORDER BY id ASC;"
+        return db.rawQuery(sql, arrayOf((since?.toEpochMilli() ?: Long.MIN_VALUE).toString())).use { cursor ->
+            buildList {
+                while (cursor.moveToNext()) {
+                    val key = AyahKey(cursor.getInt(1), cursor.getInt(2))
+                    val at = Instant.ofEpochMilli(cursor.getLong(3))
+                    fun state(status: Int) = AyahMemorizationRecord.blank(key, at).copy(status = MemorizationStatus.from(status))
+                    val before = if (cursor.isNull(4)) null else state(cursor.getInt(4))
+                    add(ChangeEvent(UUID.fromString(cursor.getString(0)), key.surah, key.ayah, at, before, state(cursor.getInt(5))))
+                }
+            }
+        }
+    }
+
+    @Synchronized
+    override fun goalRows(): List<String> =
+        db.rawQuery("SELECT json FROM memorization_goals;", null).use { cursor ->
+            buildList { while (cursor.moveToNext()) add(cursor.getString(0)) }
+        }
 
     @Synchronized
     override fun undoConflicts(batchID: UUID): List<BatchRecord> {

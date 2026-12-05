@@ -285,7 +285,7 @@ object SuggestionEngine {
 
         val lastReview = bySurah[bestSurah]?.mapNotNull { it.lastReviewedAt }?.maxOrNull()
         val sinceReview = lastReview?.let {
-            ChronoUnit.DAYS.between(it.atZone(ZoneId.systemDefault()).toLocalDate(), now.atZone(ZoneId.systemDefault()).toLocalDate()).toInt()
+            ChronoUnit.DAYS.between(it.atZone(ZoneId.systemDefault()), now.atZone(ZoneId.systemDefault())).toInt()
         }
         return Suggestion.Review(bestSurah, sinceReview)
     }

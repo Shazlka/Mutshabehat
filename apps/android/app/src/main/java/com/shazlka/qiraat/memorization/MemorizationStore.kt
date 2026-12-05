@@ -38,6 +38,8 @@ class MemorizationStore(
         const val AYAH_MARKER_KEY = "memorization:show-ayah-marker:v1"
         private const val QURAN_COMPLETED_KEY = "quran_completed_at"
         private const val MILESTONES_SEEN_KEY = "milestones_seen"
+        private const val CURRENT_FROM_KEY = "current_from"
+        private const val CURRENT_TO_KEY = "current_to"
     }
 
     init {
@@ -56,6 +58,27 @@ class MemorizationStore(
 
     val quranCompletedAt: Instant?
         get() = database.meta(QURAN_COMPLETED_KEY)?.let { runCatching { Instant.parse(it) }.getOrNull() }
+
+    var currentPosition: Pair<AyahKey, AyahKey>?
+        get() {
+            val v = version
+            val from = database.meta(CURRENT_FROM_KEY)?.let(AyahKey::parse) ?: return null
+            val to = database.meta(CURRENT_TO_KEY)?.let(AyahKey::parse) ?: return null
+            return from to to
+        }
+        set(value) {
+            database.setMeta(CURRENT_FROM_KEY, value?.first?.toString().orEmpty())
+            database.setMeta(CURRENT_TO_KEY, value?.second?.toString().orEmpty())
+            version++
+            onDataChanged?.invoke()
+        }
+
+    /** Goals stored in the existing table (written by iOS through sync or restore). Read only on Android. */
+    val goals: List<GoalDefinition>
+        get() {
+            val v = version
+            return database.goalRows().mapNotNull(MemorizationGoalCodec::decode).sortedBy { it.createdAt }
+        }
 
     fun record(key: AyahKey): AyahMemorizationRecord? {
         val v = version
