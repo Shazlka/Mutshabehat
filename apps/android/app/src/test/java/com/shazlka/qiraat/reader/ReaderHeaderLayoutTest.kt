@@ -53,4 +53,10 @@ class ReaderHeaderLayoutTest {
             org.junit.Assert.assertTrue("$width -> $variant", variant.showsKhatmaPercent)
         }
     }
+
+    @Test fun surahNameKeepsReadableWidthOnA384dpPhone() {
+        // Galaxy A24: the unstacked juz/hizb left no room and the surah name vanished.
+        val variant = readerHeaderVariant(384f, 1f, "الجاثية".length, hasMemorizationMark = true, hasQiraatFilter = false)
+        assertEquals(ReaderHeaderVariant.STACKED, variant)
+    }
 }

@@ -21,7 +21,8 @@ internal enum class MemorizationMarkForm { FULL, LABELED, MINIMAL }
 
 internal const val IOS_XXX_LARGE_FONT_SCALE_CAP = 1.35f
 internal const val IOS_LARGE_FONT_SCALE_CAP = 1.0f
-private const val MAX_TITLE_RESERVE_DP = 96f
+private const val MIN_TITLE_RESERVE_DP = 56f
+private const val MAX_TITLE_RESERVE_DP = 80f
 
 internal fun cappedReaderFontScale(fontScale: Float, largeOnly: Boolean = false): Float {
     val cap = if (largeOnly) IOS_LARGE_FONT_SCALE_CAP else IOS_XXX_LARGE_FONT_SCALE_CAP
@@ -40,23 +41,22 @@ internal fun readerHeaderVariant(
     hasQiraatFilter: Boolean,
 ): ReaderHeaderVariant {
     val scale = cappedReaderFontScale(fontScale)
-    // The title shrinks to fit, so it only reserves a readable minimum instead of its full width.
-    val title = (surahTitleLength * 7.2f * scale).coerceIn(34f, MAX_TITLE_RESERVE_DP)
-    val fixed = 28f + 32f + 24f + title // page number, bookmark, outer gaps, surah title
-    val filter = if (hasQiraatFilter) 78f * scale else 0f
-    val markFull = if (hasMemorizationMark) 72f * scale else 0f
-    val markLabeled = if (hasMemorizationMark) 52f * scale else 0f
-    val markMinimal = if (hasMemorizationMark) 38f * scale else 0f
+    // Widths measured on 384 dp and 411 dp phones. The title shrinks or wraps, so it reserves a readable minimum.
+    fun titleReserve(textScale: Float) = (surahTitleLength * 8.5f * textScale).coerceIn(MIN_TITLE_RESERVE_DP, MAX_TITLE_RESERVE_DP)
+    val fixed = 114f + titleReserve(scale) // outer padding, gaps, page number, bookmark, surah title
+    val filter = if (hasQiraatFilter) 80f * scale else 0f
+    val markFull = if (hasMemorizationMark) 80f * scale else 0f
+    val markLabeled = if (hasMemorizationMark) 58f * scale else 0f
+    val markMinimal = if (hasMemorizationMark) 48f * scale else 0f
 
     val budgets = listOf(
-        ReaderHeaderVariant.FULL to fixed + filter + markFull + 76f + 108f,
-        ReaderHeaderVariant.LABELED to fixed + filter + markLabeled + 76f + 108f,
-        ReaderHeaderVariant.STACKED to fixed + filter + markLabeled + 76f + 62f,
-        ReaderHeaderVariant.RING_ONLY to fixed + filter + markLabeled + 44f + 62f,
-        ReaderHeaderVariant.MINIMAL to fixed + filter + markMinimal + 44f + 62f * scale,
+        ReaderHeaderVariant.FULL to fixed + filter + markFull + 72f + 112f,
+        ReaderHeaderVariant.LABELED to fixed + filter + markLabeled + 72f + 112f,
+        ReaderHeaderVariant.STACKED to fixed + filter + markLabeled + 72f + 58f,
+        ReaderHeaderVariant.RING_ONLY to fixed + filter + markLabeled + 48f + 58f,
+        ReaderHeaderVariant.MINIMAL to fixed + filter + markMinimal + 48f + 58f * scale,
         // Same row drawn at the smaller text cap, so every text budget is taken at scale 1.
-        ReaderHeaderVariant.LARGE_CAP to 84f + (surahTitleLength * 7.2f).coerceIn(34f, MAX_TITLE_RESERVE_DP) +
-            filter / scale + markMinimal / scale + 44f + 62f,
+        ReaderHeaderVariant.LARGE_CAP to 114f + titleReserve(1f) + filter / scale + markMinimal / scale + 48f + 58f,
     )
     return budgets.firstOrNull { (_, required) -> required <= widthDp }?.first ?: ReaderHeaderVariant.TIGHT
 }

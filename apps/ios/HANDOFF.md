@@ -35,7 +35,7 @@ The repository-root `HANDOFF.md` describes the web application and production ba
 
 ## Android parity (2026-12-04)
 
-Plan: `docs/superpowers/plans/2026-12-04-android-ios-ui-parity.md`. Done and installed on the Samsung as 0.4.10-parity (11), backup `~/Backups/qiraat-samsung-20261205-0915-pre-v11`: tasks 1, 3–6, 8–11. Open: tasks 7 and 12 plus leftover bugs (worktree `~/Projects/qiraat-wt/t7`, branch `parity/t7`), task 13 release gate, parity checklist VERIFY/DIFF rows.
+Plan: `docs/superpowers/plans/2026-12-04-android-ios-ui-parity.md`. Tasks 1 and 3–12 are built; the Samsung runs 0.4.12-parity (13), installed as an update (latest backup: newest `~/Backups/qiraat-samsung-*`). Code is on GitHub branch `claude/project-thread-d5f6wn`, not yet merged into `qiraat/base`. Open: parity checklist still mostly VERIFY (Task 2 captures and the Task 13 gate: no tag yet), store checklist not walked, device timing not measured; Android memorization undo restores only a partial record; BackupService exports empty goals and omits current_from/current_to. Roll back: install the previous APK saved in the backup folder (`installed-before.apk`), or `git checkout b6348e09` for build 11.
 
 ## Cloud Auth & Live Sync Handoff (2026-11-25)
 

@@ -52,5 +52,4 @@ On first launch, the bundled Mushaf database is copied atomically and opened rea
 - Android-only settings stay in an «Android» section.
 - The basmala slot uses the same canonical four Page 1 QCF glyphs as iOS. Quran page tokens themselves always use their own converted QCF page font.
 - The add-session «من الذاكرة» toggle is not stored, as on iOS.
-- At 360 dp width with 2.0 font scale, a three-surah header title is unreadably small.
 - Parity is not fully verified: see `docs/parity/PARITY_CHECKLIST.md` (most rows are still VERIFY).

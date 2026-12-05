@@ -139,9 +139,9 @@ private fun ReaderHeaderRow(
                     },
                 )
             }
-            .padding(horizontal = if (tight) 8.dp else 16.dp),
+            .padding(horizontal = if (tight) 8.dp else 12.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(if (tight) 5.dp else 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (tight) 5.dp else 6.dp),
     ) {
         Text(
             text = ArabicDigits.formatWhole(pageNumber.toLong()),
@@ -172,7 +172,7 @@ private fun ReaderHeaderRow(
             }
             .testTag("reading-surah-title")
         // On narrow rows a long title wraps instead of shrinking until it cannot be read.
-        if (variant.memorizationForm == MemorizationMarkForm.MINIMAL && title.length > LONG_TITLE_LENGTH) {
+        if (variant.stacksSection && title.length > LONG_TITLE_LENGTH) {
             Box(titleModifier, contentAlignment = Alignment.CenterStart) {
                 Text(title, style = titleStyle.copy(fontSize = 12.sp, lineHeight = 17.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
@@ -206,8 +206,9 @@ private fun ReaderHeaderRow(
         }
         IconButton(
             onClick = onToggleBookmark,
+            // Narrow but full height: a 48 dp wide button left no room for the surah name.
             modifier = Modifier
-                .minTouchTarget()
+                .size(width = if (tight) 28.dp else 32.dp, height = 48.dp)
                 .semantics { contentDescription = ReaderAccessibility.bookmarkPageLabel(isBookmarked, language) },
         ) {
             Text(

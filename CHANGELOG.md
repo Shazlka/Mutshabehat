@@ -1,3 +1,9 @@
+## 2026-12-05 — Android: surah name back in the page header; build 0.4.12-parity (13)
+
+- On the Galaxy A24 (384 dp) the surah name in the header had no room and did not show (in builds 11 and 12). Juz/hizb now stack on phone widths, gaps and the bookmark button are narrower, and a long title uses two lines (`reader/ReaderHeaderLayout.kt`, `reader/ReaderHeader.kt`). Khatma percent stays.
+- This also makes the three-surah title readable at 360 dp with 2.0 font scale.
+- Verified: new header test (failed before the fix), all unit tests, emulator at phone width and large text, Galaxy A24 (installed as an update, backup first, data identical). Done by Claude.
+
 ## 2026-12-05 — Android: sheets, accessibility, leftover bugs; build 0.4.11-parity (12)
 
 - One shared draggable sheet for index, verse options, word card, matn verse and statistics day; shared footer popup (task 7).
