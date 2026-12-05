@@ -35,7 +35,7 @@ The repository-root `HANDOFF.md` describes the web application and production ba
 
 ## Android parity (2026-12-04)
 
-Plan: `docs/superpowers/plans/2026-12-04-android-ios-ui-parity.md`. Tasks 1 (tokens) and 2 harness (checklist, capture scripts) are done; still open in Task 2: side-by-side captures and filling the VERIFY rows. Samsung runs 0.4.9-parity (10): percentages, المتون, الأصول load time, popup menus, Settings and navigation-bar fixes; backup `~/Backups/qiraat-samsung-20261205-0509-pre-v10`. Open: side-by-side checks and the VERIFY rows.
+Plan: `docs/superpowers/plans/2026-12-04-android-ios-ui-parity.md`. Tasks 1 (tokens) and 2 harness (checklist, capture scripts) are done; still open in Task 2: side-by-side captures and filling the VERIFY rows. Samsung runs 0.4.9-parity (10): percentages, المتون, الأصول load time, popup menus, Settings and navigation-bar fixes; backup `~/Backups/qiraat-samsung-20261205-0509-pre-v10`. First side-by-side pass: 10 rows DIFF in the parity checklist; the rest still VERIFY.
 
 ## Cloud Auth & Live Sync Handoff (2026-11-25)
 

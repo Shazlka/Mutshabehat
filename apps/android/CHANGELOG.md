@@ -7,7 +7,8 @@
 - Settings: one title bar with back and المصحف on every screen, sync time in Arabic (new `cloud/ArabicTimeAgo.kt`), real version number instead of a fixed 0.5.0 (`settings/SettingsUi.kt`, `reader/ReaderScreen.kt`).
 - Sub-screens (e.g. تحديث الحفظ) now stay above the system navigation bar.
 - Verified: Android unit tests pass (new `QiraatAllPagesTest`, `ArabicTimeAgoTest`, failing before the fix; menus, title bars and padding have no unit test, checked on screen), release + debug builds, emulator and Galaxy A24. Installed as an update; backup first at `~/Backups/qiraat-samsung-20261205-0509-pre-v10` (databases pass SQLite integrity check). Done by Claude (no Codex/agy: small changes).
-- Still open: iPhone/Android side-by-side checks; checklist rows in `docs/parity/PARITY_CHECKLIST.md`.
+- Side-by-side check (light mode, simulator and emulator): 10 checklist rows marked DIFF with screenshots in `apps/android/verification/parity/close-1205/` (Mutshabehat list and detail, bookmarks, header, surah banner, statistics).
+- Still open: fixing those differences; the remaining VERIFY rows (dark mode, gestures, other screens); iPhone memorization dashboard captured blank in the simulator (not diagnosed).
 
 ## 2026-12-05 — Android: khatma counted in pages everywhere, المتون opens the متون; build 0.4.8-parity (9) on the Samsung
 

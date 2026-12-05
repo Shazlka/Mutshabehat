@@ -43,7 +43,7 @@ SAME means identical layout, colours, text, spacing within 2 dp, and identical t
 | RDR-012 | Reduce Motion disables animated jumps | accessibility |  | VERIFY |  |  |  |
 | RDR-013 | Page label with number; surah/section labels hidden on page | reader |  | VERIFY |  |  |  |
 | RDR-014 | Spine shading and page shadow | reader |  | VERIFY |  |  |  |
-| RDR-015 | Surah banners (6 styles) and basmala | reader |  | VERIFY |  |  |  |
+| RDR-015 | Surah banners (6 styles) and basmala | reader |  | DIFF | 2026-12-05 | apps/android/verification/parity/close-1205/reader-page-light-{ios,android}.png | Surah banner: iPhone shows the navy ornate banner, Android a plain gold frame (check banner setting). |
 | RDR-016 | Page-bookmark ribbon; ayah bookmark indicator | bookmarks |  | VERIFY |  |  |  |
 | RDR-017 | Memorization marker under ayah-end markers (`memo-ayah-marker-<s>-<a>`) | memorization |  | VERIFY |  |  |  |
 | RDR-018 | Search-hit word highlight (`search-highlighted-word`) | after a search jump |  | VERIFY |  |  |  |
@@ -53,7 +53,7 @@ SAME means identical layout, colours, text, spacing within 2 dp, and identical t
 | RDR-022 | Auto-hide footer/rail after 10 s | Settings toggle `auto-hide-footer-toggle` |  | VERIFY |  |  |  |
 | RDR-023 | Last page restored on launch | launch |  | VERIFY |  |  |  |
 | RDR-024 | Scene-phase handling: backup, Qiraat bulk sync start, awake config, dwell flush, cloud loop (`account.liveSyncInterval`), iCloud auto-sync when `autoSyncEnabled` | foreground/background |  | VERIFY |  |  |  |
-| RDR-030 | Header: surah title, page numbers (`reading-page-number`), juz/hizb with rub disc (`reading-section-text`), Arabic or English | tap page to show |  | VERIFY |  |  |  |
+| RDR-030 | Header: surah title, page numbers (`reading-page-number`), juz/hizb with rub disc (`reading-section-text`), Arabic or English | tap page to show |  | DIFF | 2026-12-05 | apps/android/verification/parity/close-1205/reader-chrome-light-{ios,android}.png | Header layout, ring colour and mark differ. Android header clips on a page with 3 surahs (604, reader-b-light-android.png). Pages differ between captures (2 vs 604). |
 | RDR-031 | Surah title tap opens index; VoiceOver action "فتح الفهرس" | header > title (`reading-surah-title`) |  | VERIFY |  |  |  |
 | RDR-032 | Khatma progress ring + percent (`khatma-progress`), opens statistics | header > ring |  | VERIFY |  |  |  |
 | RDR-033 | Memorization page-status mark; tap opens PageSheet | header |  | VERIFY |  |  |  |
@@ -74,10 +74,10 @@ SAME means identical layout, colours, text, spacing within 2 dp, and identical t
 | RDR-051 | Surah filter: all/remaining/completed/started; empty state "لا توجد سور مطابقة للتصفية" | Index > السور |  | VERIFY |  |  |  |
 | RDR-052 | Per-surah read progress | Index |  | VERIFY |  |  |  |
 | RDR-053 | Juz list 1-30 jumping to start page | Index > الأجزاء |  | VERIFY |  |  |  |
-| RDR-054 | Bookmarks tab: rows with surah, ayah, page, type; empty state "لا توجد فواصل محفوظة" | Index > الفواصل |  | VERIFY |  |  |  |
+| RDR-054 | Bookmarks tab: rows with surah, ayah, page, type; empty state "لا توجد فواصل محفوظة" | Index > الفواصل |  | DIFF | 2026-12-05 | apps/android/verification/parity/close-1205/index-bookmarks-light-{ios,android}.png | Android empty state has no hint line. |
 | RDR-055 | Scroll to current item; row ids `index-row-<name>` / `index-row-<title>` | Index |  | VERIFY |  |  |  |
-| RDR-056 | Bookmarks sheet | bookmarks-button / Settings `open-bookmarks-settings` |  | VERIFY |  |  |  |
-| RDR-057 | Statistics sheet | khatma ring / Settings `open-reading-statistics` |  | VERIFY |  |  |  |
+| RDR-056 | Bookmarks sheet | bookmarks-button / Settings `open-bookmarks-settings` |  | DIFF | 2026-12-05 | apps/android/verification/parity/close-1205/index-bookmarks-light-{ios,android}.png | iPhone: sheet with All/Ayahs/Pages filter and search. Android: index tab without them. |
+| RDR-057 | Statistics sheet | khatma ring / Settings `open-reading-statistics` |  | DIFF | 2026-12-05 | apps/android/verification/parity/close-1205/reading-statistics-light-{ios,android}.png | Close match. Differences: close button vs back, digit style in the percentage, chart controls position. |
 | RDR-058 | Khatma celebration sheet | khatma 100 percent |  | VERIFY |  |  |  |
 | RDR-060 | Ayah search: modes smart / exact / broad (`search-mode`) | search-button |  | VERIFY |  |  |  |
 | RDR-061 | Search field, submit (`search-field`, `search-submit`); live search from 2 chars; clear button "مسح البحث" | search |  | VERIFY |  |  |  |
@@ -161,10 +161,10 @@ SAME means identical layout, colours, text, spacing within 2 dp, and identical t
 | MUT-001 | Full-screen cover with NavigationStack | More > المتشابهات (`mutshabehat-button`) |  | VERIFY |  |  |  |
 | MUT-002 | Personal / automated picker (automated shown in DEBUG only) | top |  | VERIFY |  |  |  |
 | MUT-003 | Search groups | search field |  | VERIFY |  |  |  |
-| MUT-004 | Surah filter menu | toolbar |  | VERIFY |  |  |  |
-| MUT-005 | Favourites-only star filter | toolbar |  | VERIFY |  |  |  |
-| MUT-006 | Colour legend | toolbar |  | VERIFY |  |  |  |
-| MUT-007 | Magazine feed (hero / pair / single), MagazineCard | list |  | VERIFY |  |  |  |
+| MUT-004 | Surah filter menu | toolbar |  | DIFF | 2026-12-05 | apps/android/verification/parity/close-1205/mutshabehat-library-light-{ios,android}.png | No surah filter on Android. |
+| MUT-005 | Favourites-only star filter | toolbar |  | DIFF | 2026-12-05 | apps/android/verification/parity/close-1205/mutshabehat-library-light-{ios,android}.png | No favourites-only filter on Android. |
+| MUT-006 | Colour legend | toolbar |  | DIFF | 2026-12-05 | apps/android/verification/parity/close-1205/mutshabehat-library-light-{ios,android}.png | No colour legend on Android. |
+| MUT-007 | Magazine feed (hero / pair / single), MagazineCard | list |  | DIFF | 2026-12-05 | apps/android/verification/parity/close-1205/mutshabehat-library-light-{ios,android}.png | iPhone magazine feed with coloured verse text; Android plain two-column grid. |
 | MUT-008 | Card context menu "عرض كامل التفاصيل"; favourite toggle; edit; copy automated to personal | long press card |  | VERIFY |  |  |  |
 | MUT-009 | Add group (`add-mutshabehat-group-button`) | toolbar |  | VERIFY |  |  |  |
 | MUT-010 | Close (`close-mutshabehat-button`) | toolbar |  | VERIFY |  |  |  |
@@ -174,7 +174,7 @@ SAME means identical layout, colours, text, spacing within 2 dp, and identical t
 | MUT-014 | Notes and unote TextEditors | editor |  | VERIFY |  |  |  |
 | MUT-015 | Delete with confirmation alert | editor |  | VERIFY |  |  |  |
 | MUT-016 | Cancel / Save (`mutshabehat-group-cancel-button`, `-save-button`) | editor |  | VERIFY |  |  |  |
-| MUT-017 | Group detail (Personal and Automated) with `VerseDetailCard` | tap card |  | VERIFY |  |  |  |
+| MUT-017 | Group detail (Personal and Automated) with `VerseDetailCard` | tap card |  | DIFF | 2026-12-05 | apps/android/verification/parity/close-1205/mutshabehat-detail-light-{ios,android}.png | Android lacks the summary card (surahs, count, star) and the surah/ayah heading on each verse; verse font differs. |
 | MUT-018 | Arabic diff view: parts shared/diff/diff2/diff3/addition/unique, non-colour underline, VoiceOver label | detail |  | VERIFY |  |  |  |
 | MUT-019 | SQLite store seeded from bundle, WAL, foreign keys | first use |  | VERIFY |  |  |  |
 | MUT-020 | Import/export/merge DB | Settings DEBUG / sync |  | VERIFY |  |  |  |
