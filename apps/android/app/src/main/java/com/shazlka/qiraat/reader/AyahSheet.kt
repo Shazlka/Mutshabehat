@@ -30,6 +30,7 @@ import com.shazlka.qiraat.memorization.MemorizationSelection
 import com.shazlka.qiraat.memorization.MemorizationStatus
 import com.shazlka.qiraat.memorization.MemorizationStore
 import com.shazlka.qiraat.memorization.Milestone
+import com.shazlka.qiraat.memorization.MemoMixBar
 import com.shazlka.qiraat.reading.ArabicDigits
 import com.shazlka.qiraat.settings.AppLanguage
 import kotlinx.coroutines.delay
@@ -286,7 +287,18 @@ fun PageUpdateSheet(page: Int, model: ReaderViewModel, onApplied: (MemorizationT
         LazyColumn {
             item {
                 val progress = store.pageProgress(page)
-                Text(language.pick(progress.state.titleAr, progress.state.titleEn), fontWeight = FontWeight.Bold, color = statusTint(progress.state))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(statusShape(progress.state), color = statusTint(progress.state), fontWeight = FontWeight.Bold)
+                    Text(language.pick(progress.state.titleAr, progress.state.titleEn), fontWeight = FontWeight.Bold)
+                }
+                Spacer(Modifier.height(8.dp))
+                MemoMixBar(progress.mix.fractions, 8)
+                Text(
+                    pageMasteredSummary(progress.mix.masteredAyahs, progress.mix.ayahCount, language),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 13.sp,
+                    modifier = Modifier.padding(top = 6.dp).testTag("memo-page-summary"),
+                )
                 SectionTitle(if (picking) language.pick("الحالة للآيات المحددة", "Status for the chosen ayat") else language.pick("الصفحة كلها", "The whole page"))
                 MemorizationStatus.entries.forEach { status ->
                     StatusRow(status, language, checked = false, tag = "memo-page-status-${status.rawValue}", enabled = !picking || selected.isNotEmpty()) {
@@ -315,6 +327,10 @@ fun PageUpdateSheet(page: Int, model: ReaderViewModel, onApplied: (MemorizationT
     }
     pending?.let { (plan, status) -> ConfirmPlan(plan, status, language, { commit(plan) }, { pending = null }) }
 }
+
+internal fun pageMasteredSummary(mastered: Int, total: Int, language: AppLanguage): String =
+    if (language == AppLanguage.ENGLISH) "$mastered of $total ayat mastered"
+    else "${ArabicDigits.formatWhole(mastered.toLong())} من ${ArabicDigits.formatWhole(total.toLong())} آيات متقنة"
 
 /** Shown while the start of a range is stored. */
 @Composable

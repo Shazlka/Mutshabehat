@@ -54,6 +54,8 @@ sealed interface ReaderState {
     data class Failed(val message: String) : ReaderState
 }
 
+internal fun ReaderState.canRetry() = this is ReaderState.Failed
+
 class ReaderViewModel(application: Application) : AndroidViewModel(application) {
     val cloudAccount = CloudAccount.get(application)
     val cloudDirectory = cloudAccount.directory
@@ -128,7 +130,7 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
     private val closeLock = Any()
     @Volatile private var cleared = false
 
-    private val matnLibraryDeferred = CompletableDeferred<MatnLibrary>()
+    private var matnLibraryDeferred = CompletableDeferred<MatnLibrary>()
     @Volatile private var loadedMatnLibrary: MatnLibrary? = null
     val matnLibraryOrNull: MatnLibrary?
         get() = loadedMatnLibrary
@@ -136,7 +138,7 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
         get() = loadedMatnLibrary ?: runBlocking { matnLibraryDeferred.await() }
     suspend fun awaitMatnLibrary(): MatnLibrary = loadedMatnLibrary ?: matnLibraryDeferred.await()
 
-    private val referencesDeferred = CompletableDeferred<QiraatReferenceStore>()
+    private var referencesDeferred = CompletableDeferred<QiraatReferenceStore>()
     @Volatile private var loadedReferences: QiraatReferenceStore? = null
     val referencesOrNull: QiraatReferenceStore?
         get() = loadedReferences
@@ -144,7 +146,7 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
         get() = loadedReferences ?: runBlocking { referencesDeferred.await() }
     suspend fun awaitReferences(): QiraatReferenceStore = loadedReferences ?: referencesDeferred.await()
 
-    private val mutshabehatStoreDeferred = CompletableDeferred<MutshabehatStore>()
+    private var mutshabehatStoreDeferred = CompletableDeferred<MutshabehatStore>()
     @Volatile private var loadedMutshabehatStore: MutshabehatStore? = null
     val mutshabehatStore: MutshabehatStore
         get() = loadedMutshabehatStore ?: runBlocking { mutshabehatStoreDeferred.await() }
@@ -162,7 +164,7 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
     lateinit var memorizationStore: MemorizationStore
         private set
 
-    private val backupServiceDeferred = CompletableDeferred<BackupService>()
+    private var backupServiceDeferred = CompletableDeferred<BackupService>()
     @Volatile private var loadedBackupService: BackupService? = null
     val backupService: BackupService
         get() = loadedBackupService ?: runBlocking { backupServiceDeferred.await() }
@@ -194,7 +196,17 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
         val prefs: PrefsBundle,
     )
 
-    init {
+    init { load() }
+
+    fun retry() {
+        if (!state.canRetry()) return
+        load()
+    }
+
+    private fun load() {
+        if (state.canRetry()) resetFailedBackgroundLoads()
+        state = ReaderState.Loading
+        val application = getApplication<Application>()
         val initStartNs = System.nanoTime()
         viewModelScope.launch {
             try {
@@ -363,6 +375,13 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
                 state = ReaderState.Failed(error.message ?: "تعذر فتح بيانات المصحف")
             }
         }
+    }
+
+    private fun resetFailedBackgroundLoads() {
+        if (loadedMatnLibrary == null && matnLibraryDeferred.isCompleted) matnLibraryDeferred = CompletableDeferred()
+        if (loadedReferences == null && referencesDeferred.isCompleted) referencesDeferred = CompletableDeferred()
+        if (loadedMutshabehatStore == null && mutshabehatStoreDeferred.isCompleted) mutshabehatStoreDeferred = CompletableDeferred()
+        if (loadedBackupService == null && backupServiceDeferred.isCompleted) backupServiceDeferred = CompletableDeferred()
     }
 
     private data class CriticalComponents(

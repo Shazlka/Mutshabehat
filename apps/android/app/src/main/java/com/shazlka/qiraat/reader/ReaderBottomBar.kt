@@ -338,6 +338,7 @@ private fun RowScope.FooterBarItem(
 @Composable
 fun QiraatGlassMenu(
     qiraatEnabled: Boolean,
+    hidesUsul: Boolean,
     filterLabel: String,
     onToggleEnabled: () -> Unit,
     onOpenPicker: () -> Unit,
@@ -474,16 +475,18 @@ fun QiraatGlassMenu(
                     color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.18f)
                 )
 
-                BarMenuRow(
-                    title = "أصول القراءات",
-                    icon = Icons.Default.MenuBook,
-                    tag = "qiraat-hub-usul-index",
-                    onClick = onOpenUsul
-                )
-                HorizontalDivider(
-                    modifier = Modifier.padding(horizontal = 20.dp),
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.18f)
-                )
+                if (showsUsulMenu(hidesUsul)) {
+                    BarMenuRow(
+                        title = "أصول القراءات",
+                        icon = Icons.Default.MenuBook,
+                        tag = "qiraat-hub-usul-index",
+                        onClick = onOpenUsul
+                    )
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 20.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.18f)
+                    )
+                }
 
                 BarMenuRow(
                     title = "تفضيلات القراءات",

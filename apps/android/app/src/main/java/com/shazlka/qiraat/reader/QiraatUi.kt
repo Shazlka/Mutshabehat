@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.shazlka.qiraat.core.*
+import java.text.Normalizer
 
 data class WordSelection(val word: MushafWord, val selection: QiraatSelection)
 
@@ -1591,10 +1592,62 @@ fun PageSummaryDialog(
     )
 }
 
+internal enum class QiraatSearchScope(val label: String) {
+    AUTHORITY("قارئ/راوٍ"), WORD("كلمة"), CATEGORY("باب")
+}
+
+internal fun filterUsulCategories(categories: List<UsulCategory>, query: String): List<UsulCategory> {
+    val needle = foldArabic(query.trim())
+    if (needle.isEmpty()) return categories
+    return categories.filter { foldArabic(it.categoryAr).contains(needle) || it.code.contains(query, ignoreCase = true) }
+}
+
+internal fun filterUsulPlaces(category: UsulCategory, query: String, surahNames: Map<Int, String>): List<UsulPlace> {
+    val trimmed = query.trim()
+    val needle = foldArabic(trimmed)
+    if (needle.isEmpty()) return category.places
+    return category.places.filter { place ->
+        foldArabic(place.baseText).contains(needle) ||
+            place.page.toString().contains(trimmed) ||
+            surahNames[place.surah]?.let { foldArabic(it).contains(needle) } == true
+    }
+}
+
+internal fun qiraatWordResults(
+    index: QiraatSearchIndex?,
+    store: QiraatStore,
+    query: String,
+    ignoreTashkeel: Boolean,
+): List<QiraatSearchResult> {
+    val trimmed = query.trim()
+    if (trimmed.isEmpty()) return emptyList()
+    val folded = index?.word(trimmed).orEmpty()
+    if (ignoreTashkeel) return folded
+    val exact = Normalizer.normalize(trimmed, Normalizer.Form.NFC)
+    return folded.filter { result ->
+        val page = store.page(result.page) ?: return@filter false
+        page.variants.any {
+            it.surah == result.surah && it.ayah == result.ayah && it.startToken == result.token &&
+                listOf(it.hafsText, it.variantText, it.uthmaniText.orEmpty()).any { text ->
+                    Normalizer.normalize(text, Normalizer.Form.NFC).contains(exact)
+                }
+        } || page.rulings.any {
+            it.surah == result.surah && it.ayah == result.ayah && it.startToken == result.token &&
+                Normalizer.normalize(it.baseText, Normalizer.Form.NFC).contains(exact)
+        }
+    }
+}
+
 @Composable
+@OptIn(ExperimentalMaterial3Api::class)
 fun QiraatHub(model: ReaderViewModel, initialTab: Int, onClose: () -> Unit, onNavigate: (Int) -> Unit) {
     var tab by remember { mutableIntStateOf(initialTab) }
     var query by remember { mutableStateOf("") }
+    var usulCategory by remember { mutableStateOf<UsulCategory?>(null) }
+    var searchScope by remember { mutableStateOf(QiraatSearchScope.AUTHORITY) }
+    var authority by remember { mutableStateOf<String?>(null) }
+    var searchCategory by remember { mutableStateOf<String?>(null) }
+    var ignoreTashkeel by remember { mutableStateOf(true) }
     var matn by remember { mutableStateOf<QiraatMatn?>(null) }
     LaunchedEffect(Unit) { model.prepareHub() }
 
@@ -1619,20 +1672,33 @@ fun QiraatHub(model: ReaderViewModel, initialTab: Int, onClose: () -> Unit, onNa
                 0 -> if (model.usulCategories.isEmpty()) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                 } else {
-                    LazyColumn {
-                        items(model.usulCategories) { category ->
-                            var expanded by remember(category.code) { mutableStateOf(false) }
-                            ListItem(
-                                headlineContent = { Text(category.categoryAr, color = hexColor(category.color)) },
-                                trailingContent = { Text(category.count.toString()) },
-                                modifier = Modifier.clickable { expanded = !expanded }
-                            )
-                            if (expanded) {
-                                category.places.take(200).forEach { place ->
+                    Column {
+                        OutlinedTextField(
+                            query,
+                            { query = it },
+                            label = { Text(if (usulCategory == null) "بحث في أبواب الأصول..." else "بحث في الكلمات أو الصفحات...") },
+                            modifier = Modifier.fillMaxWidth().padding(12.dp).testTag("usul-search-field"),
+                            singleLine = true,
+                        )
+                        val selected = usulCategory
+                        if (selected != null) {
+                            TextButton(onClick = { usulCategory = null; query = "" }) { Text("رجوع إلى أبواب الأصول") }
+                            LazyColumn {
+                                items(filterUsulPlaces(selected, query, model.surahNames), key = { it.id }) { place ->
                                     ListItem(
                                         headlineContent = { Text(place.baseText.ifEmpty { "${place.surah}:${place.ayah}" }) },
-                                        supportingContent = { Text("صفحة ${place.page} · ${place.surah}:${place.ayah}") },
+                                        supportingContent = { Text("صفحة ${place.page} · ${model.surahNames[place.surah] ?: place.surah} · آية ${place.ayah}") },
                                         modifier = Modifier.clickable { onNavigate(place.page) }
+                                    )
+                                }
+                            }
+                        } else {
+                            LazyColumn {
+                                items(filterUsulCategories(model.usulCategories, query), key = { it.code }) { category ->
+                                    ListItem(
+                                        headlineContent = { Text(category.categoryAr, color = hexColor(category.color)) },
+                                        trailingContent = { Text(category.count.toString()) },
+                                        modifier = Modifier.clickable { usulCategory = category; query = "" }
                                     )
                                 }
                             }
@@ -1640,17 +1706,69 @@ fun QiraatHub(model: ReaderViewModel, initialTab: Int, onClose: () -> Unit, onNa
                     }
                 }
                 1 -> Column {
+                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+                        QiraatSearchScope.entries.forEachIndexed { index, scope ->
+                            SegmentedButton(
+                                selected = searchScope == scope,
+                                onClick = {
+                                    searchScope = scope
+                                    query = ""
+                                    authority = null
+                                    searchCategory = null
+                                },
+                                shape = SegmentedButtonDefaults.itemShape(index, QiraatSearchScope.entries.size),
+                            ) { Text(scope.label) }
+                        }
+                    }
                     OutlinedTextField(
                         query,
                         { query = it },
-                        label = { Text("ابحث في القراءات") },
+                        label = { Text(when (searchScope) {
+                            QiraatSearchScope.AUTHORITY -> "ابحث عن قارئ أو راوٍ"
+                            QiraatSearchScope.WORD -> "ابحث في كلمات الخلاف"
+                            QiraatSearchScope.CATEGORY -> "ابحث عن باب"
+                        }) },
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(12.dp)
+                            .testTag("qiraat-search-field"),
+                        singleLine = true,
                     )
-                    val results = remember(query, model.searchIndex) { model.searchIndex?.word(query).orEmpty() }
+                    if (searchScope == QiraatSearchScope.WORD) {
+                        Row(
+                            Modifier.fillMaxWidth().clickable { ignoreTashkeel = !ignoreTashkeel }.padding(horizontal = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text("تجاهل التشكيل", Modifier.weight(1f))
+                            Switch(ignoreTashkeel, { ignoreTashkeel = it })
+                        }
+                    }
+                    val results = remember(query, searchScope, authority, searchCategory, ignoreTashkeel, model.searchIndex) {
+                        when (searchScope) {
+                            QiraatSearchScope.AUTHORITY -> authority?.let { model.searchIndex?.authority(it) }.orEmpty()
+                            QiraatSearchScope.WORD -> qiraatWordResults(model.searchIndex, model.qiraatStore, query, ignoreTashkeel)
+                            QiraatSearchScope.CATEGORY -> searchCategory?.let { model.searchIndex?.category(it) }.orEmpty()
+                        }
+                    }
                     LazyColumn {
-                        items(results) { result ->
+                        if (searchScope == QiraatSearchScope.AUTHORITY && authority == null) {
+                            model.qiraatStore.catalog.readers.sortedBy { it.sortOrder }.forEach { reader ->
+                                if (foldArabic(reader.nameAr).contains(foldArabic(query))) {
+                                    item("reader-${reader.id}") {
+                                        ListItem(headlineContent = { Text(reader.nameAr) }, modifier = Modifier.clickable { authority = reader.id })
+                                    }
+                                }
+                                items(model.qiraatStore.catalog.narrators(reader.id).filter {
+                                    foldArabic(it.nameAr).contains(foldArabic(query)) || foldArabic(reader.nameAr).contains(foldArabic(query))
+                                }, key = { "narrator-${it.id}" }) { narrator ->
+                                    ListItem(headlineContent = { Text(narrator.nameAr) }, supportingContent = { Text(reader.nameAr) }, modifier = Modifier.clickable { authority = narrator.id })
+                                }
+                            }
+                        } else if (searchScope == QiraatSearchScope.CATEGORY && searchCategory == null) {
+                            items(filterUsulCategories(model.usulCategories, query), key = { "category-${it.code}" }) { category ->
+                                ListItem(headlineContent = { Text(category.categoryAr) }, trailingContent = { Text(category.count.toString()) }, modifier = Modifier.clickable { searchCategory = category.code })
+                            }
+                        } else items(results, key = { "${it.page}-${it.surah}-${it.ayah}-${it.token}" }) { result ->
                             ListItem(
                                 headlineContent = { Text(result.displayText.ifEmpty { "موضع قراءة" }) },
                                 supportingContent = { Text("صفحة ${result.page} · ${result.surah}:${result.ayah}") },

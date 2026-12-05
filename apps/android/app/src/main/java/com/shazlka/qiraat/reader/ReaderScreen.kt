@@ -27,6 +27,7 @@ import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
@@ -61,16 +62,36 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+internal const val QIRAAT_SEARCH_HUB_TAB = 1
+internal const val READER_LOAD_FAILURE_TITLE = "تعذّر فتح بيانات المصحف"
+internal const val READER_LOAD_RETRY_TITLE = "إعادة المحاولة"
+internal fun showsUsulMenu(hidesUsul: Boolean) = !hidesUsul
+internal fun pageSheetForHeader(page: Int) = page
+internal fun khatmaStatisticsDestination() = AppTab.READING_STATS
+
 @Composable
 fun ReaderScreen(model: ReaderViewModel = viewModel()) {
     when (val state = model.state) {
         ReaderState.Loading -> LoadingReader()
-        is ReaderState.Failed -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text(state.message, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(24.dp))
-        }
+        is ReaderState.Failed -> LoadFailureScreen(state.message, model::retry)
         is ReaderState.Ready -> QiraatTheme(appearance = model.appearance) {
             ReadyReader(model, state.initialPage)
         }
+    }
+}
+
+@Composable
+private fun LoadFailureScreen(message: String, retry: () -> Unit) {
+    Column(
+        Modifier.fillMaxSize().padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Text(READER_LOAD_FAILURE_TITLE, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(8.dp))
+        Text(message, color = MaterialTheme.colorScheme.error)
+        Spacer(Modifier.height(20.dp))
+        Button(onClick = retry, modifier = Modifier.testTag("reader-load-retry")) { Text(READER_LOAD_RETRY_TITLE) }
     }
 }
 @Composable
@@ -212,7 +233,7 @@ private fun ReadyReader(model: ReaderViewModel, initialPage: Int) {
                                 onOpenIndex = { showIndexDialog = true },
                                 onOpenStatistics = { tab = AppTab.READING_STATS },
                                 onOpenQiraatPicker = { showPicker = true },
-                                onOpenMemorization = { tab = AppTab.MEMORIZATION },
+                                onOpenMemorization = { pageSheet = pageSheetForHeader(pagerState.currentPage + 1) },
                                 onTapHeader = { chromeVisible = !chromeVisible },
                             )
                         }
@@ -382,12 +403,13 @@ private fun ReadyReader(model: ReaderViewModel, initialPage: Int) {
                             ) {
                                 QiraatGlassMenu(
                                     qiraatEnabled = model.qiraatEnabled,
+                                    hidesUsul = model.hidesUsul,
                                     filterLabel = model.qiraatStore.catalog.filterName(model.qiraatFilter),
                                     onToggleEnabled = { model.updateQiraatEnabled(!model.qiraatEnabled) },
                                     onOpenPicker = { openFooterMenu = null; showPicker = true },
                                     onOpenLegend = { openFooterMenu = null; showLegend = true },
                                     onOpenSummary = { openFooterMenu = null; showSummary = true },
-                                    onOpenSearch = { openFooterMenu = null; tab = AppTab.SEARCH },
+                                    onOpenSearch = { openFooterMenu = null; qiraatHubTab = QIRAAT_SEARCH_HUB_TAB; showQiraatHub = true },
                                     onOpenUsul = { openFooterMenu = null; qiraatHubTab = 0; showQiraatHub = true },
                                     onOpenPreferences = { openFooterMenu = null; showPreferences = true },
                                 )
@@ -643,7 +665,7 @@ private fun ReadyReader(model: ReaderViewModel, initialPage: Int) {
                 },
                 onViewStatistics = {
                     model.readingTracker.showingKhatmaCelebration = false
-                    tab = AppTab.SETTINGS
+                    tab = khatmaStatisticsDestination()
                 },
             )
         }

@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.shazlka.qiraat.mutshabehat.*
 import com.shazlka.qiraat.search.*
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 enum class AppTab(val title: String, val glyph: String) {
@@ -48,7 +49,38 @@ fun MutshabehatLibraryScreen(model: ReaderViewModel, onClose: () -> Unit, onOpen
 @Composable
 fun QuranSearchScreen(model: ReaderViewModel, onResult: (AyahSearchResult) -> Unit) {
     val scope = rememberCoroutineScope(); var query by remember { mutableStateOf("") }; var mode by remember { mutableStateOf(QuranSearchMode.SMART) }; var results by remember { mutableStateOf(emptyList<AyahSearchResult>()) }; var searched by remember { mutableStateOf(false) }; var working by remember { mutableStateOf(false) }
-    fun search() { if (query.isBlank()) return; working = true; scope.launch { results = model.searchQuran(query, mode); searched = true; working = false } }
+    fun search() {
+        val requestedQuery = query
+        val requestedMode = mode
+        if (requestedQuery.isBlank()) return
+        working = true
+        scope.launch {
+            val found = model.searchQuran(requestedQuery, requestedMode)
+            if (query == requestedQuery && mode == requestedMode) {
+                results = found
+                searched = true
+                working = false
+            }
+        }
+    }
+    LaunchedEffect(query, mode) {
+        if (!shouldRunLiveQuranSearch(query)) {
+            results = emptyList()
+            searched = false
+            working = false
+            return@LaunchedEffect
+        }
+        delay(QURAN_SEARCH_DEBOUNCE_MILLIS)
+        working = true
+        val requestedQuery = query
+        val requestedMode = mode
+        val found = model.searchQuran(requestedQuery, requestedMode)
+        if (query == requestedQuery && mode == requestedMode) {
+            results = found
+            searched = true
+            working = false
+        }
+    }
     Column(Modifier.fillMaxSize()) {
         Text("البحث في القرآن", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.padding(16.dp))
         Row(Modifier.padding(horizontal = 12.dp).testTag("search-mode"), horizontalArrangement = Arrangement.spacedBy(6.dp)) { QuranSearchMode.entries.forEach { item -> FilterChip(mode == item, { mode = item; if (searched) search() }, { Text(when(item) { QuranSearchMode.SMART -> "ذكي"; QuranSearchMode.EXACT -> "مطابق"; QuranSearchMode.BROAD -> "موسع" }) }) } }
@@ -78,6 +110,11 @@ fun QuranSearchScreen(model: ReaderViewModel, onResult: (AyahSearchResult) -> Un
         }
     }
 }
+
+internal const val QURAN_SEARCH_DEBOUNCE_MILLIS = 250L
+
+internal fun shouldRunLiveQuranSearch(query: String): Boolean =
+    QuranSearchNormalizer.canonical(query).trim().length >= 2
 
 @Composable private fun SearchGuide(select: (String) -> Unit) {
     val guides = listOf(
