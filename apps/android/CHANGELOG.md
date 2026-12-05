@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-12-05 — Android: iOS gaps from the code audit; build 0.4.15-parity (16)
+
+- Navigation and search: Qiraat search tabs, usul search, retry after a failed load, live Quran search with variant pills, statistics button after a khatma.
+- Qiraat: filter grid and searchable reader picker, legend tabs, first-use hint, fuller word cards and references, linked words, «report error». Mutoon: chapters, red symbols, search across all books.
+- Page: page and ayah bookmark ribbons. Memorization markers now sit under the ayah-end mark in one colour, as on iPhone (the coloured strips under words are gone).
+- Memorization: create and delete goals, undo toast and haptic, an off «learning» switch no longer clears the mark, and a broken or newer database blocks writes and shows a warning. A failed read of a healthy database is an error, never «no progress».
+- Data and cloud: reading database import is validated and restores the old file on failure, completed-khatma count, Arabic digits in bookmark search, clearer sign-in errors, email verification button, 5 s live poll.
+- المتشابهات: database export, import and merge (merge deletes nothing), custom colour picker, TalkBack labels for differences.
+- Not done from the audit: Qiraat notes/favourites (need a new database), the legacy reading-days migration (it would count days twice on a real Android database), tablet landscape layout, full English interface, live online content updates, footer press-and-slide and glass look, developer review editor.
+- No change to existing database tables. 315 unit tests pass.
+- Written by Codex, Antigravity and a Sonnet agent (taking over on quota); review, fixes, tests and landing by Claude.
+
 ## 2026-12-05 — Android: iPhone-written memorization history is readable; import brings history; build 0.4.14-parity (15)
 
 - Android looked up history ids in small letters while iOS writes them in capitals, so on a synced phone it could not read any iOS-written entry: those could not be undone and were missing from the export (this also applied to build 14). Lookups now accept both spellings and new entries use capitals. No stored row is rewritten.
