@@ -1,5 +1,10 @@
 # Qiraat iOS app — changelog
 
+## 2026-12-05 — Data repair on the owner's account: khatma 10 reset (no code change)
+
+- An old unfinished khatma 10 (1,448 read ayahs) became the active one again after khatma 11 was completed. At the owner's request its read marks were removed on the iPhone, with one `surah` removal record per surah (14), and synced (cloud revision 617). Reading days, activity, other khatmas and memorization unchanged. Backup: `~/Backups/qiraat-iphone-air-20261205-1847-pre-khatma10-reset`.
+- Open: `getOrCreateActiveKhatma` still reuses any unfinished khatma, including one older than the last completed one.
+
 ## 2026-12-05 — Build 2 on the owner's iPhone
 
 - `CFBundleVersion` is now 2. Release build installed on the iPhone Air as an update; the data compared with the backup taken just before. The string catalog was refreshed by the build (unused empty keys removed, extracted keys added).
