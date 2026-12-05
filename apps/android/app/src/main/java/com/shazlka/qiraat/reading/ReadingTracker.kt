@@ -341,6 +341,13 @@ class ReadingTracker(
         return items.size
     }
 
+    /** The first ayah of a surah not yet read in this khatma; 1 when none or all are read (iOS `nextUnreadAyah`). */
+    fun nextUnreadAyah(surah: Int, totalAyahs: Int): Int {
+        val read = db.allReadAyahsForSurah(activeKhatma.id, surah)
+        if (read.isEmpty() || read.size >= totalAyahs) return 1
+        return (1..totalAyahs).firstOrNull { it !in read } ?: 1
+    }
+
     // MARK: - Bookmarks
 
     fun toggleAyahBookmark(surah: Int, ayah: Int, page: Int, note: String? = null) {

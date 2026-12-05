@@ -95,6 +95,18 @@ class ReadingTrackerTest {
     }
 
     @Test
+    fun nextUnreadAyahSkipsTheReadOnesAndStartsOverWhenComplete() {
+        assertEquals(1, tracker.nextUnreadAyah(1, 7))
+        tracker.recordManualSession(
+            fromSurah = 1, fromAyah = 1, toSurah = 1, toAyah = 3, sessionDate = Instant.now(), durationMinutes = 1,
+            surahAyahCounts = mapOf(1 to 7), pageResolver = { _, _ -> 1 },
+        )
+        assertEquals(4, tracker.nextUnreadAyah(1, 7))
+        tracker.markSurahCompleted(surahNumber = 1, completed = true, surahAyahCounts = mapOf(1 to 7), pageResolver = { _, _ -> 1 })
+        assertEquals(1, tracker.nextUnreadAyah(1, 7))
+    }
+
+    @Test
     fun testBookmarkTogglingInTracker() {
         assertFalse(tracker.isPageBookmarked(10))
         tracker.togglePageBookmark(page = 10, surah = 2, ayah = 62)

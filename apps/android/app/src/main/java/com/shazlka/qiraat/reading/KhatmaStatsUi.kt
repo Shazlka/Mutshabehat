@@ -1,5 +1,13 @@
 package com.shazlka.qiraat.reading
 
+import androidx.compose.ui.platform.LocalView
+import android.view.HapticFeedbackConstants
+import java.time.format.FormatStyle
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.foundation.layout.absoluteOffset
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
 import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
@@ -42,7 +50,7 @@ import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Delete
@@ -212,12 +220,12 @@ fun KhatmaStatsScreen(
     }
 
     var loadError by remember { mutableStateOf(false) }
-    val fallbackIndex by produceState<QuranIndex?>(null, quranIndex, context, tick) {
+    val fallbackIndex by produceState<QuranIndex?>(KhatmaStatsCache.index, quranIndex, context, tick) {
         if (quranIndex == null && value == null) {
             try {
                 value = withContext(Dispatchers.IO) {
                     MushafDatabase.open(MushafDatabase.installBundledDatabase(context)).use(QuranIndex::load)
-                }
+                }.also { KhatmaStatsCache.index = it }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -254,16 +262,18 @@ fun KhatmaStatsScreen(
     }
     val data = stats
     if (loadedIndex == null || data == null || loadError) {
-        Column(Modifier.fillMaxSize().background(c.background)) {
-            StatsTopBar(c, onBack = onBack, onAdd = {})
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                if (loadError) {
-                    Text("تعذر تحميل الإحصاءات. اضغط لإعادة المحاولة.", modifier = Modifier.clickable {
-                        loadError = false
-                        tick++
-                    })
-                } else {
-                    CircularProgressIndicator()
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+            Column(Modifier.fillMaxSize().background(c.background)) {
+                StatsTopBar(c, onBack = onBack, onAdd = {})
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    if (loadError) {
+                        Text("تعذر تحميل الإحصاءات. اضغط لإعادة المحاولة.", modifier = Modifier.clickable {
+                            loadError = false
+                            tick++
+                        })
+                    } else {
+                        CircularProgressIndicator()
+                    }
                 }
             }
         }
@@ -284,8 +294,7 @@ fun KhatmaStatsScreen(
         }
     }
 
-    // The iPhone app keeps Arabic text in a left-to-right layout; do the same so the two screens match.
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         Column(Modifier.fillMaxSize().background(c.background)) {
             StatsTopBar(c, onBack = onBack, onAdd = { if (!savingEdit) showAddSession = true })
             if (savingEdit) {
@@ -294,7 +303,7 @@ fun KhatmaStatsScreen(
                 Text("تعذر حفظ التعديل. حاول مرة أخرى.", modifier = Modifier.padding(horizontal = 16.dp))
             }
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 4.dp, bottom = 28.dp)) {
-                item { Gap { KhatmaSummary(c, data, tracker.activeKhatma.khatmaNumber) } }
+                item { Gap { KhatmaSummary(c, data, tracker.activeKhatma.khatmaNumber, tracker.activeKhatma.durationInDays) } }
                 here?.let { here ->
                     item {
                         Gap {
@@ -338,8 +347,12 @@ fun KhatmaStatsScreen(
                                 c = c,
                                 progress = progress,
                                 onSelect = {
-                                    onNavigateToPage(progress.firstPage)
-                                    onBack()
+                                    syncScope.launch {
+                                        val surah = surahs.firstOrNull { it.number == progress.surahNumber }
+                                        val page = surah?.let { tracker.nextUnreadPage(context, it) } ?: progress.firstPage
+                                        onNavigateToPage(page)
+                                        onBack()
+                                    }
                                 },
                                 onToggle = {
                                     saveEdit {
@@ -410,7 +423,7 @@ fun KhatmaStatsScreen(
 // MARK: - Palette (the iOS AppColors, light and dark)
 
 @Immutable
-private data class KhatmaStatsColors(val dark: Boolean) {
+internal data class KhatmaStatsColors(val dark: Boolean) {
     val progress = if (dark) Color(0xFF5FD38D) else Color(0xFF1A7340)
     val progressFill = if (dark) Color(0xFF23854D) else Color(0xFF1A7340)
     val caution = if (dark) Color(0xFFF7A65E) else Color(0xFFA14D07)
@@ -526,6 +539,10 @@ private fun lifetimeDuration(seconds: Int): String {
 
 private val arabicLocale = Locale("ar")
 
+/** The summary figure as iOS prints it with the `ar` locale: Western digits, at most one decimal («١٫٢» is «1.2%»). */
+internal fun khatmaStatsPercentText(percent: Double): String =
+    String.format(Locale.US, "%.1f", percent.coerceIn(0.0, 100.0)).removeSuffix(".0") + "%"
+
 private fun fullDate(date: LocalDate): String = khatmaStatsFormatFullDate(date)
 
 private fun shortWeekday(day: DayOfWeek): String = day.getDisplayName(DateTextStyle.SHORT, arabicLocale)
@@ -638,7 +655,7 @@ private fun loadWeeklyDays(db: SQLiteDatabase, today: LocalDate = LocalDate.now(
         WeeklyDayStatus(
             dateString = dateStr,
             dayNameAr = d.dayOfWeek.getDisplayName(DateTextStyle.FULL, arabicLocale),
-            dayNumber = ArabicDigits.formatWhole(d.dayOfMonth.toLong()),
+            dayNumber = d.dayOfMonth.toString(),
             isRead = readSet.contains(dateStr),
             isToday = d == today,
             readingSeconds = secondsMap[dateStr] ?: 0,
@@ -677,6 +694,9 @@ internal fun khatmaPercent(pagesRead: Int, allAyahsRead: Boolean): Double =
  */
 internal object KhatmaStatsCache {
     @Volatile private var last: Pair<String, KhatmaStatsData>? = null
+
+    /** The bundled Mushaf's ayah index, which never changes while the app runs. */
+    @Volatile var index: QuranIndex? = null
 
     fun get(khatmaId: String): KhatmaStatsData? = last?.takeIf { it.first == khatmaId }?.second
 
@@ -756,20 +776,23 @@ private fun currentPlace(context: Context, page: Int, surahs: List<Surah>): Khat
 
 @Composable
 private fun StatsTopBar(c: KhatmaStatsColors, onBack: () -> Unit, onAdd: () -> Unit) {
-    Box(Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 16.dp)) {
-        BarButton(c, Icons.Filled.ArrowBackIosNew, "رجوع", c.label, 18.dp, Modifier.align(Alignment.CenterStart), onBack)
-        StatsText("إحصائيات القراءة والختمة", 17f, c.label, Modifier.align(Alignment.Center), FontWeight.SemiBold, 1)
-        BarButton(c, Icons.Filled.Add, "أضف جلسة", c.progress, 22.dp, Modifier.align(Alignment.CenterEnd), onAdd)
-    }
-}
-
-@Composable
-private fun BarButton(c: KhatmaStatsColors, icon: ImageVector, description: String, tint: Color, iconSize: Dp, modifier: Modifier, onClick: () -> Unit) {
-    Box(
-        modifier.size(44.dp).shadow(2.dp, CircleShape).clip(CircleShape).background(c.card).clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(icon, description, tint = tint, modifier = Modifier.size(iconSize))
+    // The iPhone sheet: the title at the start, one capsule with «+» and «تم» at the end.
+    Row(Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        StatsText("إحصائيات القراءة والختمة", 17f, c.label, Modifier.weight(1f), FontWeight.SemiBold, 1)
+        Row(
+            Modifier.height(48.dp).shadow(2.dp, CircleShape).clip(CircleShape).background(c.card),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(48.dp).clickable(onClick = onAdd), contentAlignment = Alignment.Center) {
+                Icon(Icons.Filled.Add, "أضف جلسة", tint = c.progress, modifier = Modifier.size(22.dp))
+            }
+            Box(
+                Modifier.height(48.dp).clickable(role = Role.Button, onClick = onBack).padding(horizontal = 14.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                StatsText("تم", 17f, c.label, weight = FontWeight.SemiBold, maxLines = 1)
+            }
+        }
     }
 }
 
@@ -789,14 +812,14 @@ private fun StatsProgress(c: KhatmaStatsColors, fraction: Double, color: Color, 
 // MARK: - Summary
 
 @Composable
-private fun KhatmaSummary(c: KhatmaStatsColors, d: KhatmaStatsData, khatmaNumber: Int) {
+private fun KhatmaSummary(c: KhatmaStatsColors, d: KhatmaStatsData, khatmaNumber: Int, daysSinceStart: Int) {
     val tier = KhatmaTier.of(d.percent)
     val fraction = (d.percent / 100).coerceIn(0.0, 1.0)
     Column(Modifier.padding(horizontal = 16.dp).fillMaxWidth().card(c, 14).padding(18.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             StatsText("الختمة الحالية (${indic(khatmaNumber)})", 15f, c.secondary)
             Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                StatsText("${number(fraction * 100)}٪", 34f, tier.color(c), weight = FontWeight.SemiBold)
+                StatsText(khatmaStatsPercentText(fraction * 100), 34f, tier.color(c), weight = FontWeight.SemiBold)
                 StatsText("من القرآن", 15f, c.secondary, Modifier.padding(bottom = 5.dp))
             }
             StatsProgress(c, fraction, tier.color(c), 4.dp)
@@ -812,6 +835,8 @@ private fun KhatmaSummary(c: KhatmaStatsColors, d: KhatmaStatsData, khatmaNumber
             Figure(c, "أيام التلاوة", "${indic(d.totalDays)} يوم")
             Figure(c, "الآيات المقروءة", "${indic(d.lifetimeAyahs)} آية")
             Figure(c, "الختمات المكتملة", indic(d.completedKhatmas))
+            // Android only: how long the current khatma has been running.
+            Figure(c, "مدة الختمة الحالية", "${indic(daysSinceStart)} يوم")
         }
     }
 }
@@ -845,7 +870,7 @@ private fun ContinueBanner(c: KhatmaStatsColors, place: KhatmaPlace, onClick: ()
             StatsText("تابع القراءة", 16f, c.label, weight = FontWeight.Bold)
             StatsText(line, 12f, c.secondary)
         }
-        Icon(Icons.Filled.ChevronRight, null, tint = c.secondary, modifier = Modifier.size(18.dp))
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = c.secondary, modifier = Modifier.size(18.dp))
     }
 }
 
@@ -1082,7 +1107,7 @@ private fun DailyChart(c: KhatmaStatsColors, days: List<KhatmaStatsDailyProgress
                         }
                     }
                     Spacer(Modifier.width(6.dp))
-                    Icon(Icons.Filled.ChevronRight, null, tint = tint, modifier = Modifier.size(16.dp))
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = tint, modifier = Modifier.size(16.dp))
                 }
             } else {
                 Row(
@@ -1164,7 +1189,8 @@ private fun BarChart(
             textSize = 11f * density.density
         }
     }
-    val leftPad = with(density) { 34.dp.toPx() }
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val axisPad = with(density) { 34.dp.toPx() }
     val topPad = with(density) { 6.dp.toPx() }
     val bottomPad = with(density) { 22.dp.toPx() }
     val chartHeightPx = with(density) { 190.dp.toPx() }
@@ -1207,10 +1233,11 @@ private fun BarChart(
         }
     }
     Canvas(
-        Modifier.fillMaxWidth().height(190.dp).pointerInput(points, selected) {
+        Modifier.fillMaxWidth().height(190.dp).pointerInput(points, selected, rtl) {
             detectTapGestures { offset ->
-                val slot = (size.width - leftPad) / points.size
-                val index = floor((offset.x - leftPad) / slot).toInt()
+                val slot = (size.width - axisPad) / points.size
+                val x = if (rtl) size.width - offset.x else offset.x
+                val index = floor((x - axisPad) / slot).toInt()
                 if (index in points.indices) onTap(points[index].key)
             }
         },
@@ -1218,20 +1245,22 @@ private fun BarChart(
         val top = topPad
         val bottom = size.height - bottomPad
         val plotHeight = bottom - top
-        val slot = (size.width - leftPad) / points.size
+        val slot = (size.width - axisPad) / points.size
+        // Distances are measured from the value axis; in RTL the axis is on the right and time runs leftwards.
+        fun mirrored(x: Float) = if (rtl) size.width - x else x
         val native = drawContext.canvas.nativeCanvas
         val strokeWidth = 0.5.dp.toPx()
-        val labelOffsetX = leftPad - 6.dp.toPx()
+        val labelOffsetX = mirrored(axisPad - 6.dp.toPx())
         val labelOffsetY = 4.dp.toPx()
 
         // Dashed grid lines and the value axis.
-        labelPaint.textAlign = Paint.Align.RIGHT
+        labelPaint.textAlign = if (rtl) Paint.Align.LEFT else Paint.Align.RIGHT
         for ((tick, label) in gridTicks) {
             val y = bottom - (tick / maximum * plotHeight).toFloat()
             drawLine(
                 color = gridLineColor,
-                start = Offset(leftPad, y),
-                end = Offset(size.width, y),
+                start = Offset(mirrored(axisPad), y),
+                end = Offset(mirrored(size.width), y),
                 strokeWidth = strokeWidth,
                 pathEffect = gridPathEffect,
             )
@@ -1246,7 +1275,8 @@ private fun BarChart(
             val value = point.value(metric)
             if (value > 0) {
                 val h = (value / maximum * plotHeight).toFloat()
-                val x = leftPad + slot * index + (slot - barWidth) / 2
+                val start = axisPad + slot * index + (slot - barWidth) / 2
+                val x = if (rtl) mirrored(start + barWidth) else start
                 val brush = if (selected == null || selected == point.key) solidBarBrush else dimmedBarBrush
                 drawRoundRect(
                     brush = brush,
@@ -1262,7 +1292,7 @@ private fun BarChart(
         val dayLabelY = size.height - 4.dp.toPx()
         dayLabels.forEachIndexed { index, text ->
             if (text != null) {
-                native.drawText(text, leftPad + slot * index + slot / 2, dayLabelY, labelPaint)
+                native.drawText(text, mirrored(axisPad + slot * index + slot / 2), dayLabelY, labelPaint)
             }
         }
     }
@@ -1297,7 +1327,7 @@ private fun DailyHistory(c: KhatmaStatsColors, days: List<KhatmaStatsDailyProgre
                         StatsText(duration(day.seconds), 15f, c.info, weight = FontWeight.Bold, maxLines = 1)
                     }
                     StatsText("• ${number(day.pages, 2)} ص • ${indic(day.ayahs)} آية", 12f, c.secondary, maxLines = 1)
-                    Icon(Icons.Filled.ChevronRight, null, tint = c.tertiary, modifier = Modifier.size(14.dp))
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = c.tertiary, modifier = Modifier.size(14.dp))
                 }
             }
         }
@@ -1377,10 +1407,12 @@ private fun EmptySurahs(c: KhatmaStatsColors) {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun SwipeSurahRow(c: KhatmaStatsColors, progress: SurahProgress, onSelect: () -> Unit, onToggle: () -> Unit) {
     val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
+    val view = LocalView.current
     val threshold = with(density) { 75.dp.toPx() }
     val limit = with(density) { 130.dp.toPx() }
     var drag by remember { mutableFloatStateOf(0f) }
@@ -1389,50 +1421,70 @@ private fun SwipeSurahRow(c: KhatmaStatsColors, progress: SurahProgress, onSelec
     val label = if (progress.isCompleted) "إلغاء الإكمال" else "إكمال في الختمة"
     val icon = if (progress.isCompleted) Icons.Filled.Replay else Icons.Filled.CheckCircle
 
+    var menu by remember { mutableStateOf(false) }
+    val completeTitle = if (progress.isCompleted) "إلغاء إكمال السورة في الختمة" else "إكمال السورة في الختمة"
+    val direction = LocalLayoutDirection.current
+
     Box(Modifier.fillMaxWidth().clip(shape)) {
-        Box(Modifier.matchParentSize().background(if (progress.isCompleted) c.cautionFill else c.progressFill)) {
-            if (drag != 0f) {
-                Row(
-                    Modifier.align(if (drag > 0) Alignment.CenterStart else Alignment.CenterEnd).padding(horizontal = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    if (drag > 0) {
-                        Icon(icon, null, tint = Color.White, modifier = Modifier.size(20.dp))
-                        StatsText(label, 13f, Color.White, weight = FontWeight.Bold, maxLines = 1)
-                    } else {
-                        StatsText(label, 13f, Color.White, weight = FontWeight.Bold, maxLines = 1)
-                        Icon(icon, null, tint = Color.White, modifier = Modifier.size(20.dp))
+        // Left and right here are physical, as the finger moves, whatever the layout direction.
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            Box(Modifier.matchParentSize().background(if (progress.isCompleted) c.cautionFill else c.progressFill)) {
+                if (drag != 0f) {
+                    Row(
+                        Modifier.align(if (drag > 0) Alignment.CenterStart else Alignment.CenterEnd).padding(horizontal = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        if (drag > 0) {
+                            Icon(icon, null, tint = Color.White, modifier = Modifier.size(20.dp))
+                            StatsText(label, 13f, Color.White, weight = FontWeight.Bold, maxLines = 1)
+                        } else {
+                            StatsText(label, 13f, Color.White, weight = FontWeight.Bold, maxLines = 1)
+                            Icon(icon, null, tint = Color.White, modifier = Modifier.size(20.dp))
+                        }
                     }
                 }
             }
         }
-        Box(
-            Modifier.offset { IntOffset(drag.roundToInt(), 0) }
-                .pointerInput(progress.surahNumber, progress.isCompleted) {
-                    detectHorizontalDragGestures(
-                        onDragStart = { passed = false },
-                        onDragEnd = {
-                            val triggered = abs(drag) >= threshold
-                            drag = 0f
-                            passed = false
-                            if (triggered) onToggle()
-                        },
-                        onDragCancel = {
-                            drag = 0f
-                            passed = false
-                        },
-                    ) { change, delta ->
-                        change.consume()
-                        drag = (drag + delta).coerceIn(-limit, limit)
-                        val over = abs(drag) >= threshold
-                        if (over && !passed) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        passed = over
+        CompositionLocalProvider(LocalLayoutDirection provides direction) {
+            Box(
+                Modifier.absoluteOffset { IntOffset(drag.roundToInt(), 0) }
+                    .pointerInput(progress.surahNumber, progress.isCompleted) {
+                        detectHorizontalDragGestures(
+                            onDragStart = { passed = false },
+                            onDragEnd = {
+                                val triggered = abs(drag) >= threshold
+                                drag = 0f
+                                passed = false
+                                if (triggered) {
+                                    view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+                                    onToggle()
+                                }
+                            },
+                            onDragCancel = {
+                                drag = 0f
+                                passed = false
+                            },
+                        ) { change, delta ->
+                            change.consume()
+                            drag = (drag + delta).coerceIn(-limit, limit)
+                            val over = abs(drag) >= threshold
+                            if (over && !passed) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            passed = over
+                        }
                     }
+                    .combinedClickable(
+                        onClick = { if (drag == 0f) onSelect() else drag = 0f },
+                        onLongClick = { menu = true },
+                    )
+                    .semantics { customActions = listOf(CustomAccessibilityAction(completeTitle) { onToggle(); true }) },
+            ) {
+                SurahRowContent(c, progress)
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem(text = { Text(completeTitle) }, onClick = { menu = false; onToggle() })
+                    DropdownMenuItem(text = { Text("متابعة القراءة") }, onClick = { menu = false; onSelect() })
                 }
-                .clickable { if (drag == 0f) onSelect() else drag = 0f },
-        ) {
-            SurahRowContent(c, progress)
+            }
         }
     }
 }
@@ -1482,7 +1534,7 @@ private fun SurahRowContent(c: KhatmaStatsColors, progress: SurahProgress) {
                 }
             }
         }
-        Icon(Icons.Filled.ChevronRight, null, tint = c.tertiary, modifier = Modifier.size(16.dp))
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = c.tertiary, modifier = Modifier.size(16.dp))
     }
 }
 
@@ -1519,6 +1571,46 @@ internal data class KhatmaStatsDayDetailData(
     val events: List<KhatmaStatsDayEvent>,
     val legacy: KhatmaStatsDayEvent?,
 )
+
+internal data class KhatmaStatsDayTotals(val ayahs: Int, val pages: Double, val seconds: Int)
+
+/** What the day will hold once the staged removals and additions are saved (the iOS `previewTotals`). */
+internal fun khatmaStatsPreviewTotals(
+    saved: KhatmaStatsDayTotals,
+    day: KhatmaStatsDayDetailData,
+    removedSurahs: Set<Int>,
+    removedEvents: Set<String>,
+    removeLegacy: Boolean,
+    additions: List<KhatmaStatsPendingAdd>,
+): KhatmaStatsDayTotals {
+    var (ayahs, pages, seconds) = saved
+    if (removedEvents.isNotEmpty() || removeLegacy) {
+        val left = day.events.filter { it.id !in removedEvents } + listOfNotNull(day.legacy.takeIf { !removeLegacy })
+        ayahs = left.sumOf { it.ayahsRead }
+        pages = left.sumOf { it.pagesRead }.toDouble()
+        seconds = left.sumOf { it.secondsRead }
+    } else if (removedSurahs.isNotEmpty()) {
+        val cut = day.completedSurahs.filter { it.surahNumber in removedSurahs }
+        val next = max(0, ayahs - cut.sumOf { it.ayahs.size })
+        seconds = if (ayahs > 0) (seconds * (next.toDouble() / ayahs)).roundToInt() else 0
+        ayahs = next
+        pages = max(0.0, pages - cut.sumOf { it.pages.size })
+    }
+    for (add in additions) {
+        ayahs += add.items.size
+        pages += add.pageCount
+        seconds += max(60, add.durationMinutes * 60)
+    }
+    return KhatmaStatsDayTotals(ayahs, pages, seconds)
+}
+
+internal fun khatmaStatsPreviewJuz(totals: KhatmaStatsDayTotals): Double =
+    if (totals.pages > 0) totals.pages / (TOTAL_PAGES / 30.0) else totals.ayahs / (6236.0 / 30.0)
+
+/** The time a session was logged; «جلسة قراءة» when the stored text is not a timestamp. */
+internal fun khatmaStatsEventTime(recordedAt: String, zone: ZoneId = ZoneId.systemDefault()): String = runCatching {
+    DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(arabicLocale).withZone(zone).format(Instant.parse(recordedAt))
+}.getOrDefault("جلسة قراءة")
 
 internal fun khatmaStatsFormatRanges(sortedValues: List<Int>): String {
     if (sortedValues.isEmpty()) return ""
@@ -1915,7 +2007,7 @@ private fun KhatmaStatsDayDetailDialog(
     val canSave = !saving && (hasChanges || canSync)
 
     Dialog(onDismissRequest = { if (!saving) onDismiss() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
             Column(
                 Modifier.padding(16.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.background),
             ) {
@@ -1923,14 +2015,8 @@ private fun KhatmaStatsDayDetailDialog(
                     Modifier.fillMaxWidth().background(c.card).padding(horizontal = 16.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(
-                        Icons.Filled.Close,
-                        "إغلاق",
-                        tint = c.secondary,
-                        modifier = Modifier.size(22.dp).clickable(enabled = !saving) { onDismiss() },
-                    )
-                    Spacer(Modifier.width(12.dp))
-                    StatsText("تفاصيل اليوم", 17f, c.label, Modifier.weight(1f), FontWeight.Bold)
+                    StatsText("إغلاق", 15f, c.label, Modifier.clickable(enabled = !saving, role = Role.Button) { onDismiss() }.padding(vertical = 6.dp))
+                    StatsText("تفاصيل اليوم", 17f, c.label, Modifier.weight(1f), FontWeight.Bold, align = TextAlign.Center)
                     Row(
                         Modifier.clip(CircleShape).background(c.progress.copy(alpha = 0.14f))
                             .clickable(enabled = !saving) { showAddDialog = true }
@@ -1955,22 +2041,32 @@ private fun KhatmaStatsDayDetailDialog(
                             )
                             if (hasChanges) {
                                 Box(Modifier.clip(CircleShape).background(c.caution.copy(alpha = 0.16f)).padding(horizontal = 8.dp, vertical = 3.dp)) {
-                                    StatsText("الإجمالي المحفوظ", 11f, c.caution, weight = FontWeight.Bold)
+                                    StatsText("تعديلات غير محفوظة", 11f, c.caution, weight = FontWeight.Bold)
                                 }
                             }
                         }
+                        val totals = khatmaStatsPreviewTotals(
+                            saved = KhatmaStatsDayTotals(progress?.ayahs ?: 0, progress?.pages ?: 0.0, progress?.seconds ?: 0),
+                            day = initial,
+                            removedSurahs = removedSurahs,
+                            removedEvents = removedEvents,
+                            removeLegacy = removeLegacy,
+                            additions = pendingAdditions,
+                        )
+                        val juz = if (!hasChanges) progress?.juz ?: 0.0 else khatmaStatsPreviewJuz(totals)
+                        val estimated = !hasChanges && progress?.isLegacy == true
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Box(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(c.cardInset).padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
-                                SummaryColumn(c, "الآيات", indic(progress?.ayahs ?: 0), c.progress, Modifier)
+                                SummaryColumn(c, "الآيات", indic(totals.ayahs), c.progress, Modifier)
                             }
                             Box(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(c.cardInset).padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
-                                SummaryColumn(c, "الصفحات", number(progress?.pages ?: 0.0, 2), c.info, Modifier)
+                                SummaryColumn(c, "الصفحات", number(totals.pages, 2), c.info, Modifier)
                             }
                             Box(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(c.cardInset).padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
-                                SummaryColumn(c, "الأجزاء", (if (progress?.isLegacy == true) "≈" else "") + number(progress?.juz ?: 0.0, 2), c.insight, Modifier)
+                                SummaryColumn(c, "الأجزاء", (if (estimated) "≈" else "") + number(juz, 2), c.insight, Modifier)
                             }
                             Box(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(c.cardInset).padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
-                                SummaryColumn(c, "الوقت", duration(progress?.seconds ?: 0), c.secondary, Modifier)
+                                SummaryColumn(c, "الوقت", duration(totals.seconds), c.secondary, Modifier)
                             }
                         }
                     }
@@ -1979,7 +2075,7 @@ private fun KhatmaStatsDayDetailDialog(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             StatsText("المكتمل في هذا اليوم", 15f, c.label, Modifier.weight(1f), FontWeight.Bold)
                             if (removedSurahs.isNotEmpty()) {
-                                StatsText("تراجع", 12f, c.progress, Modifier.clickable { removedSurahs = emptySet() }, FontWeight.Bold)
+                                StatsText("تراجع عن الحذف", 12f, c.progress, Modifier.clickable(enabled = !saving) { removedSurahs = emptySet() }, FontWeight.Bold)
                             }
                         }
                         if (visibleSurahs.isEmpty()) {
@@ -2000,7 +2096,7 @@ private fun KhatmaStatsDayDetailDialog(
                                     }
                                     Icon(
                                         Icons.Filled.Delete,
-                                        "حذف",
+                                        "حذف سورة $surahName من هذا اليوم",
                                         tint = c.danger,
                                         modifier = Modifier.size(20.dp).clickable(enabled = !saving) {
                                             removedSurahs = removedSurahs + item.surahNumber
@@ -2042,12 +2138,12 @@ private fun KhatmaStatsDayDetailDialog(
                                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 ) {
                                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        StatsText("جلسة قراءة", 14f, c.label, weight = FontWeight.Medium)
+                                        StatsText(khatmaStatsEventTime(ev.recordedAt), 14f, c.label, weight = FontWeight.Medium)
                                         StatsText("${indic(ev.ayahsRead)} آية • ${indic(ev.pagesRead)} ص • ${duration(ev.secondsRead)}", 12f, c.secondary)
                                     }
                                     Icon(
                                         Icons.Filled.Delete,
-                                        "حذف",
+                                        "حذف الجلسة",
                                         tint = c.danger,
                                         modifier = Modifier.size(20.dp).clickable(enabled = !saving) {
                                             removedEvents = removedEvents + ev.id
@@ -2068,7 +2164,7 @@ private fun KhatmaStatsDayDetailDialog(
                                     }
                                     Icon(
                                         Icons.Filled.Delete,
-                                        "حذف",
+                                        "حذف النشاط",
                                         tint = c.danger,
                                         modifier = Modifier.size(20.dp).clickable(enabled = !saving) {
                                             removeLegacy = true

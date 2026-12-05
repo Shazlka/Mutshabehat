@@ -1,5 +1,12 @@
 package com.shazlka.qiraat.reader
 
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import kotlinx.coroutines.launch
+import androidx.compose.ui.platform.LocalContext
+import com.shazlka.qiraat.reading.nextUnreadPage
+import com.shazlka.qiraat.reading.BookmarksScreen
+import com.shazlka.qiraat.reading.SurahProgressFilter
 import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -55,13 +62,12 @@ import kotlinx.coroutines.withContext
 enum class FooterMenuSlot { QIRAAT, MORE }
 
 private val KhatmaGreen = Color(0xFF2E7D32)
-private val BookmarkGold = Color(0xFFD69C00)
 
 internal fun filterIndexSurahs(
     surahs: List<Surah>,
     surahsProgress: Map<Int, SurahProgress>,
     searchQuery: String,
-    selectedFilter: Int,
+    selectedFilter: SurahProgressFilter,
 ): List<Surah> {
     val trimmed = searchQuery.trim()
     return surahs.filter { surah ->
@@ -70,10 +76,10 @@ internal fun filterIndexSurahs(
             surah.name.contains(trimmed) ||
             surah.number.toString() == trimmed
         val matchesFilter = when (selectedFilter) {
-            1 -> progress == null || !progress.isCompleted
-            2 -> progress != null && progress.isStarted && !progress.isCompleted
-            3 -> progress != null && progress.isCompleted
-            else -> true
+            SurahProgressFilter.ALL -> true
+            SurahProgressFilter.REMAINING -> progress == null || !progress.isCompleted
+            SurahProgressFilter.COMPLETED -> progress != null && progress.isCompleted
+            SurahProgressFilter.STARTED -> progress != null && progress.isStarted
         }
         matchesSearch && matchesFilter
     }
@@ -97,15 +103,6 @@ internal fun isJuzContainingPage(
     if (juzNum >= 30) return true
     val nextStart = juzStartPages[juzNum + 1] ?: (page + 20)
     return currentPage < nextStart
-}
-
-internal fun bookmarkRowTitle(bookmark: QuranBookmark, surahs: List<Surah>): String {
-    return if (bookmark.type == BookmarkType.PAGE) {
-        "فاصلة صفحة ${ArabicDigits.formatWhole(bookmark.page.toLong())}"
-    } else {
-        val surahName = surahs.firstOrNull { it.number == bookmark.surah }?.name ?: bookmark.surah.toString()
-        "سورة $surahName · آية ${ArabicDigits.formatWhole(bookmark.ayah.toLong())}"
-    }
 }
 
 /**
@@ -607,7 +604,7 @@ private fun Modifier.scale(ratio: Float): Modifier = this.then(Modifier.size((52
 /**
  * Port of iOS `IndexSheet`:
  * Full-screen dialog allowing navigation to any Surah (1-114) with khatma progress & filtering,
- * Juz (1-30), or Bookmark.
+ * Juz (1-30), or Bookmark. Opened on the bookmarks (the footer's «الفواصل»), it is the iOS bookmarks sheet instead.
  */
 @Composable
 fun IndexDialog(
@@ -620,8 +617,28 @@ fun IndexDialog(
     onSelectPage: (Int) -> Unit,
     onDismiss: () -> Unit
 ) {
+    if (initialTab == 2 && readingTracker != null) {
+        Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            Surface(Modifier.fillMaxSize()) {
+                BookmarksScreen(
+                    tracker = readingTracker,
+                    surahNames = surahs.associate { it.number to it.name },
+                    onSelectBookmark = { bookmark ->
+                        onSelectPage(bookmark.page)
+                        onDismiss()
+                    },
+                    onBack = onDismiss,
+                    modifier = Modifier.statusBarsPadding().navigationBarsPadding(),
+                )
+            }
+        }
+        return
+    }
+
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var selectedTab by remember { mutableIntStateOf(initialTab.coerceIn(0, 2)) }
-    var selectedFilter by remember { mutableIntStateOf(0) }
+    var selectedFilter by remember { mutableStateOf(SurahProgressFilter.ALL) }
     var searchQuery by remember { mutableStateOf("") }
 
     val view = LocalView.current
@@ -758,16 +775,17 @@ fun IndexDialog(
                                 .padding(horizontal = 16.dp, vertical = 8.dp),
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            listOf("الكل", "المتبقي", "قيد القراءة", "المكتمل").forEachIndexed { idx, label ->
+                            SurahProgressFilter.entries.forEach { option ->
                                 FilterChip(
-                                    selected = selectedFilter == idx,
-                                    onClick = { selectedFilter = idx },
+                                    selected = selectedFilter == option,
+                                    onClick = { selectedFilter = option },
                                     modifier = Modifier.weight(1f),
                                     label = {
                                         Text(
-                                            text = label,
+                                            text = option.title,
                                             fontSize = 12.sp,
-                                            fontWeight = if (selectedFilter == idx) FontWeight.Bold else FontWeight.Normal,
+                                            maxLines = 1,
+                                            fontWeight = if (selectedFilter == option) FontWeight.Bold else FontWeight.Normal,
                                             textAlign = TextAlign.Center,
                                             modifier = Modifier.fillMaxWidth(),
                                         )
@@ -809,7 +827,11 @@ fun IndexDialog(
                             filterIndexSurahs(surahs, surahsProgress, searchQuery, selectedFilter)
                         }
 
-                        val surahListState = rememberLazyListState()
+                        // Opens with the current surah in view, a few rows down from the top.
+                        val surahListState = rememberLazyListState(
+                            initialFirstVisibleItemIndex = (surahs.indexOfFirst { isSurahContainingPage(it, currentPage) } - 4)
+                                .coerceAtLeast(0),
+                        )
                         LaunchedEffect(surahListState) {
                             snapshotFlow { surahListState.firstVisibleItemIndex }
                                 .drop(1)
@@ -822,9 +844,15 @@ fun IndexDialog(
                         }
 
                         if (filteredSurahs.isEmpty()) {
-                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Column(
+                                Modifier.fillMaxSize(),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
+                            ) {
+                                Icon(Icons.Default.Inbox, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Text(
-                                    text = "لا توجد سور مطابقة",
+                                    text = "لا توجد سور مطابقة للتصفية",
+                                    fontSize = 15.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
@@ -834,143 +862,19 @@ fun IndexDialog(
                                 state = surahListState,
                             ) {
                                 items(filteredSurahs, key = { it.number }) { surah ->
-                                    val isCurrent = isSurahContainingPage(surah, currentPage)
-                                    val progress = surahsProgress[surah.number]
-                                    val isCompleted = progress != null && progress.isCompleted
-
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable {
-                                                onSelectPage(surah.firstPage)
+                                    IndexSurahRow(
+                                        surah = surah,
+                                        progress = surahsProgress[surah.number],
+                                        isCurrent = isSurahContainingPage(surah, currentPage),
+                                        showUnread = selectedFilter == SurahProgressFilter.REMAINING,
+                                        onClick = {
+                                            scope.launch {
+                                                val page = readingTracker?.nextUnreadPage(context, surah) ?: surah.firstPage
+                                                onSelectPage(page)
                                                 onDismiss()
                                             }
-                                            .background(
-                                                if (isCurrent) {
-                                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.20f)
-                                                } else {
-                                                    Color.Transparent
-                                                }
-                                            )
-                                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                    ) {
-                                        Surface(
-                                            modifier = Modifier.size(36.dp),
-                                            shape = CircleShape,
-                                            color = if (isCompleted) {
-                                                KhatmaGreen
-                                            } else {
-                                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.70f)
-                                            },
-                                        ) {
-                                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                                Text(
-                                                    text = ArabicDigits.formatWhole(surah.number.toLong()),
-                                                    fontSize = 12.sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = if (isCompleted) {
-                                                        Color.White
-                                                    } else {
-                                                        MaterialTheme.colorScheme.primary
-                                                    },
-                                                )
-                                            }
-                                        }
-
-                                        Column(
-                                            modifier = Modifier.weight(1f),
-                                            verticalArrangement = Arrangement.spacedBy(3.dp),
-                                        ) {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                            ) {
-                                                Text(
-                                                    text = surah.name,
-                                                    fontSize = 16.sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = MaterialTheme.colorScheme.onSurface,
-                                                )
-                                                if (isCurrent) {
-                                                    Surface(
-                                                        shape = RoundedCornerShape(4.dp),
-                                                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
-                                                    ) {
-                                                        Text(
-                                                            text = "الحالية",
-                                                            fontSize = 10.sp,
-                                                            fontWeight = FontWeight.Bold,
-                                                            color = MaterialTheme.colorScheme.primary,
-                                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                                        )
-                                                    }
-                                                }
-                                            }
-
-                                            if (isCompleted) {
-                                                Text(
-                                                    text = "✓ مكتملة في الختمة",
-                                                    fontSize = 11.sp,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    color = KhatmaGreen,
-                                                )
-                                            } else if (progress != null && progress.readAyahsCount > 0) {
-                                                Row(
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .padding(top = 1.dp),
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                                ) {
-                                                    LinearProgressIndicator(
-                                                        progress = { (progress.percentage / 100.0).toFloat().coerceIn(0f, 1f) },
-                                                        modifier = Modifier
-                                                            .weight(1f)
-                                                            .height(4.dp)
-                                                            .clip(RoundedCornerShape(2.dp)),
-                                                        color = KhatmaGreen,
-                                                        trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                                                    )
-                                                    Text(
-                                                        text = "${ArabicDigits.formatWhole(progress.percentage.toLong())}%",
-                                                        fontSize = 11.sp,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    )
-                                                }
-                                            } else {
-                                                Text(
-                                                    text = "لم تُقرأ في الختمة · ٠%",
-                                                    fontSize = 11.sp,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
-                                                )
-                                            }
-                                        }
-
-                                        Column(
-                                            horizontalAlignment = Alignment.End,
-                                            verticalArrangement = Arrangement.spacedBy(2.dp),
-                                        ) {
-                                            Surface(
-                                                shape = RoundedCornerShape(6.dp),
-                                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.60f),
-                                            ) {
-                                                Text(
-                                                    text = "ص ${ArabicDigits.formatWhole(surah.firstPage.toLong())}",
-                                                    fontSize = 12.sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                                                )
-                                            }
-                                            Text(
-                                                text = "${ArabicDigits.formatWhole(surah.ayahCount.toLong())} آية",
-                                                fontSize = 11.sp,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            )
-                                        }
-                                    }
+                                        },
+                                    )
                                     HorizontalDivider(
                                         modifier = Modifier.padding(horizontal = 16.dp),
                                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.20f),
@@ -981,7 +885,10 @@ fun IndexDialog(
                     }
 
                     1 -> {
-                        val juzListState = rememberLazyListState()
+                        val juzListState = rememberLazyListState(
+                            initialFirstVisibleItemIndex = ((1..30).indexOfFirst { isJuzContainingPage(it, currentPage, juzStartPages) } - 4)
+                                .coerceAtLeast(0),
+                        )
                         LaunchedEffect(juzListState) {
                             snapshotFlow { juzListState.firstVisibleItemIndex }
                                 .drop(1)
@@ -1080,7 +987,7 @@ fun IndexDialog(
                                     Icon(
                                         imageVector = Icons.Default.BookmarkBorder,
                                         contentDescription = null,
-                                        modifier = Modifier.size(48.dp),
+                                        modifier = Modifier.size(36.dp),
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                     Text(
@@ -1108,51 +1015,14 @@ fun IndexDialog(
                                 state = bmListState,
                             ) {
                                 items(bookmarks, key = { it.id }) { bm ->
-                                    val label = bookmarkRowTitle(bm, surahs)
-
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable {
-                                                onSelectPage(bm.page)
-                                                onDismiss()
-                                            }
-                                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.Bookmark,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(28.dp),
-                                            tint = BookmarkGold,
-                                        )
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = label,
-                                                fontSize = 15.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = MaterialTheme.colorScheme.onSurface,
-                                            )
-                                            Text(
-                                                text = "صفحة ${ArabicDigits.formatWhole(bm.page.toLong())}",
-                                                fontSize = 12.sp,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            )
-                                        }
-                                        Surface(
-                                            shape = RoundedCornerShape(6.dp),
-                                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.60f),
-                                        ) {
-                                            Text(
-                                                text = "ص ${ArabicDigits.formatWhole(bm.page.toLong())}",
-                                                fontSize = 12.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                                            )
-                                        }
-                                    }
+                                    IndexBookmarkRow(
+                                        bookmark = bm,
+                                        surahName = surahs.firstOrNull { it.number == bm.surah }?.name ?: "سورة ${bm.surah}",
+                                        onClick = {
+                                            onSelectPage(bm.page)
+                                            onDismiss()
+                                        },
+                                    )
                                     HorizontalDivider(
                                         modifier = Modifier.padding(horizontal = 16.dp),
                                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.20f),
@@ -1164,5 +1034,96 @@ fun IndexDialog(
                 }
             }
         }
+    }
+}
+
+/** One surah of the index, as the iOS `surahRow`: number, name, page, and its progress in the current khatma. */
+@Composable
+private fun IndexSurahRow(surah: Surah, progress: SurahProgress?, isCurrent: Boolean, showUnread: Boolean, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val read = progress?.readAyahsCount ?: 0
+    val completed = progress?.isCompleted == true
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .background(if (isCurrent) colors.primary.copy(alpha = 0.12f) else Color.Transparent)
+            .semantics { selected = isCurrent }
+            .heightIn(min = 48.dp)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(surah.number.toString(), color = colors.onSurfaceVariant, modifier = Modifier.widthIn(min = 32.dp))
+            Text(surah.name, fontSize = 20.sp, color = colors.onSurface)
+            if (isCurrent) Icon(Icons.Default.Check, contentDescription = null, tint = colors.primary, modifier = Modifier.size(18.dp))
+            if (completed) Icon(Icons.Default.CheckCircle, contentDescription = "مكتملة", tint = KhatmaGreen, modifier = Modifier.size(14.dp))
+            Spacer(Modifier.weight(1f))
+            Column(horizontalAlignment = Alignment.End) {
+                Text("ص ${surah.firstPage}", color = colors.onSurfaceVariant)
+                Text("${surah.ayahCount} آية", fontSize = 11.sp, color = colors.onSurfaceVariant)
+            }
+        }
+        if (progress != null && read > 0) {
+            Row(
+                Modifier.fillMaxWidth().padding(start = 34.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                LinearProgressIndicator(
+                    progress = { (progress.percentage / 100.0).toFloat().coerceIn(0f, 1f) },
+                    modifier = Modifier.weight(1f).height(4.dp).clip(RoundedCornerShape(2.dp)),
+                    color = if (completed) KhatmaGreen else colors.primary,
+                    trackColor = colors.surfaceVariant,
+                )
+                Text(
+                    indexProgressText(progress),
+                    fontSize = 11.sp,
+                    fontWeight = if (completed) FontWeight.Bold else FontWeight.Normal,
+                    color = if (completed) KhatmaGreen else colors.onSurfaceVariant,
+                )
+            }
+        } else if (showUnread) {
+            Text(
+                "لم تُقرأ بعد • المتبقي: ${surah.ayahCount} آية",
+                fontSize = 11.sp,
+                color = colors.onSurfaceVariant,
+                modifier = Modifier.padding(start = 34.dp),
+            )
+        }
+    }
+}
+
+internal fun indexProgressText(progress: SurahProgress): String =
+    if (progress.isCompleted) {
+        "مكتملة • ${progress.percentage.toInt()}%"
+    } else {
+        "${progress.readAyahsCount}/${progress.totalAyahsCount} • المتبقي: ${progress.remainingAyahsCount}"
+    }
+
+/** One bookmark of the index tab, as iOS: surah, ayah and page, and the bookmark's type. */
+@Composable
+private fun IndexBookmarkRow(bookmark: QuranBookmark, surahName: String, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(surahName, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = colors.onSurface)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (bookmark.type == BookmarkType.AYAH) {
+                    Text("آية ${bookmark.ayah}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = colors.primary)
+                }
+                Text("صفحة ${bookmark.page}", fontSize = 12.sp, color = colors.onSurfaceVariant)
+            }
+        }
+        Text(
+            bookmark.type.title,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold,
+            color = colors.primary,
+            modifier = Modifier.clip(CircleShape).background(colors.primary.copy(alpha = 0.12f)).padding(horizontal = 8.dp, vertical = 3.dp),
+        )
     }
 }

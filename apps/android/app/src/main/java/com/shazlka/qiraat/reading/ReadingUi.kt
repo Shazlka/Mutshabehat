@@ -1,56 +1,67 @@
 package com.shazlka.qiraat.reading
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Replay
-import androidx.compose.material.icons.filled.TouchApp
+import androidx.compose.material.icons.filled.AutoStories
+import androidx.compose.material.icons.filled.BookmarkBorder
+import androidx.compose.material.icons.filled.Cancel
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.shazlka.qiraat.core.AyahKey
+import com.shazlka.qiraat.core.CharType
+import com.shazlka.qiraat.core.MushafDatabase
+import com.shazlka.qiraat.core.MushafPage
 import com.shazlka.qiraat.core.Surah
+import com.shazlka.qiraat.reader.rememberUthmanicFont
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.Instant
-import kotlin.math.abs
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+import java.util.Locale
 import kotlin.math.roundToInt
 
-private data class ReadingStatisticsSnapshot(
-    val overview: ReadingStatsOverview,
-    val weeklyDays: List<WeeklyDayStatus>,
-    val recentDays: List<ReadingDayRecord>,
-    val surahsProgress: List<SurahProgress>,
-)
-
+/** The statistics screen the reader opens; the same one Settings opens. */
 @Composable
 fun ReadingStatisticsScreen(
     tracker: ReadingTracker,
@@ -60,887 +71,243 @@ fun ReadingStatisticsScreen(
     onNavigateToPage: (Int) -> Unit,
     onBack: () -> Unit,
 ) {
-    val scope = rememberCoroutineScope()
-    var selectedFilter by remember { mutableStateOf(SurahProgressFilter.ALL) }
-    var searchQuery by remember { mutableStateOf("") }
-    var showAddSessionDialog by remember { mutableStateOf(false) }
-    var refreshKey by remember { mutableIntStateOf(0) }
-
-    val initialSnapshot = remember(tracker) {
-        ReadingStatisticsSnapshot(
-            overview = ReadingStatsOverview(
-                currentKhatma = tracker.activeKhatma,
-                currentStreak = tracker.currentStreak,
-                longestStreak = tracker.longestStreak,
-                totalReadingDays = tracker.totalReadingDays,
-                completedKhatmasCount = tracker.completedKhatmasCount,
-                totalAyahsReadInCurrentKhatma = tracker.totalAyahsRead,
-                totalQuranAyahs = 6236,
-                totalPagesReadInCurrentKhatma = tracker.khatmaPagesRead,
-                completedSurahsCount = 0,
-                lifetimeAyahsRead = tracker.totalAyahsRead,
-                lifetimeReadingSeconds = 0,
-            ),
-            weeklyDays = emptyList(),
-            recentDays = emptyList(),
-            surahsProgress = emptyList(),
-        )
-    }
-
-    val snapshot by produceState(
-        initialValue = initialSnapshot,
-        tracker.totalAyahsRead,
-        tracker.currentStreak,
-        tracker.progressVersion,
-        refreshKey,
-        surahs,
-    ) {
-        value = withContext(Dispatchers.IO) {
-            ReadingStatisticsSnapshot(
-                overview = tracker.readingStatsOverview(),
-                weeklyDays = tracker.currentWeekReadingDays(),
-                recentDays = tracker.db.allReadingDays(),
-                surahsProgress = tracker.surahProgressList(surahs),
-            )
-        }
-    }
-
-    val overview = snapshot.overview
-    val weeklyDays = snapshot.weeklyDays
-    val recentDays = snapshot.recentDays
-    val surahsProgress = snapshot.surahsProgress
-
-    val filteredSurahs = remember(surahsProgress, selectedFilter, searchQuery) {
-        val q = searchQuery.trim()
-        surahsProgress.filter { item ->
-            val matchesFilter = when (selectedFilter) {
-                SurahProgressFilter.ALL -> true
-                SurahProgressFilter.REMAINING -> !item.isCompleted
-                SurahProgressFilter.COMPLETED -> item.isCompleted
-                SurahProgressFilter.STARTED -> item.isStarted
-            }
-            val matchesSearch = q.isEmpty() ||
-                item.surahName.contains(q, ignoreCase = true) ||
-                item.surahNumber.toString() == q
-            matchesFilter && matchesSearch
-        }
-    }
-
-    Scaffold(
-        topBar = {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .height(56.dp)
-                    .padding(horizontal = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                TextButton(onClick = onBack) { Text("رجوع") }
-                Text(
-                    "إحصائيات القراءة والختمة",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.weight(1f),
-                    textAlign = TextAlign.Center,
-                )
-                TextButton(onClick = { showAddSessionDialog = true }) {
-                    Text("+ تسجيل جلسة")
-                }
-            }
-        },
-    ) { padding ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-            contentPadding = PaddingValues(vertical = 12.dp),
-        ) {
-            item {
-                KhatmaSummaryCard(
-                    overview = overview,
-                    completedSurahs = surahsProgress.count { it.isCompleted },
-                )
-            }
-
-            item {
-                ContinueReadingBanner(page = currentPage) {
-                    onNavigateToPage(currentPage)
-                    onBack()
-                }
-            }
-
-            item {
-                WeeklyStreakTrackerCard(
-                    currentStreak = tracker.currentStreak,
-                    longestStreak = tracker.longestStreak,
-                    days = weeklyDays,
-                    onAddSession = { showAddSessionDialog = true },
-                )
-            }
-
-            item {
-                DailyReadingProgressChartCard(days = recentDays)
-            }
-
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column {
-                            Text(
-                                "الختم على حسب السورة",
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.Bold,
-                            )
-                            Text(
-                                "متابعة إنجاز كل سورة والمتبقي منها",
-                                fontSize = 12.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Text(
-                            "${surahsProgress.count { it.isCompleted }} / 114",
-                            color = Color(0xFF2E7D32),
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
-
-                    OutlinedTextField(
-                        value = searchQuery,
-                        onValueChange = { searchQuery = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        placeholder = { Text("تصفية حسب الاسم أو الرقم…") },
-                        singleLine = true,
-                    )
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        SurahProgressFilter.entries.forEach { filter ->
-                            FilterChip(
-                                selected = selectedFilter == filter,
-                                onClick = { selectedFilter = filter },
-                                label = { Text(filter.title) },
-                            )
-                        }
-                    }
-                }
-            }
-
-            item {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 4.dp, vertical = 2.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        Icons.Default.TouchApp,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        "اسحب أي سورة لإكمالها أو إلغائها في الختمة",
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-
-            items(filteredSurahs, key = { it.surahNumber }) { progress ->
-                SwipeableSurahProgressRow(
-                    progress = progress,
-                    onToggleComplete = { completed ->
-                        scope.launch {
-                            withContext(Dispatchers.IO) {
-                                tracker.markSurahCompleted(
-                                    surahNumber = progress.surahNumber,
-                                    completed = completed,
-                                    surahAyahCounts = surahAyahCounts,
-                                    pageResolver = { _, _ -> progress.firstPage },
-                                )
-                            }
-                            refreshKey++
-                        }
-                    },
-                    onClick = {
-                        onNavigateToPage(progress.firstPage)
-                        onBack()
-                    },
-                )
-            }
-        }
-    }
-
-    if (showAddSessionDialog) {
-        AddReadingSessionDialog(
-            surahs = surahs,
-            surahAyahCounts = surahAyahCounts,
-            onDismiss = { showAddSessionDialog = false },
-            onSaveSession = { fromSurah, fromAyah, toSurah, toAyah, duration ->
-                showAddSessionDialog = false
-                scope.launch {
-                    withContext(Dispatchers.IO) {
-                        tracker.recordManualSession(
-                            fromSurah = fromSurah,
-                            fromAyah = fromAyah,
-                            toSurah = toSurah,
-                            toAyah = toAyah,
-                            sessionDate = Instant.now(),
-                            durationMinutes = duration,
-                            surahAyahCounts = surahAyahCounts,
-                            pageResolver = { s, _ ->
-                                surahs.firstOrNull { it.number == s }?.firstPage ?: 1
-                            },
-                        )
-                    }
-                    refreshKey++
-                }
-            },
-            onSavePageSession = { fromPage, toPage, duration ->
-                showAddSessionDialog = false
-                scope.launch {
-                    withContext(Dispatchers.IO) {
-                        tracker.recordManualPageRangeSession(
-                            fromPage = fromPage,
-                            toPage = toPage,
-                            sessionDate = Instant.now(),
-                            durationMinutes = duration,
-                            pageAyahsResolver = { emptyList() },
-                        )
-                    }
-                    refreshKey++
-                }
-            },
-        )
-    }
+    KhatmaStatsScreen(tracker, surahs, surahAyahCounts, currentPage, onNavigateToPage, onBack)
 }
 
-@Composable
-fun KhatmaSummaryCard(
-    overview: ReadingStatsOverview,
-    completedSurahs: Int,
-) {
-    ElevatedCard(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.elevatedCardColors(
-            containerColor = MaterialTheme.colorScheme.surface,
-        ),
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column {
-                    Text(
-                        "الختمة رقم ${ArabicDigits.formatWhole(overview.currentKhatma.khatmaNumber.toLong())}",
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Text(
-                        "${ArabicDigits.formatWhole(overview.currentKhatma.durationInDays.toLong())} يوم منذ البدء",
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Text(
-                    ArabicDigits.percentUpToOneDecimal(overview.progressPercentage),
-                    fontSize = 24.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = Color(0xFF2E7D32),
-                )
-            }
+internal enum class BookmarkSwipeRest { CLOSED, REVEALED, DELETE }
 
-            LinearProgressIndicator(
-                progress = {
-                    (overview.progressPercentage / 100).toFloat()
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(10.dp),
-                color = Color(0xFF2E7D32),
-                trackColor = MaterialTheme.colorScheme.surfaceVariant,
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                StatPill(
-                    label = "الآيات المقروءة",
-                    value = "${ArabicDigits.formatWhole(overview.totalAyahsReadInCurrentKhatma.toLong())} / ${ArabicDigits.formatWhole(overview.totalQuranAyahs.toLong())}",
-                )
-                StatPill(
-                    label = "السور المكتملة",
-                    value = "${ArabicDigits.formatWhole(completedSurahs.toLong())} / ١١٤",
-                )
-                StatPill(
-                    label = "الختمات السابقة",
-                    value = ArabicDigits.formatWhole(overview.completedKhatmasCount.toLong()),
-                )
-            }
-        }
-    }
+/** Where a row settles: a long pull deletes (the iOS full swipe), a short one leaves «حذف» showing. */
+internal fun bookmarkSwipeRest(offset: Float, rowWidth: Float, actionWidth: Float): BookmarkSwipeRest = when {
+    rowWidth > 0f && offset >= rowWidth * 0.6f -> BookmarkSwipeRest.DELETE
+    offset >= actionWidth / 2 -> BookmarkSwipeRest.REVEALED
+    else -> BookmarkSwipeRest.CLOSED
 }
 
-@Composable
-private fun StatPill(
-    label: String,
-    value: String,
-) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(value, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-        Text(label, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
+/** The first eight words of the bookmarked ayah as they stand on the bookmarked page. */
+internal fun bookmarkAyahPreview(page: MushafPage, key: AyahKey): String? {
+    val words = page.lines.flatMap { it.words }
+        .filter { it.ayahKey == key && it.charType == CharType.WORD }
+        .take(8)
+    if (words.isEmpty()) return null
+    return words.joinToString(" ") { it.textUthmani } + if (words.size >= 8) "..." else ""
 }
 
-@Composable
-fun ContinueReadingBanner(
-    page: Int,
-    onClick: () -> Unit,
-) {
-    OutlinedCard(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick),
-    ) {
-        Row(
-            modifier = Modifier.padding(14.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column {
-                Text("متابعة القراءة", fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                Text(
-                    "الصفحة ${ArabicDigits.formatWhole(page.toLong())}",
-                    fontSize = 13.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Text(
-                "فتح المصحف ←",
-                color = MaterialTheme.colorScheme.primary,
-                fontWeight = FontWeight.Bold,
-            )
-        }
-    }
-}
-
-@Composable
-fun WeeklyStreakTrackerCard(
-    currentStreak: Int,
-    longestStreak: Int,
-    days: List<WeeklyDayStatus>,
-    onAddSession: () -> Unit,
-) {
-    ElevatedCard(modifier = Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column {
-                    Text(
-                        "سلسلة القراءة اليومية",
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Text(
-                        "أطول سلسلة: ${ArabicDigits.formatWhole(longestStreak.toLong())} يوم",
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Text("🔥", fontSize = 20.sp)
-                    Text(
-                        "${ArabicDigits.formatWhole(currentStreak.toLong())} يوم",
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFFE65100),
-                    )
-                }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                days.forEach { day ->
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Text(
-                            day.dayNameAr.take(3),
-                            fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .background(
-                                    color = when {
-                                        day.isRead -> Color(0xFF2E7D32)
-                                        day.isToday -> MaterialTheme.colorScheme.primaryContainer
-                                        else -> MaterialTheme.colorScheme.surfaceVariant
-                                    },
-                                    shape = CircleShape,
-                                ),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                day.dayNumber,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (day.isRead) Color.White else MaterialTheme.colorScheme.onSurface,
-                            )
-                        }
-                        Text(
-                            day.formattedDuration,
-                            fontSize = 9.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun DailyReadingProgressChartCard(
-    days: List<ReadingDayRecord>,
-) {
-    var selectedMetric by remember { mutableStateOf(ReadingChartMetric.AYAHS) }
-    var selectedRange by remember { mutableStateOf(ReadingChartRange.DAYS_7) }
-    val points = remember(selectedRange, days) {
-        DailyReadingChartPoint.points(selectedRange, days)
-    }
-
-    ElevatedCard(modifier = Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    "مخطط القراءة اليومي",
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    ReadingChartRange.entries.forEach { range ->
-                        val isSelected = selectedRange == range
-                        Text(
-                            text = range.titleAr,
-                            fontSize = 11.sp,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                            color = if (isSelected) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                            modifier = Modifier
-                                .clickable { selectedRange = range }
-                                .padding(4.dp),
-                        )
-                    }
-                }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                ReadingChartMetric.entries.forEach { metric ->
-                    FilterChip(
-                        selected = selectedMetric == metric,
-                        onClick = { selectedMetric = metric },
-                        label = { Text(metric.titleAr, fontSize = 12.sp) },
-                    )
-                }
-            }
-
-            val maxValue = (points.maxOfOrNull { it.value(selectedMetric) } ?: 0.0)
-                .coerceAtLeast(selectedMetric.emptyAxisMaximum)
-
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(140.dp),
-            ) {
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    if (points.isEmpty()) return@Canvas
-                    val barWidth = size.width / (points.size * 1.5f)
-                    val spacing = barWidth * 0.5f
-                    val bottomPaddingPx = 20.dp.toPx()
-                    val heightRatio = if (maxValue > 0.0) {
-                        (size.height - bottomPaddingPx) / maxValue.toFloat()
-                    } else {
-                        0f
-                    }
-                    val minBarHeightPx = 2.dp.toPx()
-                    val cornerRadiusPx = 4.dp.toPx()
-                    points.forEachIndexed { index, point ->
-                        val v = point.value(selectedMetric).toFloat()
-                        val barHeight = (v * heightRatio).coerceAtLeast(minBarHeightPx)
-                        drawRoundRect(
-                            color = if (v > 0f) Color(0xFF2E7D32) else Color(0xFFCCCCCC),
-                            topLeft = Offset(
-                                x = index * (barWidth + spacing) + spacing / 2f,
-                                y = size.height - bottomPaddingPx - barHeight,
-                            ),
-                            size = Size(barWidth, barHeight),
-                            cornerRadius = CornerRadius(cornerRadiusPx, cornerRadiusPx),
-                        )
-                    }
-                }
-            }
-
-            val total = points.sumOf { it.value(selectedMetric) }
-            val avg = if (points.isEmpty()) 0.0 else total / points.size.toDouble()
-            Text(
-                text = "المجموع: ${selectedMetric.formatted(total)} · المعدل: ${selectedMetric.formatted(avg)} / يوم",
-                modifier = Modifier.fillMaxWidth(),
-                fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
-        }
-    }
-}
-
-@Composable
-fun SwipeableSurahProgressRow(
-    progress: SurahProgress,
-    onToggleComplete: (Boolean) -> Unit,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    var offsetX by remember { mutableFloatStateOf(0f) }
-    val animatedOffsetX by animateFloatAsState(
-        targetValue = offsetX,
-        animationSpec = spring(stiffness = 400f),
-        label = "swipeOffset",
-    )
-    val view = LocalView.current
-    val haptic = LocalHapticFeedback.current
-    var hasPassedThreshold by remember { mutableStateOf(false) }
-    val density = LocalDensity.current
-    val thresholdPx = with(density) { 75.dp.toPx() }
-    val maxDragPx = with(density) { 130.dp.toPx() }
-
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp)),
-    ) {
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .background(
-                    color = if (progress.isCompleted) Color(0xFFE65100) else Color(0xFF2E7D32),
-                    shape = RoundedCornerShape(14.dp),
-                )
-                .padding(horizontal = 16.dp),
-            contentAlignment = if (animatedOffsetX > 0f) {
-                AbsoluteAlignment.CenterLeft
-            } else {
-                AbsoluteAlignment.CenterRight
-            },
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Icon(
-                    imageVector = if (progress.isCompleted) Icons.Default.Replay else Icons.Default.CheckCircle,
-                    contentDescription = null,
-                    modifier = Modifier.size(20.dp),
-                    tint = Color.White,
-                )
-                Text(
-                    text = if (progress.isCompleted) "إلغاء الإكمال" else "إكمال في الختمة",
-                    color = Color.White,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
-        }
-
-        ElevatedCard(
-            modifier = Modifier
-                .fillMaxWidth()
-                .layout { measurable, constraints ->
-                    val placeable = measurable.measure(constraints)
-                    layout(placeable.width, placeable.height) {
-                        placeable.place(animatedOffsetX.roundToInt(), 0)
-                    }
-                }
-                .pointerInput(progress.surahNumber, progress.isCompleted) {
-                    detectHorizontalDragGestures(
-                        onDragStart = {
-                            hasPassedThreshold = false
-                        },
-                        onDragEnd = {
-                            if (abs(offsetX) >= thresholdPx) {
-                                view.performHapticFeedback(16)
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                onToggleComplete(!progress.isCompleted)
-                            }
-                            offsetX = 0f
-                            hasPassedThreshold = false
-                        },
-                        onDragCancel = {
-                            offsetX = 0f
-                            hasPassedThreshold = false
-                        },
-                        onHorizontalDrag = { change, dragAmount ->
-                            change.consume()
-                            val newOffset = (offsetX + dragAmount).coerceIn(-maxDragPx, maxDragPx)
-                            offsetX = newOffset
-                            if (abs(newOffset) >= thresholdPx && !hasPassedThreshold) {
-                                hasPassedThreshold = true
-                                view.performHapticFeedback(4)
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            } else if (abs(newOffset) < thresholdPx && hasPassedThreshold) {
-                                hasPassedThreshold = false
-                            }
-                        },
-                    )
-                }
-                .clickable(onClick = onClick),
-            shape = RoundedCornerShape(14.dp),
-        ) {
-            Row(
-                modifier = Modifier.padding(14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .background(
-                            color = if (progress.isCompleted) {
-                                Color(0xFF2E7D32)
-                            } else {
-                                MaterialTheme.colorScheme.primaryContainer
-                            },
-                            shape = CircleShape,
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = ArabicDigits.formatWhole(progress.surahNumber.toLong()),
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = if (progress.isCompleted) {
-                            Color.White
-                        } else {
-                            MaterialTheme.colorScheme.onPrimaryFixed
-                        },
-                    )
-                }
-
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(
-                            progress.surahName,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        Text(
-                            "${ArabicDigits.formatWhole(progress.readAyahsCount.toLong())} / ${ArabicDigits.formatWhole(progress.totalAyahsCount.toLong())}",
-                            fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    LinearProgressIndicator(
-                        progress = { (progress.percentage / 100.0).toFloat().coerceIn(0f, 1f) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(6.dp)
-                            .clip(RoundedCornerShape(3.dp)),
-                        color = Color(0xFF2E7D32),
-                        trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                    )
-                }
-
-                IconButton(
-                    onClick = {
-                        view.performHapticFeedback(16)
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        onToggleComplete(!progress.isCompleted)
-                    },
-                ) {
-                    Text(
-                        text = if (progress.isCompleted) "✓" else "○",
-                        fontSize = 20.sp,
-                        color = if (progress.isCompleted) {
-                            Color(0xFF2E7D32)
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun SurahProgressRow(
-    progress: SurahProgress,
-    onToggleComplete: (Boolean) -> Unit,
-    onClick: () -> Unit,
-) {
-    SwipeableSurahProgressRow(
-        progress = progress,
-        onToggleComplete = onToggleComplete,
-        onClick = onClick,
-    )
-}
-
+/** The iOS `BookmarksView`: filter, search, bookmark cards and swipe to delete. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BookmarksScreen(
     tracker: ReadingTracker,
     surahNames: Map<Int, String>,
     onSelectBookmark: (QuranBookmark) -> Unit,
     onBack: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var selectedFilter by remember { mutableStateOf<BookmarkType?>(null) }
     var searchQuery by remember { mutableStateOf("") }
-    val bookmarks by produceState(
-        initialValue = emptyList<QuranBookmark>(),
-        tracker.bookmarksVersion,
-        selectedFilter,
-        searchQuery,
-    ) {
-        value = withContext(Dispatchers.IO) {
-            tracker.allBookmarks(selectedFilter, searchQuery)
-        }
+    // Null until the first load, so the empty state never flashes over a list that is still being read.
+    val bookmarks by produceState<List<QuranBookmark>?>(null, tracker.bookmarksVersion, selectedFilter, searchQuery) {
+        value = withContext(Dispatchers.IO) { tracker.allBookmarks(selectedFilter, searchQuery) }
     }
-
-    Scaffold(
-        topBar = {
-            Row(
-                Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                TextButton(onClick = onBack) { Text("رجوع") }
-                Text(
-                    "الفواصل المحفوظة",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.weight(1f),
-                    textAlign = TextAlign.Center,
-                )
-                Spacer(Modifier.width(48.dp))
-            }
-        },
-    ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(
-                    selected = selectedFilter == null,
-                    onClick = { selectedFilter = null },
-                    label = { Text("الكل") },
-                )
-                FilterChip(
-                    selected = selectedFilter == BookmarkType.AYAH,
-                    onClick = { selectedFilter = BookmarkType.AYAH },
-                    label = { Text("الآيات") },
-                )
-                FilterChip(
-                    selected = selectedFilter == BookmarkType.PAGE,
-                    onClick = { selectedFilter = BookmarkType.PAGE },
-                    label = { Text("الصفحات") },
-                )
-            }
-
-            OutlinedTextField(
-                value = searchQuery,
-                onValueChange = { searchQuery = it },
-                modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text("بحث في الفواصل...") },
-                singleLine = true,
-            )
-
-            if (bookmarks.isEmpty()) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("لا توجد فواصل محفوظة", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            } else {
-                LazyColumn(
-                    Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    contentPadding = PaddingValues(vertical = 8.dp),
-                ) {
-                    items(bookmarks, key = { it.id }) { bm ->
-                        ElevatedCard(Modifier.fillMaxWidth().clickable { onSelectBookmark(bm) }) {
-                            Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        Surface(
-                                            color = if (bm.type == BookmarkType.PAGE) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.tertiaryContainer,
-                                            shape = RoundedCornerShape(4.dp),
-                                        ) {
-                                            Text(bm.type.title, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
-                                        }
-                                        val sName = surahNames[bm.surah] ?: "سورة ${bm.surah}"
-                                        Text("$sName · آية ${bm.ayah}", fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                                    }
-                                    Text("صفحة ${bm.page}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    bm.note?.let { Text(it, fontSize = 13.sp, color = MaterialTheme.colorScheme.primary) }
-                                }
-                                IconButton(
-                                    onClick = {
-                                        scope.launch {
-                                            withContext(Dispatchers.IO) {
-                                                tracker.removeBookmark(bm.id)
-                                            }
-                                        }
-                                    },
-                                ) {
-                                    Text("✕", color = MaterialTheme.colorScheme.error)
-                                }
-                            }
+    val previews by produceState(emptyMap<String, String>(), bookmarks) {
+        val list = bookmarks.orEmpty()
+        if (list.isEmpty()) return@produceState
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                MushafDatabase.open(MushafDatabase.installBundledDatabase(context)).use { database ->
+                    val pages = HashMap<Int, MushafPage>()
+                    buildMap {
+                        for (bookmark in list) {
+                            val page = pages.getOrPut(bookmark.page) { database.page(bookmark.page) }
+                            bookmarkAyahPreview(page, bookmark.ayahKey)?.let { put(bookmark.id, it) }
                         }
                     }
                 }
+            }.getOrDefault(emptyMap())
+        }
+    }
+    val uthmanic = rememberUthmanicFont()
+
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+        Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
+            Box(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp)) {
+                TextButton(onClick = onBack, modifier = Modifier.align(Alignment.CenterStart)) { Text("إغلاق") }
+                Text(
+                    "الفواصل",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.align(Alignment.Center),
+                )
             }
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                val filters = listOf(null to "الكل", BookmarkType.AYAH to "الآيات", BookmarkType.PAGE to "الصفحات")
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                    filters.forEachIndexed { index, (type, title) ->
+                        SegmentedButton(
+                            selected = selectedFilter == type,
+                            onClick = { selectedFilter = type },
+                            shape = SegmentedButtonDefaults.itemShape(index, filters.size),
+                            icon = {},
+                        ) { Text(title) }
+                    }
+                }
+                TextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = { Text("بحث في الفواصل...") },
+                    leadingIcon = { Icon(Icons.Filled.Search, null) },
+                    trailingIcon = {
+                        if (searchQuery.isNotEmpty()) {
+                            IconButton(onClick = { searchQuery = "" }) { Icon(Icons.Filled.Cancel, "مسح البحث") }
+                        }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(10.dp),
+                    colors = TextFieldDefaults.colors(
+                        focusedIndicatorColor = Color.Transparent,
+                        unfocusedIndicatorColor = Color.Transparent,
+                    ),
+                )
+            }
+            HorizontalDivider()
+
+            val list = bookmarks
+            if (list != null && list.isEmpty()) {
+                Column(
+                    Modifier.fillMaxSize().padding(horizontal = 32.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Icon(
+                        Icons.Filled.BookmarkBorder,
+                        null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(56.dp),
+                    )
+                    Text("لا توجد فواصل محفوظة", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                    Text(
+                        "لحفظ فاصل، اضغط مطولاً على رقم الآية في المصحف",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            } else if (list != null) {
+                LazyColumn(Modifier.fillMaxSize()) {
+                    items(list, key = { it.id }) { bookmark ->
+                        SwipeToDeleteRow(
+                            onDelete = { scope.launch(Dispatchers.IO) { tracker.removeBookmark(bookmark.id) } },
+                            onClick = { onSelectBookmark(bookmark) },
+                        ) {
+                            BookmarkCard(
+                                bookmark = bookmark,
+                                surahName = surahNames[bookmark.surah] ?: "سورة ${bookmark.surah}",
+                                preview = previews[bookmark.id],
+                                uthmanic = uthmanic,
+                            )
+                        }
+                        HorizontalDivider()
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SwipeToDeleteRow(onDelete: () -> Unit, onClick: () -> Unit, content: @Composable () -> Unit) {
+    val actionWidth = with(LocalDensity.current) { 80.dp.toPx() }
+    val haptic = LocalHapticFeedback.current
+    var offset by remember { mutableFloatStateOf(0f) }
+    var width by remember { mutableIntStateOf(0) }
+    val danger = KhatmaStatsColors(MaterialTheme.colorScheme.surface.luminance() < 0.5f).danger
+
+    // Trailing is the left side in this right-to-left list, so the row is pulled to the right.
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        Box(Modifier.fillMaxWidth().onSizeChanged { width = it.width }) {
+            if (offset > 0f) {
+                Box(Modifier.matchParentSize().background(danger)) {
+                    Column(
+                        Modifier.align(Alignment.CenterStart).width(80.dp).clickable { onDelete() },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Icon(Icons.Filled.Delete, null, tint = Color.White)
+                        Text("حذف", color = Color.White, fontSize = 12.sp)
+                    }
+                }
+            }
+            Box(
+                Modifier.offset { IntOffset(offset.roundToInt(), 0) }
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.surface)
+                    .pointerInput(Unit) {
+                        detectHorizontalDragGestures(
+                            onDragEnd = {
+                                when (bookmarkSwipeRest(offset, width.toFloat(), actionWidth)) {
+                                    BookmarkSwipeRest.DELETE -> {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        offset = 0f
+                                        onDelete()
+                                    }
+                                    BookmarkSwipeRest.REVEALED -> offset = actionWidth
+                                    BookmarkSwipeRest.CLOSED -> offset = 0f
+                                }
+                            },
+                            onDragCancel = { offset = 0f },
+                        ) { change, delta ->
+                            change.consume()
+                            offset = (offset + delta).coerceIn(0f, width.toFloat())
+                        }
+                    }
+                    .clickable { if (offset == 0f) onClick() else offset = 0f }
+                    .semantics { customActions = listOf(CustomAccessibilityAction("حذف") { onDelete(); true }) },
+            ) {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) { content() }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BookmarkCard(bookmark: QuranBookmark, surahName: String, preview: String?, uthmanic: FontFamily) {
+    val colors = MaterialTheme.colorScheme
+    val tint = if (bookmark.type == BookmarkType.AYAH) {
+        colors.primary
+    } else {
+        KhatmaStatsColors(colors.surface.luminance() < 0.5f).caution
+    }
+    val date = remember(bookmark.createdAt) {
+        DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(Locale("ar"))
+            .withZone(ZoneId.systemDefault()).format(bookmark.createdAt)
+    }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.Top) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(surahName, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                    Text("•", color = colors.onSurfaceVariant)
+                    if (bookmark.type == BookmarkType.AYAH) {
+                        Text("آية ${ArabicDigits.formatWhole(bookmark.ayah.toLong())}", color = colors.primary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        Text("•", color = colors.onSurfaceVariant)
+                    }
+                    Text("صفحة ${ArabicDigits.formatWhole(bookmark.page.toLong())}", color = colors.onSurfaceVariant, fontSize = 15.sp)
+                }
+                Text(date, fontSize = 12.sp, color = colors.onSurfaceVariant)
+            }
+            Text(
+                bookmark.type.title,
+                color = tint,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.clip(CircleShape).background(tint.copy(alpha = 0.12f)).padding(horizontal = 10.dp, vertical = 4.dp),
+            )
+        }
+        if (!preview.isNullOrEmpty()) {
+            Text(preview, fontFamily = uthmanic, fontSize = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        if (!bookmark.note.isNullOrEmpty()) {
+            Text(bookmark.note, fontSize = 12.sp, color = colors.onSurfaceVariant)
         }
     }
 }
@@ -1040,49 +407,82 @@ fun AddReadingSessionDialog(
     }
 }
 
+/** The iOS `KhatmaCelebrationView`. */
 @Composable
 fun KhatmaCelebrationDialog(
     record: KhatmaRecord,
     onStartNewKhatma: () -> Unit,
     onViewStatistics: () -> Unit,
 ) {
-    Dialog(onDismissRequest = onStartNewKhatma) {
-        Surface(shape = RoundedCornerShape(20.dp), tonalElevation = 8.dp) {
-            Column(
-                Modifier.padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                Text("🎉", fontSize = 48.sp)
-                Text(
-                    "مبارك إتمام الختمة!",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = Color(0xFFD4AF37),
-                    textAlign = TextAlign.Center,
-                )
-                Text(
-                    "أتممت الختمة رقم ${ArabicDigits.formatWhole(record.khatmaNumber.toLong())} في ${ArabicDigits.formatWhole(record.durationInDays.toLong())} يومًا.\nتقبل الله طاعتكم وبارك في قرآنكم.",
-                    textAlign = TextAlign.Center,
-                    fontSize = 15.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-
-                Button(
-                    onClick = onStartNewKhatma,
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E7D32)),
+    Dialog(onDismissRequest = onStartNewKhatma, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        val colors = MaterialTheme.colorScheme
+        val dark = colors.surface.luminance() < 0.5f
+        val palette = KhatmaStatsColors(dark)
+        val gold = if (dark) Color(0xFFC7AB61) else Color(0xFF9A7B35)
+        val dates = remember {
+            DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(Locale("ar")).withZone(ZoneId.systemDefault())
+        }
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+            Surface(Modifier.fillMaxSize(), color = palette.background) {
+                Column(
+                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterVertically),
                 ) {
-                    Text("بدء ختمة جديدة")
-                }
-
-                OutlinedButton(
-                    onClick = onViewStatistics,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text("عرض الإحصائيات")
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Icon(Icons.Filled.AutoStories, null, tint = colors.primary, modifier = Modifier.size(64.dp))
+                        Text("الْحَمْدُ لِلَّهِ", fontSize = 32.sp, fontWeight = FontWeight.Bold, color = palette.label)
+                        Text(
+                            "تَمَّتْ خَتْمَةُ الْقُرْآنِ الْكَرِيمِ بِحَمْدِ اللَّهِ وَتَوْفِيقِهِ",
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = gold,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                    Column(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(palette.card)
+                            .border(1.dp, gold.copy(alpha = 0.3f), RoundedCornerShape(16.dp)).padding(20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        Text("الختمة رقم ${record.khatmaNumber}", fontWeight = FontWeight.SemiBold, color = palette.label)
+                        HorizontalDivider()
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            CelebrationDetail("تاريخ البدء", dates.format(record.startedAt), palette)
+                            CelebrationDetail("تاريخ الختم", dates.format(record.completedAt ?: Instant.now()), palette)
+                            CelebrationDetail("المدة", "${record.durationInDays} يوماً", palette)
+                        }
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Button(
+                            onClick = onStartNewKhatma,
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                            shape = RoundedCornerShape(14.dp),
+                        ) {
+                            Icon(Icons.Filled.Refresh, null)
+                            Spacer(Modifier.width(8.dp))
+                            Text("بدء ختمة جديدة", fontWeight = FontWeight.Bold)
+                        }
+                        Button(
+                            onClick = onViewStatistics,
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = palette.card, contentColor = palette.label),
+                        ) {
+                            Text("عرض الإحصائيات", fontWeight = FontWeight.Bold)
+                        }
+                    }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun CelebrationDetail(title: String, value: String, palette: KhatmaStatsColors) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(title, fontSize = 12.sp, color = palette.secondary)
+        Text(value, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = palette.label)
     }
 }
