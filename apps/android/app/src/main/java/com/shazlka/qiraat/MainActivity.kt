@@ -2,7 +2,6 @@ package com.shazlka.qiraat
 
 import android.content.Intent
 import android.os.Bundle
-import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.DisposableEffect
@@ -34,7 +33,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         WindowCompat.setDecorFitsSystemWindows(window, true)
         handleCallback(intent)
         setContent {
@@ -52,6 +50,7 @@ class MainActivity : ComponentActivity() {
                 factory = ViewModelProvider.AndroidViewModelFactory.getInstance(application),
             )
             val preparing = cloudAccount.preparing
+            LaunchedEffect(model.keepScreenAwake) { ScreenAwake.apply(window, model.keepScreenAwake) }
             val lifecycleOwner = LocalLifecycleOwner.current
             DisposableEffect(lifecycleOwner, model, accountId, preparing) {
                 if (accountId == null || preparing) return@DisposableEffect onDispose {}

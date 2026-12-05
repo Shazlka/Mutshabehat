@@ -60,6 +60,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.KeyboardOptions
@@ -72,8 +78,8 @@ import kotlinx.coroutines.withContext
 import java.util.UUID
 
 private val suggestedColors = listOf(
-    "#55b94f", "#4b63e6", "#c9a84c", "#7c3aed", "#15803d",
-    "#2563eb", "#d92323", "#0f766e", "#9a5d00", "#1A4A6E",
+    "#55b94f" to "أخضر", "#4b63e6" to "أزرق ملكي", "#c9a84c" to "ذهبي", "#7c3aed" to "بنفسجي", "#15803d" to "أخضر داكن",
+    "#2563eb" to "أزرق", "#d92323" to "أحمر", "#0f766e" to "أخضر مائل للأزرق", "#9a5d00" to "كهرماني", "#1A4A6E" to "كحلي",
 )
 
 private val partTypes = listOf(
@@ -91,7 +97,7 @@ fun MutshabehatGroupEditor(
 ) {
     val scope = rememberCoroutineScope()
     var title by remember(original?.id) { mutableStateOf(original?.title.orEmpty()) }
-    var color by remember(original?.id) { mutableStateOf(original?.color ?: suggestedColors.random()) }
+    var color by remember(original?.id) { mutableStateOf(original?.color ?: suggestedColors.random().first) }
     var status by remember(original?.id) { mutableStateOf(original?.status ?: "draft") }
     var favorite by remember(original?.id) { mutableStateOf(original?.favorite ?: false) }
     var completed by remember(original?.id) { mutableStateOf(original?.completed ?: false) }
@@ -137,9 +143,9 @@ fun MutshabehatGroupEditor(
 
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = onCancel) { Text("إلغاء") }
+            TextButton(onClick = onCancel, modifier = Modifier.testTag("mutshabehat-group-cancel-button")) { Text("إلغاء") }
             Text(if (original == null) "مجموعة جديدة" else "تعديل المجموعة", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            Button(onClick = ::save, enabled = !saving) { Text(if (saving) "جارٍ الحفظ…" else "حفظ") }
+            Button(onClick = ::save, enabled = !saving, modifier = Modifier.testTag("mutshabehat-group-save-button")) { Text(if (saving) "جارٍ الحفظ…" else "حفظ") }
         }
         LazyColumn(
             Modifier.fillMaxSize(),
@@ -148,14 +154,27 @@ fun MutshabehatGroupEditor(
         ) {
             item {
                 EditorSection("بيانات المجموعة") {
-                    OutlinedTextField(title, { title = it }, Modifier.fillMaxWidth(), label = { Text("عنوان المتشابه") }, placeholder = { Text("مثال: الرجفة / الصيحة") })
+                    OutlinedTextField(title, { title = it }, Modifier.fillMaxWidth().testTag("mutshabehat-group-title-input"), label = { Text("عنوان المتشابه") }, placeholder = { Text("مثال: الرجفة / الصيحة") })
                     Text("اللون المميّز", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        suggestedColors.forEach { hex ->
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        suggestedColors.forEach { (hex, colorName) ->
+                            val isChosen = color.equals(hex, true)
                             Box(
-                                Modifier.size(44.dp).padding(6.dp).background(safeGroupColor(hex), CircleShape).clickable { color = hex },
+                                Modifier
+                                    .size(48.dp)
+                                    .clickable(role = Role.RadioButton) { color = hex }
+                                    .semantics {
+                                        contentDescription = colorName
+                                        selected = isChosen
+                                        role = Role.RadioButton
+                                    },
                                 contentAlignment = Alignment.Center,
-                            ) { if (color.equals(hex, true)) Text("✓", color = Color.White, fontWeight = FontWeight.Bold) }
+                            ) {
+                                Box(
+                                    Modifier.size(32.dp).background(safeGroupColor(hex), CircleShape),
+                                    contentAlignment = Alignment.Center,
+                                ) { if (isChosen) Text("✓", color = Color.White, fontWeight = FontWeight.Bold) }
+                            }
                         }
                     }
                     OutlinedTextField(color, { color = it }, Modifier.fillMaxWidth(), label = { Text("لون مخصص (Hex)") }, singleLine = true)

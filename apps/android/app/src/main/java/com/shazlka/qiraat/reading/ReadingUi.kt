@@ -1,9 +1,12 @@
 package com.shazlka.qiraat.reading
 
+import android.app.DatePickerDialog
+import android.app.TimePickerDialog
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -12,11 +15,17 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.BookmarkBorder
+import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Cancel
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -47,14 +56,20 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.shazlka.qiraat.core.AyahKey
 import com.shazlka.qiraat.core.CharType
+import com.shazlka.qiraat.core.MUSHAF_PAGE_COUNT
 import com.shazlka.qiraat.core.MushafDatabase
 import com.shazlka.qiraat.core.MushafPage
 import com.shazlka.qiraat.core.Surah
 import com.shazlka.qiraat.reader.rememberUthmanicFont
+import com.shazlka.qiraat.ui.QiraatBottomSheet
+import com.shazlka.qiraat.ui.minTouchTarget
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
@@ -312,6 +327,54 @@ private fun BookmarkCard(bookmark: QuranBookmark, surahName: String, preview: St
     }
 }
 
+internal enum class ReadingSessionRangeMode(val title: String) {
+    BY_SURAH("سورة كاملة"),
+    BY_AYAH("حسب الآيات"),
+    BY_PAGE("حسب الصفحات"),
+}
+
+internal object AddSessionLogic {
+    val quickDurations = listOf(5, 10, 15, 20, 30, 45, 60)
+
+    fun isAyahRangeInvalid(fromSurah: Int, fromAyah: Int, toSurah: Int, toAyah: Int): Boolean =
+        fromSurah > toSurah || (fromSurah == toSurah && toAyah < fromAyah)
+
+    fun estimatedAyahCount(
+        mode: ReadingSessionRangeMode,
+        selectedSurah: Int,
+        fromSurah: Int,
+        fromAyah: Int,
+        toSurah: Int,
+        toAyah: Int,
+        fromPage: Int,
+        toPage: Int,
+        surahAyahCounts: Map<Int, Int>,
+    ): Int = when (mode) {
+        ReadingSessionRangeMode.BY_SURAH -> surahAyahCounts[selectedSurah] ?: 7
+        ReadingSessionRangeMode.BY_AYAH -> {
+            if (fromSurah == toSurah) {
+                maxOf(1, toAyah - fromAyah + 1)
+            } else if (fromSurah < toSurah) {
+                var total = (surahAyahCounts[fromSurah] ?: 0) - fromAyah + 1
+                for (s in (fromSurah + 1) until toSurah) {
+                    total += surahAyahCounts[s] ?: 0
+                }
+                total += toAyah
+                maxOf(1, total)
+            } else {
+                1
+            }
+        }
+        ReadingSessionRangeMode.BY_PAGE -> maxOf(1, toPage - fromPage + 1) * 15
+    }
+
+    fun composeSessionInstant(
+        date: LocalDate,
+        time: LocalTime,
+        zone: ZoneId = ZoneId.systemDefault(),
+    ): Instant = LocalDateTime.of(date, time).atZone(zone).toInstant()
+}
+
 @Composable
 fun AddReadingSessionDialog(
     surahs: List<Surah>,
@@ -320,88 +383,452 @@ fun AddReadingSessionDialog(
     onSaveSession: (Int, Int, Int, Int, Int) -> Unit,
     onSavePageSession: (Int, Int, Int) -> Unit,
 ) {
-    var modeBySurah by remember { mutableStateOf(true) }
-    var startSurah by remember { mutableIntStateOf(1) }
-    var startAyah by remember { mutableIntStateOf(1) }
-    var endSurah by remember { mutableIntStateOf(1) }
-    var endAyah by remember { mutableIntStateOf(7) }
-    var startPage by remember { mutableIntStateOf(1) }
-    var endPage by remember { mutableIntStateOf(1) }
+    AddReadingSessionDialog(
+        surahs = surahs,
+        surahAyahCounts = surahAyahCounts,
+        fixedDateLabel = null,
+        onDismiss = onDismiss,
+        onSaveSession = { fromSurah, fromAyah, toSurah, toAyah, _, duration ->
+            onSaveSession(fromSurah, fromAyah, toSurah, toAyah, duration)
+        },
+        onSavePageSession = { fromPage, toPage, _, duration ->
+            onSavePageSession(fromPage, toPage, duration)
+        },
+    )
+}
+
+/** Port of iOS `AddReadingSessionView` (RDG-011..013): surah/ayah/page modes, date & time picker, duration chips, and from-memory toggle. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AddReadingSessionDialog(
+    surahs: List<Surah>,
+    surahAyahCounts: Map<Int, Int>,
+    fixedDateLabel: String? = null,
+    onDismiss: () -> Unit,
+    onSaveSession: (fromSurah: Int, fromAyah: Int, toSurah: Int, toAyah: Int, sessionDate: Instant, durationMinutes: Int) -> Unit,
+    onSavePageSession: (fromPage: Int, toPage: Int, sessionDate: Instant, durationMinutes: Int) -> Unit,
+) {
+    val context = LocalContext.current
+    var mode by remember { mutableStateOf(ReadingSessionRangeMode.BY_SURAH) }
+    var selectedSurahNumber by remember { mutableIntStateOf(surahs.firstOrNull()?.number ?: 1) }
+    var fromSurahNumber by remember { mutableIntStateOf(surahs.firstOrNull()?.number ?: 1) }
+    var fromAyahNumber by remember { mutableIntStateOf(1) }
+    var toSurahNumber by remember { mutableIntStateOf(surahs.firstOrNull()?.number ?: 1) }
+    var toAyahNumber by remember { mutableIntStateOf(surahAyahCounts[surahs.firstOrNull()?.number ?: 1] ?: 7) }
+    var fromPage by remember { mutableIntStateOf(1) }
+    var toPage by remember { mutableIntStateOf(1) }
+
+    val initialDateTime = remember { LocalDateTime.now() }
+    var sessionDate by remember { mutableStateOf(initialDateTime.toLocalDate()) }
+    var sessionTime by remember { mutableStateOf(initialDateTime.toLocalTime().withSecond(0).withNano(0)) }
     var durationMinutes by remember { mutableIntStateOf(15) }
+    var isFromMemory by remember { mutableStateOf(false) }
 
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(shape = RoundedCornerShape(16.dp), tonalElevation = 6.dp) {
-            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Text("تسجيل جلسة قراءة", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+    val selectedSurah = remember(surahs, selectedSurahNumber) { surahs.firstOrNull { it.number == selectedSurahNumber } }
+    val selectedSurahMaxAyahs = surahAyahCounts[selectedSurahNumber] ?: selectedSurah?.ayahCount ?: 7
+    val fromSurahMaxAyahs = surahAyahCounts[fromSurahNumber] ?: surahs.firstOrNull { it.number == fromSurahNumber }?.ayahCount ?: 7
+    val toSurahMaxAyahs = surahAyahCounts[toSurahNumber] ?: surahs.firstOrNull { it.number == toSurahNumber }?.ayahCount ?: 7
 
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    FilterChip(selected = modeBySurah, onClick = { modeBySurah = true }, label = { Text("حسب السورة") })
-                    FilterChip(selected = !modeBySurah, onClick = { modeBySurah = false }, label = { Text("حسب الصفحة") })
+    val isRangeInvalid = mode == ReadingSessionRangeMode.BY_AYAH &&
+        AddSessionLogic.isAyahRangeInvalid(fromSurahNumber, fromAyahNumber, toSurahNumber, toAyahNumber)
+    val estimatedAyahs = AddSessionLogic.estimatedAyahCount(
+        mode = mode,
+        selectedSurah = selectedSurahNumber,
+        fromSurah = fromSurahNumber,
+        fromAyah = fromAyahNumber,
+        toSurah = toSurahNumber,
+        toAyah = toAyahNumber,
+        fromPage = fromPage,
+        toPage = toPage,
+        surahAyahCounts = surahAyahCounts,
+    )
+
+    val arabicLocale = remember { Locale("ar") }
+    val dateFormatter = remember { DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(arabicLocale) }
+    val timeFormatter = remember { DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(arabicLocale) }
+
+    fun save() {
+        if (isRangeInvalid) return
+        val at = AddSessionLogic.composeSessionInstant(sessionDate, sessionTime)
+        when (mode) {
+            ReadingSessionRangeMode.BY_SURAH -> onSaveSession(
+                selectedSurahNumber,
+                1,
+                selectedSurahNumber,
+                selectedSurahMaxAyahs,
+                at,
+                durationMinutes,
+            )
+            ReadingSessionRangeMode.BY_AYAH -> onSaveSession(
+                fromSurahNumber,
+                fromAyahNumber,
+                toSurahNumber,
+                toAyahNumber,
+                at,
+                durationMinutes,
+            )
+            ReadingSessionRangeMode.BY_PAGE -> onSavePageSession(fromPage, toPage, at, durationMinutes)
+        }
+    }
+
+    QiraatBottomSheet(onDismiss = onDismiss) {
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+            Column(Modifier.fillMaxSize()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TextButton(onClick = onDismiss, modifier = Modifier.minTouchTarget()) { Text("إلغاء") }
+                    Text(
+                        "أضف جلسة قراءة",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = ::save, enabled = !isRangeInvalid, modifier = Modifier.minTouchTarget()) {
+                        Text("حفظ", fontWeight = FontWeight.Bold)
+                    }
                 }
+                HorizontalDivider()
 
-                if (modeBySurah) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
-                            value = startSurah.toString(),
-                            onValueChange = { startSurah = it.toIntOrNull() ?: 1 },
-                            label = { Text("من سورة") },
-                            modifier = Modifier.weight(1f),
-                        )
-                        OutlinedTextField(
-                            value = startAyah.toString(),
-                            onValueChange = { startAyah = it.toIntOrNull() ?: 1 },
-                            label = { Text("من آية") },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
-                            value = endSurah.toString(),
-                            onValueChange = { endSurah = it.toIntOrNull() ?: 1 },
-                            label = { Text("إلى سورة") },
-                            modifier = Modifier.weight(1f),
-                        )
-                        OutlinedTextField(
-                            value = endAyah.toString(),
-                            onValueChange = { endAyah = it.toIntOrNull() ?: 1 },
-                            label = { Text("إلى آية") },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                } else {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
-                            value = startPage.toString(),
-                            onValueChange = { startPage = it.toIntOrNull() ?: 1 },
-                            label = { Text("من صفحة") },
-                            modifier = Modifier.weight(1f),
-                        )
-                        OutlinedTextField(
-                            value = endPage.toString(),
-                            onValueChange = { endPage = it.toIntOrNull() ?: 1 },
-                            label = { Text("إلى صفحة") },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                }
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    // 1. Reading range section
+                    Text("الموضع المقروء", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
 
-                OutlinedTextField(
-                    value = durationMinutes.toString(),
-                    onValueChange = { durationMinutes = it.toIntOrNull() ?: 15 },
-                    label = { Text("المدة بالدقائق") },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = onDismiss) { Text("إلغاء") }
-                    Button(onClick = {
-                        if (modeBySurah) {
-                            onSaveSession(startSurah, startAyah, endSurah, endAyah, durationMinutes)
-                        } else {
-                            onSavePageSession(startPage, endPage, durationMinutes)
+                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                        ReadingSessionRangeMode.entries.forEachIndexed { index, option ->
+                            SegmentedButton(
+                                selected = mode == option,
+                                onClick = { mode = option },
+                                shape = SegmentedButtonDefaults.itemShape(index, ReadingSessionRangeMode.entries.size),
+                                icon = {},
+                            ) {
+                                Text(option.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 13.sp)
+                            }
                         }
-                    }) { Text("حفظ الجلسة") }
+                    }
+
+                    when (mode) {
+                        ReadingSessionRangeMode.BY_SURAH -> {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("اختر السورة لتسجيلها كاملة:", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                SurahDropdownPicker(
+                                    surahs = surahs,
+                                    selectedSurahNumber = selectedSurahNumber,
+                                    onSelect = { selectedSurahNumber = it },
+                                )
+                                selectedSurah?.let { surah ->
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)) {
+                                            Text(
+                                                "${ArabicDigits.formatWhole(surah.ayahCount.toLong())} آية",
+                                                color = MaterialTheme.colorScheme.primary,
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                            )
+                                        }
+                                        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceVariant) {
+                                            Text(
+                                                "ص ${ArabicDigits.formatWhole(surah.firstPage.toLong())}",
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                fontSize = 12.sp,
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        ReadingSessionRangeMode.BY_AYAH -> {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text("بدء من:", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                SurahDropdownPicker(
+                                    surahs = surahs,
+                                    selectedSurahNumber = fromSurahNumber,
+                                    onSelect = { picked ->
+                                        fromSurahNumber = picked
+                                        fromAyahNumber = 1
+                                        if (toSurahNumber < picked) {
+                                            toSurahNumber = picked
+                                            toAyahNumber = surahAyahCounts[picked] ?: surahs.firstOrNull { it.number == picked }?.ayahCount ?: 1
+                                        }
+                                    },
+                                )
+                                SessionNumberStepper(
+                                    label = "آية البداية",
+                                    value = fromAyahNumber,
+                                    range = 1..fromSurahMaxAyahs.coerceAtLeast(1),
+                                    onChange = { fromAyahNumber = it },
+                                )
+
+                                Text("انتهاء عند:", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                val eligibleEndSurahs = remember(surahs, fromSurahNumber) { surahs.filter { it.number >= fromSurahNumber } }
+                                SurahDropdownPicker(
+                                    surahs = eligibleEndSurahs.ifEmpty { surahs },
+                                    selectedSurahNumber = toSurahNumber,
+                                    onSelect = { picked ->
+                                        toSurahNumber = picked
+                                        val maxA = surahAyahCounts[picked] ?: surahs.firstOrNull { it.number == picked }?.ayahCount ?: 1
+                                        toAyahNumber = toAyahNumber.coerceIn(1, maxA.coerceAtLeast(1))
+                                    },
+                                )
+                                SessionNumberStepper(
+                                    label = "آية النهاية",
+                                    value = toAyahNumber,
+                                    range = 1..toSurahMaxAyahs.coerceAtLeast(1),
+                                    onChange = { toAyahNumber = it },
+                                )
+
+                                TextButton(
+                                    onClick = {
+                                        fromAyahNumber = 1
+                                        toSurahNumber = fromSurahNumber
+                                        toAyahNumber = fromSurahMaxAyahs
+                                    },
+                                    modifier = Modifier.minTouchTarget(),
+                                ) {
+                                    Icon(Icons.Filled.CheckCircle, null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("تحديد كامل السورة (${ArabicDigits.formatWhole(fromSurahMaxAyahs.toLong())} آية)", fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+
+                        ReadingSessionRangeMode.BY_PAGE -> {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                SessionNumberStepper(
+                                    label = "من صفحة",
+                                    value = fromPage,
+                                    range = 1..MUSHAF_PAGE_COUNT,
+                                    onChange = {
+                                        fromPage = it
+                                        if (toPage < it) toPage = it
+                                    },
+                                )
+                                SessionNumberStepper(
+                                    label = "إلى صفحة",
+                                    value = toPage,
+                                    range = fromPage..MUSHAF_PAGE_COUNT,
+                                    onChange = { toPage = it },
+                                )
+                            }
+                        }
+                    }
+
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Icons.Filled.AutoStories, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                        Text(
+                            if (mode == ReadingSessionRangeMode.BY_PAGE) {
+                                "المجموع: ${ArabicDigits.formatWhole((toPage - fromPage + 1).coerceAtLeast(1).toLong())} صفحة"
+                            } else {
+                                "المجموع: ${ArabicDigits.formatWhole(estimatedAyahs.toLong())} آية"
+                            },
+                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+
+                    if (isRangeInvalid) {
+                        Text(
+                            "آخر آية في النطاق تسبق أول آية. عدّل النطاق ليشمل آية واحدة على الأقل.",
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+
+                    HorizontalDivider()
+
+                    // 2. Date, time & duration section
+                    Text("التوقيت والمدة", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+
+                    if (fixedDateLabel != null) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text("اليوم المحدد", style = MaterialTheme.typography.bodyMedium)
+                            Text(fixedDateLabel, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("تاريخ ووقت القراءة", style = MaterialTheme.typography.bodyMedium)
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(
+                                    onClick = {
+                                        DatePickerDialog(
+                                            context,
+                                            { _, year, month, day -> sessionDate = LocalDate.of(year, month + 1, day) },
+                                            sessionDate.year,
+                                            sessionDate.monthValue - 1,
+                                            sessionDate.dayOfMonth,
+                                        ).show()
+                                    },
+                                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                                ) {
+                                    Icon(Icons.Filled.CalendarToday, null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(dateFormatter.format(sessionDate), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        TimePickerDialog(
+                                            context,
+                                            { _, hour, minute -> sessionTime = LocalTime.of(hour, minute) },
+                                            sessionTime.hour,
+                                            sessionTime.minute,
+                                            false,
+                                        ).show()
+                                    },
+                                    modifier = Modifier.heightIn(min = 48.dp),
+                                ) {
+                                    Icon(Icons.Filled.Schedule, null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(timeFormatter.format(sessionTime), maxLines = 1)
+                                }
+                            }
+                        }
+                    }
+
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("مدة الجلسة", style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            "${ArabicDigits.formatWhole(durationMinutes.toLong())} دقيقة",
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        AddSessionLogic.quickDurations.forEach { mins ->
+                            FilterChip(
+                                selected = durationMinutes == mins,
+                                onClick = { durationMinutes = mins },
+                                label = { Text("${ArabicDigits.formatWhole(mins.toLong())} د") },
+                            )
+                        }
+                    }
+
+                    HorizontalDivider()
+
+                    // 3. Recitation method section ("from memory" toggle)
+                    Text("طريقة التلاوة", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clickable { isFromMemory = !isFromMemory }
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text("تلوتُ عن ظهر قلب (من الذاكرة)", fontWeight = FontWeight.Medium, style = MaterialTheme.typography.bodyMedium)
+                            Text("حفظ أو مراجعة بدون الاستعانة بالمصحف", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(checked = isFromMemory, onCheckedChange = { isFromMemory = it })
+                    }
+
+                    // 4. Confirm button
+                    Button(
+                        onClick = ::save,
+                        enabled = !isRangeInvalid,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                        shape = RoundedCornerShape(14.dp),
+                    ) {
+                        Icon(Icons.Filled.CheckCircle, null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("تأكيد وتسجيل الجلسة", fontWeight = FontWeight.Bold)
+                    }
+                    Spacer(Modifier.height(16.dp))
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SurahDropdownPicker(
+    surahs: List<Surah>,
+    selectedSurahNumber: Int,
+    onSelect: (Int) -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val current = surahs.firstOrNull { it.number == selectedSurahNumber }
+    val display = current?.let { "${ArabicDigits.formatWhole(it.number.toLong())}. ${it.name}" }
+        ?: "سورة ${ArabicDigits.formatWhole(selectedSurahNumber.toLong())}"
+
+    Box(Modifier.fillMaxWidth()) {
+        OutlinedButton(
+            onClick = { expanded = true },
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            shape = RoundedCornerShape(12.dp),
+        ) {
+            Text(display, modifier = Modifier.weight(1f), textAlign = TextAlign.Start, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Icon(Icons.Filled.ArrowDropDown, null)
+        }
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            modifier = Modifier.heightIn(max = 360.dp),
+        ) {
+            surahs.forEach { surah ->
+                DropdownMenuItem(
+                    text = { Text("${ArabicDigits.formatWhole(surah.number.toLong())}. ${surah.name}") },
+                    onClick = {
+                        onSelect(surah.number)
+                        expanded = false
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SessionNumberStepper(
+    label: String,
+    value: Int,
+    range: IntRange,
+    onChange: (Int) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(label, style = MaterialTheme.typography.bodyMedium)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            IconButton(
+                onClick = { if (value > range.first) onChange(value - 1) },
+                enabled = value > range.first,
+            ) {
+                Icon(Icons.Filled.Remove, contentDescription = "إنقاص $label")
+            }
+            Text(
+                ArabicDigits.formatWhole(value.toLong()),
+                fontWeight = FontWeight.Bold,
+                fontSize = 16.sp,
+                modifier = Modifier.widthIn(min = 36.dp),
+                textAlign = TextAlign.Center,
+            )
+            IconButton(
+                onClick = { if (value < range.last) onChange(value + 1) },
+                enabled = value < range.last,
+            ) {
+                Icon(Icons.Filled.Add, contentDescription = "زيادة $label")
             }
         }
     }

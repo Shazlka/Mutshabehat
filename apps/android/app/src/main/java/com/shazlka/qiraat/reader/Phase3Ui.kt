@@ -6,10 +6,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
@@ -38,8 +41,8 @@ fun FooterNavigation(selected: AppTab, onSelect: (AppTab) -> Unit) {
 }
 
 @Composable
-fun MutshabehatLibraryScreen(model: ReaderViewModel, onOpenAyah: (Int, Set<String>) -> Unit) {
-    MutshabehatLibraryContent(model, onOpenAyah)
+fun MutshabehatLibraryScreen(model: ReaderViewModel, onClose: () -> Unit, onOpenAyah: (Int, Set<String>) -> Unit) {
+    MutshabehatLibraryContent(model, onClose, onOpenAyah)
 }
 
 @Composable
@@ -48,12 +51,30 @@ fun QuranSearchScreen(model: ReaderViewModel, onResult: (AyahSearchResult) -> Un
     fun search() { if (query.isBlank()) return; working = true; scope.launch { results = model.searchQuran(query, mode); searched = true; working = false } }
     Column(Modifier.fillMaxSize()) {
         Text("البحث في القرآن", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.padding(16.dp))
-        Row(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) { QuranSearchMode.entries.forEach { item -> FilterChip(mode == item, { mode = item; if (searched) search() }, { Text(when(item) { QuranSearchMode.SMART -> "ذكي"; QuranSearchMode.EXACT -> "مطابق"; QuranSearchMode.BROAD -> "موسع" }) }) } }
-        OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(12.dp), singleLine = true, label = { Text("ابحث في القرآن الكريم…") }, trailingIcon = { TextButton(onClick = ::search) { Text("بحث") } }, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { search() }))
+        Row(Modifier.padding(horizontal = 12.dp).testTag("search-mode"), horizontalArrangement = Arrangement.spacedBy(6.dp)) { QuranSearchMode.entries.forEach { item -> FilterChip(mode == item, { mode = item; if (searched) search() }, { Text(when(item) { QuranSearchMode.SMART -> "ذكي"; QuranSearchMode.EXACT -> "مطابق"; QuranSearchMode.BROAD -> "موسع" }) }) } }
+        OutlinedTextField(
+            query,
+            { query = it },
+            Modifier.fillMaxWidth().padding(12.dp).testTag("search-field"),
+            singleLine = true,
+            label = { Text("ابحث في القرآن الكريم…") },
+            trailingIcon = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (query.isNotEmpty()) {
+                        IconButton(onClick = { query = "" }) {
+                            Icon(Icons.Default.Clear, contentDescription = "مسح البحث")
+                        }
+                    }
+                    TextButton(onClick = ::search, modifier = Modifier.testTag("search-submit")) { Text("بحث") }
+                }
+            },
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { search() }),
+        )
         when { working -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             !searched -> SearchGuide { query = it; search() }
             results.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("لا توجد نتائج — جرّب البحث الموسع أو راجع كتابة الكلمة") }
-            else -> LazyColumn(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { item { Text("إجمالي الآيات في نتائج البحث: ${results.size}", color = MaterialTheme.colorScheme.onSurfaceVariant) }; items(results, key = { "${it.ayah}-${it.wordIndex}" }) { result -> ElevatedCard(Modifier.fillMaxWidth().clickable { onResult(result) }) { Column(Modifier.padding(14.dp)) { Text("${model.surahNames[result.ayah.surah]} · ${result.ayah.ayah} · ص ${result.page}", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary); Spacer(Modifier.height(6.dp)); Text(result.text, fontSize = 19.sp, lineHeight = 31.sp); Text(matchLabel(result.matchType), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) } } } }
+            else -> LazyColumn(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { item { Text("إجمالي الآيات في نتائج البحث: ${results.size}", color = MaterialTheme.colorScheme.onSurfaceVariant) }; items(results, key = { "${it.ayah}-${it.wordIndex}" }) { result -> ElevatedCard(Modifier.fillMaxWidth().testTag("search-result-${result.ayah}").clickable { onResult(result) }) { Column(Modifier.padding(14.dp)) { Text("${model.surahNames[result.ayah.surah]} · ${result.ayah.ayah} · ص ${result.page}", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary); Spacer(Modifier.height(6.dp)); Text(result.text, fontSize = 19.sp, lineHeight = 31.sp); Text(matchLabel(result.matchType), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) } } } }
         }
     }
 }

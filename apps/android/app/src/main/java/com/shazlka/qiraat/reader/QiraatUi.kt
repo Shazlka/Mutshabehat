@@ -1,5 +1,7 @@
 package com.shazlka.qiraat.reader
 
+import com.shazlka.qiraat.ui.SheetDetent
+import com.shazlka.qiraat.ui.QiraatBottomSheet
 import android.graphics.Typeface
 import androidx.compose.animation.*
 import androidx.compose.foundation.BorderStroke
@@ -24,6 +26,14 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
@@ -119,11 +129,7 @@ fun QiraatWordSheet(
         onWordChanged(target)
     }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false),
-        containerColor = MaterialTheme.colorScheme.surface
-    ) {
+    QiraatBottomSheet(onDismiss, detents = setOf(SheetDetent.MEDIUM, SheetDetent.LARGE)) {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
             Column(
                 modifier = Modifier
@@ -151,7 +157,7 @@ fun QiraatWordSheet(
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
-                    TextButton(onClick = onDismiss) {
+                    TextButton(onClick = onDismiss, modifier = Modifier.testTag("qiraat-sheet-close")) {
                         Text(
                             text = "إغلاق",
                             fontWeight = FontWeight.SemiBold,
@@ -166,6 +172,9 @@ fun QiraatWordSheet(
                     position = neighbours.position?.let { (index, count) -> "${index?.let(::arabicNumber) ?: "—"} من ${arabicNumber(count)}" }.orEmpty(),
                     hasPrevious = neighbours.previous != null,
                     hasNext = neighbours.next != null,
+                    previousTag = "qiraat-sheet-prev",
+                    nextTag = "qiraat-sheet-next",
+                    positionTag = "qiraat-sheet-position",
                     onPrevious = { step(SwipeStep.PREVIOUS) },
                     onNext = { step(SwipeStep.NEXT) },
                 )
@@ -210,7 +219,11 @@ fun QiraatWordSheet(
                             fontFamily = pageFont,
                             fontSize = 32.sp,
                             color = MaterialTheme.colorScheme.onSurface,
-                            textAlign = TextAlign.Center
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.semantics {
+                                contentDescription = value.word.textUthmani
+                                heading()
+                            }
                         )
                     }
                 }
@@ -219,7 +232,7 @@ fun QiraatWordSheet(
                 if (canCompare) {
                     OutlinedButton(
                         onClick = { onCompare(value) },
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("qiraat-compare-open"),
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.outlinedButtonColors(
                             contentColor = MaterialTheme.colorScheme.primary
@@ -247,7 +260,7 @@ fun QiraatWordSheet(
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.padding(top = 4.dp)
+                        modifier = Modifier.padding(top = 4.dp).semantics { heading() }
                     )
                     val referenceStore by produceState(initialValue = model.referencesOrNull, model) {
                         if (this.value == null) this.value = model.awaitReferences()
@@ -271,7 +284,7 @@ fun QiraatWordSheet(
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.padding(top = 4.dp)
+                        modifier = Modifier.padding(top = 4.dp).semantics { heading() }
                     )
                     value.selection.rulings.forEach { ruling ->
                         RulingCard(
@@ -320,13 +333,29 @@ private fun StepNavigator(
     position: String,
     hasPrevious: Boolean,
     hasNext: Boolean,
+    previousTag: String? = null,
+    nextTag: String? = null,
+    positionTag: String? = null,
     onPrevious: () -> Unit,
     onNext: () -> Unit,
 ) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-        TextButton(onClick = onPrevious, enabled = hasPrevious) { Text(previousLabel, fontSize = 13.sp) }
-        Text(position, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        TextButton(onClick = onNext, enabled = hasNext) { Text(nextLabel, fontSize = 13.sp) }
+        TextButton(
+            onClick = onPrevious,
+            enabled = hasPrevious,
+            modifier = Modifier.heightIn(min = 48.dp).then(if (previousTag != null) Modifier.testTag(previousTag) else Modifier),
+        ) { Text(previousLabel, fontSize = 13.sp) }
+        Text(
+            position,
+            fontSize = 13.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = if (positionTag != null) Modifier.testTag(positionTag) else Modifier,
+        )
+        TextButton(
+            onClick = onNext,
+            enabled = hasNext,
+            modifier = Modifier.heightIn(min = 48.dp).then(if (nextTag != null) Modifier.testTag(nextTag) else Modifier),
+        ) { Text(nextLabel, fontSize = 13.sp) }
     }
 }
 
@@ -740,6 +769,7 @@ fun QiraatDescriptorPill(text: String) {
 @Composable
 fun QiraatNeedsReviewBadge() {
     Surface(
+        modifier = Modifier.clearAndSetSemantics { contentDescription = "تحتاج مراجعة يدوية" },
         color = QiraatThemeColors.reviewFill,
         shape = CircleShape,
         border = BorderStroke(1.dp, QiraatThemeColors.reviewInk.copy(alpha = 0.6f))
@@ -807,11 +837,14 @@ fun QiraatAttributionChip(
     val bg = if (isNarrator) MaterialTheme.colorScheme.surface.copy(alpha = 0.95f) else pillColor.copy(alpha = 0.14f)
     val strokeColor = pillColor.copy(alpha = if (isNarrator) 0.85f else 0.45f)
 
+    val spokenLabel = if (parentName != null) "${pill.cleanName} عن $parentName" else pill.name
     Surface(
         shape = CircleShape,
         color = bg,
         border = BorderStroke(1.dp, strokeColor),
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier
+            .fillMaxWidth()
+            .clearAndSetSemantics { contentDescription = spokenLabel }
     ) {
         Row(
             modifier = Modifier.padding(start = 4.dp, end = 8.dp, top = 3.dp, bottom = 3.dp),
@@ -920,7 +953,13 @@ fun QiraatReferencesRow(references: List<QiraatReference>) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { expanded = !expanded }
+                    .heightIn(min = 48.dp)
+                    .clickable(role = Role.Button) { expanded = !expanded }
+                    .semantics(mergeDescendants = true) {
+                        stateDescription = if (expanded) "مفتوح" else "مغلق"
+                        role = Role.Button
+                    }
+                    .testTag("qiraat-references-row")
                     .padding(vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
@@ -1233,7 +1272,13 @@ private fun CompareColumn(
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { expandedMenu = true }
+                        .heightIn(min = 48.dp)
+                        .clickable(role = Role.Button) { expandedMenu = true }
+                        .semantics(mergeDescendants = true) {
+                            contentDescription = "اختر القارئ أو الراوي"
+                            stateDescription = currentName
+                            role = Role.Button
+                        }
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
@@ -1698,17 +1743,20 @@ private fun MatnViewer(library: MatnLibrary, work: QiraatMatn, back: () -> Unit)
             val target = siblings.getOrNull(index + if (direction == SwipeStep.NEXT) 1 else -1) ?: return
             if (index >= 0) selected = chapter to target
         }
-        AlertDialog(
-            onDismissRequest = { selected = null },
-            confirmButton = { TextButton(onClick = { selected = null }) { Text("تم") } },
-            title = { Text("${work.labelAr} · البيت ${verse.number}") },
-            text = {
+        QiraatBottomSheet({ selected = null }, detents = setOf(SheetDetent.MEDIUM, SheetDetent.LARGE)) {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("${work.labelAr} · البيت ${verse.number}", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    TextButton(onClick = { selected = null }) { Text("تم") }
+                }
                 val scroll = remember(verse) { androidx.compose.foundation.ScrollState(0) }
                 Column(
                     Modifier
                         .fillMaxWidth()
                         .horizontalSwipe { dx, dy -> SwipeNavigation.verse(dx, dy)?.let(::step) }
-                        .verticalScroll(scroll),
+                        .verticalScroll(scroll)
+                        .padding(horizontal = 20.dp)
+                        .padding(bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     if (siblings.size > 1) {
@@ -1718,6 +1766,8 @@ private fun MatnViewer(library: MatnLibrary, work: QiraatMatn, back: () -> Unit)
                             position = "البيت ${arabicNumber(verse.number)} من ${arabicNumber(siblings.size)}",
                             hasPrevious = index > 0,
                             hasNext = index >= 0 && index < siblings.lastIndex,
+                            previousTag = "mutoon-verse-sheet-prev",
+                            nextTag = "mutoon-verse-sheet-next",
                             onPrevious = { step(SwipeStep.PREVIOUS) },
                             onNext = { step(SwipeStep.NEXT) },
                         )
@@ -1738,7 +1788,7 @@ private fun MatnViewer(library: MatnLibrary, work: QiraatMatn, back: () -> Unit)
                     }
                 }
             }
-        )
+        }
     }
 }
 

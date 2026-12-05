@@ -1,6 +1,14 @@
 package com.shazlka.qiraat.reading
 
+import com.shazlka.qiraat.ui.QiraatBottomSheet
+import com.shazlka.qiraat.ui.ReaderAccessibility
+import com.shazlka.qiraat.ui.minTouchTarget
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.stateDescription
 import android.view.HapticFeedbackConstants
 import java.time.format.FormatStyle
 import androidx.compose.ui.semantics.customActions
@@ -29,6 +37,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -376,27 +385,28 @@ fun KhatmaStatsScreen(
         AddReadingSessionDialog(
             surahs = surahs,
             surahAyahCounts = surahAyahCounts,
+            fixedDateLabel = null,
             onDismiss = { showAddSession = false },
-            onSaveSession = { fromSurah, fromAyah, toSurah, toAyah, duration ->
+            onSaveSession = { fromSurah, fromAyah, toSurah, toAyah, sessionDate, duration ->
                 saveEdit {
                     tracker.recordManualSession(
                         fromSurah = fromSurah,
                         fromAyah = fromAyah,
                         toSurah = toSurah,
                         toAyah = toAyah,
-                        sessionDate = Instant.now(),
+                        sessionDate = sessionDate,
                         durationMinutes = duration,
                         surahAyahCounts = surahAyahCounts,
                         pageResolver = { s, a -> loadedIndex.page(AyahKey(s, a)) ?: 1 },
                     )
                 }
             },
-            onSavePageSession = { fromPage, toPage, duration ->
+            onSavePageSession = { fromPage, toPage, sessionDate, duration ->
                 saveEdit {
                     tracker.recordManualPageRangeSession(
                         fromPage = fromPage,
                         toPage = toPage,
-                        sessionDate = Instant.now(),
+                        sessionDate = sessionDate,
                         durationMinutes = duration,
                         pageAyahsResolver = loadedIndex::ayatOnPage,
                     )
@@ -927,20 +937,32 @@ private fun WeeklyStreak(
                 StatsText("$current يوم مداومة", 17f, c.label, weight = FontWeight.Bold)
                 StatsText("أطول مدة مداومة: $longest يوم", 12f, c.secondary)
             }
-            Row(
-                Modifier.clip(CircleShape).background(c.progress.copy(alpha = 0.14f)).clickable(onClick = onAdd).padding(horizontal = 12.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            Box(
+                Modifier.minTouchTarget().clickable(role = Role.Button, onClick = onAdd),
+                contentAlignment = Alignment.Center,
             ) {
-                Icon(Icons.Filled.Add, null, tint = c.progress, modifier = Modifier.size(14.dp))
-                StatsText("جلسة", 12f, c.progress, weight = FontWeight.Bold)
+                Row(
+                    Modifier.clip(CircleShape).background(c.progress.copy(alpha = 0.14f)).padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Icon(Icons.Filled.Add, null, tint = c.progress, modifier = Modifier.size(14.dp))
+                    StatsText("جلسة", 12f, c.progress, weight = FontWeight.Bold)
+                }
             }
         }
         Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
             days.forEach { day ->
                 val heat = KhatmaHeat.of(day.readingSeconds, day.isRead)
                 Column(
-                    Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable { onSelectDay(day.dateString) }.padding(vertical = 2.dp),
+                    Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { onSelectDay(day.dateString) }
+                        .semantics(mergeDescendants = true) {
+                            contentDescription = ReaderAccessibility.weeklyDayLabel(day.dayNameAr, day.isRead, day.formattedDuration)
+                        }
+                        .padding(vertical = 2.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
@@ -1054,13 +1076,26 @@ private fun DailyChart(c: KhatmaStatsColors, days: List<KhatmaStatsDailyProgress
             }
             var menu by remember { mutableStateOf(false) }
             Box {
-                Row(
-                    Modifier.clip(CircleShape).background(c.cardInset).clickable { menu = true }.padding(horizontal = 10.dp, vertical = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                Box(
+                    Modifier
+                        .minTouchTarget()
+                        .clickable(role = Role.Button) { menu = true }
+                        .semantics(mergeDescendants = true) {
+                            contentDescription = "المدة"
+                            stateDescription = range.title
+                            role = Role.Button
+                        }
+                        .testTag("reading-chart-range"),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    StatsText(range.title, 12f, c.secondary, weight = FontWeight.SemiBold, maxLines = 1)
-                    Icon(Icons.Filled.UnfoldMore, null, tint = c.secondary, modifier = Modifier.size(13.dp))
+                    Row(
+                        Modifier.clip(CircleShape).background(c.cardInset).padding(horizontal = 10.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        StatsText(range.title, 12f, c.secondary, weight = FontWeight.SemiBold, maxLines = 1)
+                        Icon(Icons.Filled.UnfoldMore, null, tint = c.secondary, modifier = Modifier.size(13.dp))
+                    }
                 }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     KhatmaChartRange.entries.forEach { option ->
@@ -1138,7 +1173,12 @@ private fun DailyChart(c: KhatmaStatsColors, days: List<KhatmaStatsDailyProgress
                 Modifier.weight(1f),
             )
             if (selectedPoint != null) {
-                Text("إلغاء التحديد", color = tint, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clickable { selected = null })
+                Box(
+                    Modifier.minTouchTarget().clickable(role = Role.Button) { selected = null },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text("إلغاء التحديد", color = tint, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
             }
         }
     }
@@ -1355,7 +1395,13 @@ private fun SurahSection(
         }
 
         Row(
-            Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.card).padding(10.dp),
+            Modifier
+                .padding(horizontal = 16.dp)
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(c.card)
+                .padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -1371,7 +1417,12 @@ private fun SurahSection(
                 )
             }
             if (search.isNotEmpty()) {
-                Icon(Icons.Filled.Cancel, "مسح التصفية", tint = c.secondary, modifier = Modifier.size(20.dp).clickable { onSearch("") })
+                Box(
+                    Modifier.size(48.dp).clickable(role = Role.Button) { onSearch("") },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Filled.Cancel, "مسح التصفية", tint = c.secondary, modifier = Modifier.size(20.dp))
+                }
             }
         }
 
@@ -1379,15 +1430,30 @@ private fun SurahSection(
             SurahProgressFilter.entries.forEach { option ->
                 val count = counts.count(option)
                 val on = option == filter
-                Row(
-                    Modifier.weight(1f).clip(CircleShape).background(if (on) c.progressFill else c.card).clickable { onFilter(option) }
-                        .padding(horizontal = 6.dp, vertical = 7.dp),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically,
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .minTouchTarget(minWidth = 48.dp, minHeight = 48.dp)
+                        .clickable(role = Role.Button) { onFilter(option) }
+                        .semantics(mergeDescendants = true) {
+                            selected = on
+                            role = Role.Button
+                        },
+                    contentAlignment = Alignment.Center,
                 ) {
-                    StatsText(option.title, 12f, if (on) Color.White else c.label, weight = FontWeight.Bold, maxLines = 1)
-                    Spacer(Modifier.width(3.dp))
-                    StatsText("(${indic(count)})", 11f, if (on) Color.White else c.label, weight = FontWeight.Bold, maxLines = 1)
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(CircleShape)
+                            .background(if (on) c.progressFill else c.card)
+                            .padding(horizontal = 6.dp, vertical = 7.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        StatsText(option.title, 12f, if (on) Color.White else c.label, weight = FontWeight.Bold, maxLines = 1)
+                        Spacer(Modifier.width(3.dp))
+                        StatsText("(${indic(count)})", 11f, if (on) Color.White else c.label, weight = FontWeight.Bold, maxLines = 1)
+                    }
                 }
             }
         }
@@ -1477,7 +1543,8 @@ private fun SwipeSurahRow(c: KhatmaStatsColors, progress: SurahProgress, onSelec
                         onClick = { if (drag == 0f) onSelect() else drag = 0f },
                         onLongClick = { menu = true },
                     )
-                    .semantics { customActions = listOf(CustomAccessibilityAction(completeTitle) { onToggle(); true }) },
+                    .semantics { customActions = listOf(CustomAccessibilityAction(completeTitle) { onToggle(); true }) }
+                    .testTag("surah-progress-row-${progress.surahNumber}"),
             ) {
                 SurahRowContent(c, progress)
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
@@ -2006,26 +2073,38 @@ private fun KhatmaStatsDayDetailDialog(
     val canSync = LiveSync.canSyncKhatma()
     val canSave = !saving && (hasChanges || canSync)
 
-    Dialog(onDismissRequest = { if (!saving) onDismiss() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    // A drag must not throw away staged edits, so it is off while there are any (or while saving).
+    QiraatBottomSheet(
+        onDismiss = { if (!saving) onDismiss() },
+        containerColor = c.background,
+        gesturesEnabled = !saving && !hasChanges,
+        canDismiss = { !saving },
+    ) {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-            Column(
-                Modifier.padding(16.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.background),
-            ) {
+            Column(Modifier.fillMaxSize()) {
                 Row(
-                    Modifier.fillMaxWidth().background(c.card).padding(horizontal = 16.dp, vertical = 14.dp),
+                    Modifier.fillMaxWidth().background(c.card).padding(horizontal = 12.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    StatsText("إغلاق", 15f, c.label, Modifier.clickable(enabled = !saving, role = Role.Button) { onDismiss() }.padding(vertical = 6.dp))
-                    StatsText("تفاصيل اليوم", 17f, c.label, Modifier.weight(1f), FontWeight.Bold, align = TextAlign.Center)
-                    Row(
-                        Modifier.clip(CircleShape).background(c.progress.copy(alpha = 0.14f))
-                            .clickable(enabled = !saving) { showAddDialog = true }
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    Box(
+                        Modifier.minTouchTarget().clickable(enabled = !saving, role = Role.Button) { onDismiss() },
+                        contentAlignment = Alignment.Center,
                     ) {
-                        Icon(Icons.Filled.Add, null, tint = c.progress, modifier = Modifier.size(14.dp))
-                        StatsText("إضافة", 12f, c.progress, weight = FontWeight.Bold)
+                        StatsText("إغلاق", 15f, c.label)
+                    }
+                    StatsText("تفاصيل اليوم", 17f, c.label, Modifier.weight(1f), FontWeight.Bold, align = TextAlign.Center)
+                    Box(
+                        Modifier.minTouchTarget().clickable(enabled = !saving, role = Role.Button) { showAddDialog = true }.testTag("day-detail-add-button"),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Row(
+                            Modifier.clip(CircleShape).background(c.progress.copy(alpha = 0.14f)).padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Icon(Icons.Filled.Add, null, tint = c.progress, modifier = Modifier.size(14.dp))
+                            StatsText("إضافة", 12f, c.progress, weight = FontWeight.Bold)
+                        }
                     }
                 }
 
@@ -2075,7 +2154,12 @@ private fun KhatmaStatsDayDetailDialog(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             StatsText("المكتمل في هذا اليوم", 15f, c.label, Modifier.weight(1f), FontWeight.Bold)
                             if (removedSurahs.isNotEmpty()) {
-                                StatsText("تراجع عن الحذف", 12f, c.progress, Modifier.clickable(enabled = !saving) { removedSurahs = emptySet() }, FontWeight.Bold)
+                                Box(
+                                    Modifier.minTouchTarget().clickable(enabled = !saving, role = Role.Button) { removedSurahs = emptySet() },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    StatsText("تراجع عن الحذف", 12f, c.progress, weight = FontWeight.Bold)
+                                }
                             }
                         }
                         if (visibleSurahs.isEmpty()) {
@@ -2094,15 +2178,20 @@ private fun KhatmaStatsDayDetailDialog(
                                         StatsText("سورة $surahName", 15f, c.label, weight = FontWeight.SemiBold)
                                         StatsText("الآيات $rangeText (${indic(item.ayahs.size)} آية) • $pageText", 12f, c.secondary)
                                     }
-                                    Icon(
-                                        Icons.Filled.Delete,
-                                        "حذف سورة $surahName من هذا اليوم",
-                                        tint = c.danger,
-                                        modifier = Modifier.size(20.dp).clickable(enabled = !saving) {
+                                    Box(
+                                        Modifier.size(48.dp).clickable(enabled = !saving, role = Role.Button) {
                                             removedSurahs = removedSurahs + item.surahNumber
                                             statusText = null
                                         },
-                                    )
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            Icons.Filled.Delete,
+                                            "حذف سورة $surahName من هذا اليوم",
+                                            tint = c.danger,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -2125,10 +2214,15 @@ private fun KhatmaStatsDayDetailDialog(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 StatsText("الجلسات المسجلة", 15f, c.label, Modifier.weight(1f), FontWeight.Bold)
                                 if (removedEvents.isNotEmpty() || removeLegacy) {
-                                    StatsText("تراجع", 12f, c.progress, Modifier.clickable {
-                                        removedEvents = emptySet()
-                                        removeLegacy = false
-                                    }, FontWeight.Bold)
+                                    Box(
+                                        Modifier.minTouchTarget().clickable(role = Role.Button) {
+                                            removedEvents = emptySet()
+                                            removeLegacy = false
+                                        },
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        StatsText("تراجع", 12f, c.progress, weight = FontWeight.Bold)
+                                    }
                                 }
                             }
                             visibleEvents.forEach { ev ->
@@ -2141,15 +2235,20 @@ private fun KhatmaStatsDayDetailDialog(
                                         StatsText(khatmaStatsEventTime(ev.recordedAt), 14f, c.label, weight = FontWeight.Medium)
                                         StatsText("${indic(ev.ayahsRead)} آية • ${indic(ev.pagesRead)} ص • ${duration(ev.secondsRead)}", 12f, c.secondary)
                                     }
-                                    Icon(
-                                        Icons.Filled.Delete,
-                                        "حذف الجلسة",
-                                        tint = c.danger,
-                                        modifier = Modifier.size(20.dp).clickable(enabled = !saving) {
+                                    Box(
+                                        Modifier.size(48.dp).clickable(enabled = !saving, role = Role.Button) {
                                             removedEvents = removedEvents + ev.id
                                             statusText = null
                                         },
-                                    )
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            Icons.Filled.Delete,
+                                            "حذف الجلسة",
+                                            tint = c.danger,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    }
                                 }
                             }
                             visibleLegacy?.let { leg ->
@@ -2162,15 +2261,20 @@ private fun KhatmaStatsDayDetailDialog(
                                         StatsText("نشاط مسجل سابقًا", 14f, c.label, weight = FontWeight.Medium)
                                         StatsText("${indic(leg.ayahsRead)} آية • ${indic(leg.pagesRead)} ص • ${duration(leg.secondsRead)}", 12f, c.secondary)
                                     }
-                                    Icon(
-                                        Icons.Filled.Delete,
-                                        "حذف النشاط",
-                                        tint = c.danger,
-                                        modifier = Modifier.size(20.dp).clickable(enabled = !saving) {
+                                    Box(
+                                        Modifier.size(48.dp).clickable(enabled = !saving, role = Role.Button) {
                                             removeLegacy = true
                                             statusText = null
                                         },
-                                    )
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            Icons.Filled.Delete,
+                                            "حذف النشاط",
+                                            tint = c.danger,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -2187,22 +2291,31 @@ private fun KhatmaStatsDayDetailDialog(
                                 ) {
                                     Icon(Icons.Filled.AddCircle, null, tint = c.progress, modifier = Modifier.size(18.dp))
                                     StatsText(add.label, 13f, c.label, Modifier.weight(1f), FontWeight.Medium)
-                                    Icon(
-                                        Icons.Filled.Close,
-                                        "إزالة",
-                                        tint = c.secondary,
-                                        modifier = Modifier.size(18.dp).clickable(enabled = !saving) {
+                                    Box(
+                                        Modifier.size(48.dp).clickable(enabled = !saving, role = Role.Button) {
                                             pendingAdditions = pendingAdditions.filterNot { it.id == add.id }
                                         },
-                                    )
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            Icons.Filled.Close,
+                                            "إزالة",
+                                            tint = c.secondary,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
 
                     Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(14.dp))
                             .background(if (canSave) c.progressFill else c.progressFill.copy(alpha = 0.65f))
+                            .testTag("day-detail-save-sync")
                             .clickable(enabled = canSave, role = Role.Button) {
                                 scope.launch {
                                     saving = true
@@ -2283,8 +2396,9 @@ private fun KhatmaStatsDayDetailDialog(
         AddReadingSessionDialog(
             surahs = surahs,
             surahAyahCounts = surahAyahCounts,
+            fixedDateLabel = formattedDate,
             onDismiss = { showAddDialog = false },
-            onSaveSession = { fromS, fromA, toS, toA, mins ->
+            onSaveSession = { fromS, fromA, toS, toA, _, mins ->
                 if (!saving) {
                     saving = true
                     scope.launch {
@@ -2323,7 +2437,7 @@ private fun KhatmaStatsDayDetailDialog(
                     }
                 }
             },
-            onSavePageSession = { fromP, toP, mins ->
+            onSavePageSession = { fromP, toP, _, mins ->
                 if (!saving) {
                     saving = true
                     scope.launch {

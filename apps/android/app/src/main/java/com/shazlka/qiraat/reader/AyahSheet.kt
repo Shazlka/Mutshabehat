@@ -1,5 +1,6 @@
 package com.shazlka.qiraat.reader
 
+import com.shazlka.qiraat.ui.QiraatBottomSheet
 import android.view.accessibility.AccessibilityManager
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -102,7 +103,7 @@ private fun StatusRow(status: MemorizationStatus, language: AppLanguage, checked
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun LargeSheet(title: String, language: AppLanguage, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    QiraatBottomSheet(onDismiss) {
         CompositionLocalProvider(LocalLayoutDirection provides language.direction) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

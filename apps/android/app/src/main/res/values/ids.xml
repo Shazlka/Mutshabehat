@@ -1,0 +1,7 @@
+<resources>
+    <item name="a11y_action_next_page" type="id" />
+    <item name="a11y_action_previous_page" type="id" />
+    <item name="a11y_action_toggle_chrome" type="id" />
+    <item name="a11y_action_open_index" type="id" />
+    <item name="a11y_action_ayah_options" type="id" />
+</resources>

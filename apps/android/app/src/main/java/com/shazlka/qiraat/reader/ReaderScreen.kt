@@ -27,6 +27,11 @@ import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -48,7 +53,9 @@ import com.shazlka.qiraat.reading.KhatmaCelebrationDialog
 import com.shazlka.qiraat.reading.QuranBookmark
 import com.shazlka.qiraat.reading.ReadingStatisticsScreen
 import com.shazlka.qiraat.settings.SettingsScreen
+import com.shazlka.qiraat.ui.PopoverSpec
 import com.shazlka.qiraat.ui.QiraatTheme
+import com.shazlka.qiraat.ui.ReaderAccessibility
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -145,6 +152,7 @@ private fun ReadyReader(model: ReaderViewModel, initialPage: Int) {
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         if (tab == AppTab.READER) {
             if (showQiraatHub) {
+                BackHandler { showQiraatHub = false }
                 QiraatHub(
                     model = model,
                     initialTab = qiraatHubTab,
@@ -155,6 +163,7 @@ private fun ReadyReader(model: ReaderViewModel, initialPage: Int) {
                     },
                 )
             } else {
+                BackHandler(enabled = openFooterMenu != null) { openFooterMenu = null }
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -196,6 +205,7 @@ private fun ReadyReader(model: ReaderViewModel, initialPage: Int) {
                                 filterColor = headerFilterColor,
                                 isBookmarked = model.readingTracker.isPageBookmarked(pagerState.currentPage + 1),
                                 memorizationProgress = bannerProgress,
+                                language = model.language,
                                 onToggleBookmark = {
                                     model.togglePageBookmark(pagerState.currentPage + 1)
                                 },
@@ -242,6 +252,27 @@ private fun ReadyReader(model: ReaderViewModel, initialPage: Int) {
                                         maxWidth to maxHeight
                                     }
 
+                                    val pageBookmarked = model.readingTracker.isPageBookmarked(loaded.number)
+                                    val pageBookmarkedAyahs = model.readingTracker.bookmarkedAyahs
+                                    val firstAyahOnPage = loaded.metadata.firstAyah
+                                    val pageLanguage = model.language
+                                    val turnByDirection: (Boolean) -> Boolean = { forward ->
+                                        val target = if (forward) loaded.number + 1 else loaded.number - 1
+                                        if (target in 1..MUSHAF_PAGE_COUNT) {
+                                            turnTo(target)
+                                            true
+                                        } else false
+                                    }
+                                    val openAyahOptions: (AyahKey) -> Unit = { ayah ->
+                                        when (val press = AyahLongPress.route(rangeStart?.let(AyahKey::parse), ayah)) {
+                                            is AyahLongPress.Options -> ayahTarget = "${loaded.number}:${press.ayah}"
+                                            is AyahLongPress.Range -> {
+                                                rangeStart = press.from.toString()
+                                                rangeEnd = press.to.toString()
+                                            }
+                                        }
+                                    }
+
                                     AndroidView(
                                         factory = { context -> MushafPageCanvas(context) },
                                         update = { view ->
@@ -256,6 +287,9 @@ private fun ReadyReader(model: ReaderViewModel, initialPage: Int) {
                                             view.isSystemDark = isDark
                                             view.showsAyahMarker = model.memorizationStore.showsAyahMarker
                                             view.ayahStatuses = model.memorizationStore.statuses(loaded.number)
+                                            view.isPageBookmarked = pageBookmarked
+                                            view.bookmarkedAyahs = pageBookmarkedAyahs
+                                            view.language = pageLanguage
                                             view.highlightedWordIDs = highlightedWordIDs
                                             fun selectionOf(word: com.shazlka.qiraat.core.MushafWord) =
                                                 view.qiraatMarks?.selection(word.ayahKey.surah, word.ayahKey.ayah, word.indexInAyah, model.qiraatFilter)
@@ -273,15 +307,9 @@ private fun ReadyReader(model: ReaderViewModel, initialPage: Int) {
                                             view.onPeek = { word, frame ->
                                                 peek = word?.let(::selectionOf)?.let { it to (frame ?: android.graphics.RectF()) }
                                             }
-                                            view.onAyahOptions = { ayah ->
-                                                when (val press = AyahLongPress.route(rangeStart?.let(AyahKey::parse), ayah)) {
-                                                    is AyahLongPress.Options -> ayahTarget = "${loaded.number}:${press.ayah}"
-                                                    is AyahLongPress.Range -> {
-                                                        rangeStart = press.from.toString()
-                                                        rangeEnd = press.to.toString()
-                                                    }
-                                                }
-                                            }
+                                            view.onAyahOptions = openAyahOptions
+                                            view.onTurnPage = turnByDirection
+                                            view.onOpenIndex = { showIndexDialog = true }
                                             view.onPageTap = {
                                                 if (openFooterMenu == null) {
                                                     chromeVisible = !chromeVisible
@@ -290,7 +318,34 @@ private fun ReadyReader(model: ReaderViewModel, initialPage: Int) {
                                                 }
                                             }
                                         },
-                                        modifier = Modifier.size(pageWidthDp, pageHeightDp),
+                                        modifier = Modifier
+                                            .size(pageWidthDp, pageHeightDp)
+                                            .semantics {
+                                                contentDescription = ReaderAccessibility.pageLabel(loaded.number, pageLanguage)
+                                                if (pageBookmarked) {
+                                                    stateDescription = ReaderAccessibility.bookmarkedValue(pageLanguage)
+                                                }
+                                                customActions = buildList {
+                                                    if (loaded.number < MUSHAF_PAGE_COUNT) {
+                                                        add(CustomAccessibilityAction(ReaderAccessibility.nextPageAction(pageLanguage)) { turnByDirection(true) })
+                                                    }
+                                                    if (loaded.number > 1) {
+                                                        add(CustomAccessibilityAction(ReaderAccessibility.previousPageAction(pageLanguage)) { turnByDirection(false) })
+                                                    }
+                                                    add(CustomAccessibilityAction(ReaderAccessibility.toggleChromeAction(pageLanguage)) {
+                                                        chromeVisible = !chromeVisible
+                                                        true
+                                                    })
+                                                    add(CustomAccessibilityAction(ReaderAccessibility.openIndexAction(pageLanguage)) {
+                                                        showIndexDialog = true
+                                                        true
+                                                    })
+                                                    add(CustomAccessibilityAction(ReaderAccessibility.ayahOptionsAction(pageLanguage)) {
+                                                        openAyahOptions(firstAyahOnPage)
+                                                        true
+                                                    })
+                                                }
+                                            },
                                     )
                                 } ?: CircularProgressIndicator(modifier = Modifier.size(28.dp))
                             }
@@ -311,6 +366,7 @@ private fun ReadyReader(model: ReaderViewModel, initialPage: Int) {
                                     onClick = { openFooterMenu = null }
                                 )
                         )
+                        val popoverDuration = if (PageTurn.reduceMotion(context)) 0 else PopoverSpec.DURATION_MS
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -321,8 +377,8 @@ private fun ReadyReader(model: ReaderViewModel, initialPage: Int) {
                         ) {
                             AnimatedVisibility(
                                 visible = openFooterMenu == FooterMenuSlot.QIRAAT,
-                                enter = fadeIn(tween(180)) + scaleIn(tween(180), initialScale = 0.9f),
-                                exit = fadeOut(tween(140)) + scaleOut(tween(140), targetScale = 0.9f),
+                                enter = fadeIn(tween(popoverDuration)) + scaleIn(tween(popoverDuration), initialScale = 0.9f),
+                                exit = fadeOut(tween(popoverDuration)) + scaleOut(tween(popoverDuration), targetScale = 0.9f),
                             ) {
                                 QiraatGlassMenu(
                                     qiraatEnabled = model.qiraatEnabled,
@@ -338,8 +394,8 @@ private fun ReadyReader(model: ReaderViewModel, initialPage: Int) {
                             }
                             AnimatedVisibility(
                                 visible = openFooterMenu == FooterMenuSlot.MORE,
-                                enter = fadeIn(tween(180)) + scaleIn(tween(180), initialScale = 0.9f),
-                                exit = fadeOut(tween(140)) + scaleOut(tween(140), targetScale = 0.9f),
+                                enter = fadeIn(tween(popoverDuration)) + scaleIn(tween(popoverDuration), initialScale = 0.9f),
+                                exit = fadeOut(tween(popoverDuration)) + scaleOut(tween(popoverDuration), targetScale = 0.9f),
                             ) {
                                 MoreGlassMenu(
                                     onOpenMutshabehat = { openFooterMenu = null; tab = AppTab.MUTSHABEHAT },
@@ -413,8 +469,8 @@ private fun ReadyReader(model: ReaderViewModel, initialPage: Int) {
                     .statusBarsPadding()
                     .navigationBarsPadding()
             ) {
-                // Statistics and settings (with its sub-screens) have their own title bars.
-                if (tab != AppTab.READING_STATS && tab != AppTab.SETTINGS) {
+                // Statistics, mutshabehat and settings (with their sub-screens) have their own title bars.
+                if (tab != AppTab.READING_STATS && tab != AppTab.SETTINGS && tab != AppTab.MUTSHABEHAT) {
                     Surface(
                         modifier = Modifier.fillMaxWidth().height(48.dp),
                         color = MaterialTheme.colorScheme.surface,
@@ -433,7 +489,6 @@ private fun ReadyReader(model: ReaderViewModel, initialPage: Int) {
                             }
                             Text(
                                 text = when (tab) {
-                                    AppTab.MUTSHABEHAT -> "المتشابهات"
                                     AppTab.MEMORIZATION -> "الحفظ"
                                     AppTab.SEARCH -> "البحث"
                                     else -> ""
@@ -451,7 +506,7 @@ private fun ReadyReader(model: ReaderViewModel, initialPage: Int) {
 
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     when (tab) {
-                        AppTab.MUTSHABEHAT -> MutshabehatLibraryScreen(model) { page, ids ->
+                        AppTab.MUTSHABEHAT -> MutshabehatLibraryScreen(model, onClose = { tab = AppTab.READER }) { page, ids ->
                             highlightedWordIDs = ids
                             tab = AppTab.READER
                             turnTo(page)

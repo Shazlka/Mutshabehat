@@ -61,6 +61,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -76,6 +81,7 @@ import kotlinx.coroutines.withContext
 @Composable
 fun MutshabehatLibraryContent(
     model: ReaderViewModel,
+    onClose: () -> Unit,
     onOpenAyah: (Int, Set<String>) -> Unit,
 ) {
     var groups by remember { mutableStateOf(emptyList<PersonalGroup>()) }
@@ -139,6 +145,7 @@ fun MutshabehatLibraryContent(
             onBack = { selected = null },
             onEdit = { edit(group) },
             onToggleFavorite = { toggleFavorite(group) },
+            onClose = onClose,
             onOpenAyah = onOpenAyah,
         )
         return
@@ -147,13 +154,14 @@ fun MutshabehatLibraryContent(
     val visibleGroups = filterPersonalGroups(groups, favoritesOnly)
     Column(Modifier.fillMaxSize()) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            IconButton(onClick = onClose, modifier = Modifier.testTag("close-mutshabehat-button")) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "عودة للمصحف") }
             Text("المتشابهات", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             Spacer(Modifier.weight(1f))
             TextButton(onClick = { magazine = !magazine }) { Text(if (magazine) "قائمة" else "مجلة") }
-            Button(onClick = { creating = true }) {
+            Button(onClick = { creating = true }, modifier = Modifier.testTag("add-mutshabehat-group-button")) {
                 Icon(Icons.Default.Add, contentDescription = null)
                 Spacer(Modifier.width(4.dp))
                 Text("إضافة")
@@ -177,7 +185,10 @@ fun MutshabehatLibraryContent(
                 placeholder = { Text("بحث في المجموعات أو الآيات...") },
             )
             SurahFilterMenu(surahs, selectedSurah) { selectedSurah = it }
-            IconButton(onClick = { favoritesOnly = !favoritesOnly }) {
+            IconButton(
+                onClick = { favoritesOnly = !favoritesOnly },
+                modifier = Modifier.semantics { this.selected = favoritesOnly },
+            ) {
                 Icon(
                     if (favoritesOnly) Icons.Filled.Star else Icons.Outlined.StarBorder,
                     contentDescription = "المفضلة فقط",
@@ -297,6 +308,10 @@ private fun MagazineGroupCard(
                 .background(color.copy(alpha = 0.08f))
                 .border(1.dp, color.copy(alpha = 0.30f), RoundedCornerShape(14.dp))
                 .combinedClickable(onClick = onSelect, onLongClick = { menuExpanded = true })
+                .semantics {
+                    val favLabel = if (group.favorite) "إزالة من المفضلة" else "إضافة إلى المفضلة"
+                    customActions = listOf(CustomAccessibilityAction(favLabel) { onToggleFavorite(); true })
+                }
                 .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -332,6 +347,7 @@ private fun PersonalGroupDetail(
     onBack: () -> Unit,
     onEdit: () -> Unit,
     onToggleFavorite: () -> Unit,
+    onClose: () -> Unit,
     onOpenAyah: (Int, Set<String>) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -342,6 +358,7 @@ private fun PersonalGroupDetail(
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "رجوع") }
             Text(group.title.ifBlank { "تفاصيل المتشابهة" }, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
             TextButton(onClick = onEdit) { Icon(Icons.Default.Edit, null); Text("تعديل") }
+            TextButton(onClick = onClose) { Text("المصحف", fontWeight = FontWeight.Bold) }
         }
         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             item {

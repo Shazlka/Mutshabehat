@@ -1,7 +1,16 @@
 package com.shazlka.qiraat.reader
 
+import com.shazlka.qiraat.ui.QiraatBottomSheet
+import com.shazlka.qiraat.ui.BarPopoverSurface
+import com.shazlka.qiraat.ui.ReaderAccessibility
+import com.shazlka.qiraat.ui.minTouchTarget
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import kotlinx.coroutines.launch
 import androidx.compose.ui.platform.LocalContext
 import com.shazlka.qiraat.reading.nextUnreadPage
@@ -216,24 +225,29 @@ fun ReaderBottomBar(
                         FooterBarItem(
                             title = "الفهرس",
                             icon = Icons.Default.FormatListBulleted,
+                            tag = "open-index",
                             onClick = onOpenIndex
                         )
 
                         FooterBarItem(
                             title = "بحث",
                             icon = Icons.Default.Search,
+                            tag = "search-button",
                             onClick = onOpenSearch
                         )
 
                         FooterBarItem(
                             title = "الفواصل",
                             icon = Icons.Default.Bookmark,
+                            tag = "bookmarks-button",
                             onClick = onOpenBookmarks
                         )
 
                         FooterBarItem(
                             title = "القراءات",
                             icon = Icons.Default.AutoStories,
+                            tag = "qiraat-button",
+                            stateText = ReaderAccessibility.qiraatEnabledState(qiraatEnabled),
                             isActive = qiraatEnabled || effectiveMenu == FooterMenuSlot.QIRAAT,
                             onClick = { handleMenuToggle(FooterMenuSlot.QIRAAT) }
                         )
@@ -241,6 +255,7 @@ fun ReaderBottomBar(
                         FooterBarItem(
                             title = "المزيد",
                             icon = Icons.Default.MoreHoriz,
+                            tag = "more-button",
                             isActive = effectiveMenu == FooterMenuSlot.MORE,
                             onClick = { handleMenuToggle(FooterMenuSlot.MORE) }
                         )
@@ -248,6 +263,7 @@ fun ReaderBottomBar(
                         FooterBarItem(
                             title = "الإعدادات",
                             icon = Icons.Default.Settings,
+                            tag = "settings-button",
                             onClick = onOpenSettings
                         )
                     }
@@ -261,6 +277,8 @@ fun ReaderBottomBar(
 private fun RowScope.FooterBarItem(
     title: String,
     icon: ImageVector,
+    tag: String = title,
+    stateText: String? = null,
     isActive: Boolean = false,
     onClick: () -> Unit
 ) {
@@ -271,7 +289,14 @@ private fun RowScope.FooterBarItem(
         modifier = Modifier
             .weight(1f)
             .fillMaxHeight()
-            .clickable(onClick = onClick),
+            .minTouchTarget(minWidth = 48.dp, minHeight = 48.dp)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics(mergeDescendants = true) {
+                contentDescription = title
+                if (stateText != null) stateDescription = stateText
+                role = Role.Button
+            }
+            .testTag(tag),
         contentAlignment = Alignment.Center
     ) {
         Column(
@@ -281,7 +306,7 @@ private fun RowScope.FooterBarItem(
             Box(contentAlignment = Alignment.TopEnd) {
                 Icon(
                     imageVector = icon,
-                    contentDescription = title,
+                    contentDescription = null,
                     tint = if (isActive) activeColor else ink,
                     modifier = Modifier.size(22.dp)
                 )
@@ -361,17 +386,10 @@ fun QiraatGlassMenu(
         )
     }
 
-    Surface(
+    BarPopoverSurface(
         modifier = modifier
             .widthIn(max = 330.dp)
-            .fillMaxWidth(0.92f)
-            .shadow(
-                elevation = 16.dp,
-                shape = RoundedCornerShape(26.dp),
-                spotColor = Color.Black.copy(alpha = 0.22f),
-            ),
-        shape = RoundedCornerShape(26.dp),
-        color = Color.Transparent,
+            .fillMaxWidth(0.92f),
         border = glassBorder
     ) {
         Box(
@@ -385,8 +403,10 @@ fun QiraatGlassMenu(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .heightIn(min = 48.dp)
                         .clip(RoundedCornerShape(14.dp))
                         .clickable(onClick = onToggleEnabled)
+                        .testTag("qiraat-hub-toggle")
                         .padding(horizontal = 20.dp, vertical = 13.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
@@ -413,6 +433,7 @@ fun QiraatGlassMenu(
                     title = filterLabel,
                     icon = Icons.Default.FilterList,
                     enabled = qiraatEnabled,
+                    tag = "qiraat-filter",
                     onClick = onOpenPicker
                 )
                 HorizontalDivider(
@@ -423,6 +444,7 @@ fun QiraatGlassMenu(
                 BarMenuRow(
                     title = "مفتاح الألوان",
                     icon = Icons.Default.Palette,
+                    tag = "qiraat-hub-legend",
                     onClick = onOpenLegend
                 )
                 HorizontalDivider(
@@ -433,6 +455,7 @@ fun QiraatGlassMenu(
                 BarMenuRow(
                     title = "خلافات الصفحة",
                     icon = Icons.Default.ReceiptLong,
+                    tag = "qiraat-hub-page-summary",
                     onClick = onOpenSummary
                 )
                 HorizontalDivider(
@@ -443,6 +466,7 @@ fun QiraatGlassMenu(
                 BarMenuRow(
                     title = "البحث في القراءات",
                     icon = Icons.Default.Search,
+                    tag = "qiraat-hub-search",
                     onClick = onOpenSearch
                 )
                 HorizontalDivider(
@@ -453,6 +477,7 @@ fun QiraatGlassMenu(
                 BarMenuRow(
                     title = "أصول القراءات",
                     icon = Icons.Default.MenuBook,
+                    tag = "qiraat-hub-usul-index",
                     onClick = onOpenUsul
                 )
                 HorizontalDivider(
@@ -519,17 +544,10 @@ fun MoreGlassMenu(
         )
     }
 
-    Surface(
+    BarPopoverSurface(
         modifier = modifier
             .widthIn(max = 280.dp)
-            .fillMaxWidth(0.85f)
-            .shadow(
-                elevation = 16.dp,
-                shape = RoundedCornerShape(26.dp),
-                spotColor = Color.Black.copy(alpha = 0.22f),
-            ),
-        shape = RoundedCornerShape(26.dp),
-        color = Color.Transparent,
+            .fillMaxWidth(0.85f),
         border = glassBorder
     ) {
         Box(
@@ -541,6 +559,7 @@ fun MoreGlassMenu(
                 BarMenuRow(
                     title = "المتشابهات",
                     icon = Icons.Default.Layers,
+                    tag = "mutshabehat-button",
                     onClick = onOpenMutshabehat
                 )
                 HorizontalDivider(
@@ -550,6 +569,7 @@ fun MoreGlassMenu(
                 BarMenuRow(
                     title = "الحفظ",
                     icon = Icons.Default.Book,
+                    tag = "memorization-button",
                     onClick = onOpenMemorization
                 )
                 HorizontalDivider(
@@ -559,6 +579,7 @@ fun MoreGlassMenu(
                 BarMenuRow(
                     title = "المتون",
                     icon = Icons.Default.LibraryBooks,
+                    tag = "mutoon-button",
                     onClick = onOpenMutoon
                 )
             }
@@ -571,14 +592,18 @@ fun BarMenuRow(
     title: String,
     icon: ImageVector,
     enabled: Boolean = true,
+    tag: String? = null,
     onClick: () -> Unit
 ) {
     val alpha = if (enabled) 1f else 0.38f
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = 48.dp)
             .clip(RoundedCornerShape(14.dp))
-            .clickable(enabled = enabled, onClick = onClick)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .semantics(mergeDescendants = true) { role = Role.Button }
+            .then(if (tag != null) Modifier.testTag(tag) else Modifier)
             .padding(horizontal = 20.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
@@ -659,20 +684,9 @@ fun IndexDialog(
         }
     }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-        Surface(
-            modifier = Modifier.fillMaxSize(),
-            color = MaterialTheme.colorScheme.background,
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
-            ) {
+    QiraatBottomSheet(onDismiss, containerColor = MaterialTheme.colorScheme.background) {
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+            Column(modifier = Modifier.fillMaxSize()) {
                 // Top Header Bar
                 Surface(
                     modifier = Modifier
@@ -814,7 +828,7 @@ fun IndexDialog(
                                     IconButton(onClick = { searchQuery = "" }) {
                                         Icon(
                                             imageVector = Icons.Default.Clear,
-                                            contentDescription = "مسح",
+                                            contentDescription = "مسح البحث",
                                         )
                                     }
                                 }
@@ -912,6 +926,7 @@ fun IndexDialog(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
+                                        .heightIn(min = 48.dp)
                                         .clickable {
                                             onSelectPage(page)
                                             onDismiss()
@@ -923,6 +938,8 @@ fun IndexDialog(
                                                 Color.Transparent
                                             }
                                         )
+                                        .semantics(mergeDescendants = true) { selected = isCurrentJuz }
+                                        .testTag("index-row-الجزء $juzNum")
                                         .padding(horizontal = 16.dp, vertical = 12.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -1048,7 +1065,8 @@ private fun IndexSurahRow(surah: Surah, progress: SurahProgress?, isCurrent: Boo
             .fillMaxWidth()
             .clickable(onClick = onClick)
             .background(if (isCurrent) colors.primary.copy(alpha = 0.12f) else Color.Transparent)
-            .semantics { selected = isCurrent }
+            .semantics(mergeDescendants = true) { selected = isCurrent }
+            .testTag("index-row-${surah.name}")
             .heightIn(min = 48.dp)
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
@@ -1106,7 +1124,12 @@ internal fun indexProgressText(progress: SurahProgress): String =
 private fun IndexBookmarkRow(bookmark: QuranBookmark, surahName: String, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp),
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clickable(onClick = onClick)
+            .semantics(mergeDescendants = true) {}
+            .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {

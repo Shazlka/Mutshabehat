@@ -8,13 +8,20 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffColorFilter
+import android.graphics.Rect as AndroidRect
 import android.graphics.RectF
 import android.graphics.Typeface
+import android.os.Bundle
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityNodeProvider
 import androidx.compose.ui.graphics.toArgb
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
+import com.shazlka.qiraat.R
 import com.shazlka.qiraat.core.AyahKey
 import com.shazlka.qiraat.core.LaidOutLineContent
 import com.shazlka.qiraat.core.MushafPage
@@ -30,7 +37,12 @@ import com.shazlka.qiraat.core.QiraatPageTint
 import com.shazlka.qiraat.core.QiraatUnderline
 import com.shazlka.qiraat.core.WordMarks
 import com.shazlka.qiraat.memorization.MemorizationStatus
+import com.shazlka.qiraat.settings.AppLanguage
 import com.shazlka.qiraat.settings.MushafAppearance
+import com.shazlka.qiraat.ui.MushafPageAccessibility
+import com.shazlka.qiraat.ui.PageAccessibilityKind
+import com.shazlka.qiraat.ui.PageAccessibilityNode
+import com.shazlka.qiraat.ui.ReaderAccessibility
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -52,6 +64,7 @@ class MushafPageCanvas(context: Context) : View(context) {
 
     init {
         setLayerType(LAYER_TYPE_SOFTWARE, null)
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
     }
 
     override fun onAttachedToWindow() {
@@ -70,42 +83,204 @@ class MushafPageCanvas(context: Context) : View(context) {
     }
 
     var page: MushafPage? = null
-        set(value) { field = value; invalidate() }
+        set(value) { field = value; cachedA11yNodes = null; invalidate() }
     var fontStore: QcfFontStore? = null
         set(value) { field = value; invalidate() }
     var surahAyahCounts: Map<Int, Int> = emptyMap()
         set(value) { field = value; invalidate() }
     var surahNames: Map<Int, String> = emptyMap()
-        set(value) { field = value; invalidate() }
+        set(value) { field = value; cachedA11yNodes = null; invalidate() }
     var qiraatMarks: QiraatMarks? = null
-        set(value) { field = value; invalidate() }
+        set(value) { field = value; cachedA11yNodes = null; invalidate() }
     var qiraatFilter: QiraatFilter = QiraatFilter.All
-        set(value) { field = value; invalidate() }
+        set(value) { field = value; cachedA11yNodes = null; invalidate() }
     var qiraatEnabled: Boolean = true
-        set(value) { field = value; invalidate() }
+        set(value) { field = value; cachedA11yNodes = null; invalidate() }
     var highlightedWordIDs: Set<String> = emptySet()
-        set(value) { field = value; invalidate() }
+        set(value) { field = value; cachedA11yNodes = null; invalidate() }
     var appearance: MushafAppearance = MushafAppearance.SYSTEM
         set(value) { field = value; invalidate() }
     var isSystemDark: Boolean = false
         set(value) { field = value; invalidate() }
     var showsAyahMarker: Boolean = false
-        set(value) { field = value; invalidate() }
+        set(value) { field = value; cachedA11yNodes = null; invalidate() }
     var ayahStatuses: Map<AyahKey, MemorizationStatus> = emptyMap()
-        set(value) { field = value; invalidate() }
+        set(value) { field = value; cachedA11yNodes = null; invalidate() }
+    var isPageBookmarked: Boolean = false
+        set(value) { if (field != value) { field = value; cachedA11yNodes = null } }
+    var bookmarkedAyahs: Set<AyahKey> = emptySet()
+        set(value) { if (field != value) { field = value; cachedA11yNodes = null } }
+    var language: AppLanguage = AppLanguage.ARABIC
+        set(value) { if (field != value) { field = value; cachedA11yNodes = null } }
     var onWordTap: ((com.shazlka.qiraat.core.MushafWord) -> Unit)? = null
     var onPageTap: (() -> Unit)? = null
     /** A hold on an ayah, or the lift of a hold that stayed on its marked word. */
     var onAyahOptions: ((AyahKey) -> Unit)? = null
+    /** TalkBack page turn (`true` = next page in reading order). */
+    var onTurnPage: ((forward: Boolean) -> Boolean)? = null
+    /** TalkBack custom action to open the surah/juz index. */
+    var onOpenIndex: (() -> Unit)? = null
     /** The marked word under a held finger and its frame in window pixels; null ends the peek. */
     var onPeek: ((com.shazlka.qiraat.core.MushafWord?, RectF?) -> Unit)? = null
     /** Replaces the layout hit test in tests. */
     internal var hitTestOverride: ((Float, Float) -> PressHit)? = null
 
     private var currentLayout: PageLayout? = null
+    private var cachedA11yNodes: List<PageAccessibilityNode>? = null
+    private var focusedVirtualId: Int = View.NO_ID
     private val markPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
     private val press = PagePressMachine(ViewConfiguration.get(context).scaledTouchSlop.toFloat())
     private val longPressTimer = Runnable { perform(press.longPress()) }
+
+    private fun accessibilityNodes(): List<PageAccessibilityNode> {
+        cachedA11yNodes?.let { return it }
+        val currentPage = page ?: return emptyList()
+        return MushafPageAccessibility.buildNodes(
+            page = currentPage,
+            layout = currentLayout,
+            width = width.toFloat(),
+            height = height.toFloat(),
+            surahNames = surahNames,
+            isPageBookmarked = isPageBookmarked,
+            bookmarkedAyahs = bookmarkedAyahs,
+            isWordMarked = ::isMarked,
+            highlightedWordIDs = highlightedWordIDs,
+            showsAyahMarker = showsAyahMarker,
+            ayahStatuses = ayahStatuses,
+            language = language,
+        ).also { cachedA11yNodes = it }
+    }
+
+    private val pageAccessibilityProvider = object : AccessibilityNodeProvider() {
+        override fun createAccessibilityNodeInfo(virtualViewId: Int): AccessibilityNodeInfo? {
+            if (virtualViewId == HOST_VIEW_ID) {
+                val node = AccessibilityNodeInfo.obtain(this@MushafPageCanvas)
+                onInitializeAccessibilityNodeInfo(node)
+                for (child in accessibilityNodes()) {
+                    node.addChild(this@MushafPageCanvas, child.id)
+                }
+                return node
+            }
+            val item = accessibilityNodes().firstOrNull { it.id == virtualViewId } ?: return null
+            val node = AccessibilityNodeInfo.obtain(this@MushafPageCanvas, virtualViewId)
+            val compat = AccessibilityNodeInfoCompat.wrap(node)
+            compat.setParent(this@MushafPageCanvas)
+            compat.packageName = context.packageName
+            compat.className = if (item.isClickable) "android.widget.Button" else "android.widget.TextView"
+            compat.contentDescription = item.label
+            item.stateDescription?.let { compat.stateDescription = it }
+            item.hint?.let { compat.hintText = it }
+            compat.isHeading = item.isHeading
+            compat.isVisibleToUser = true
+            compat.isEnabled = true
+            compat.isFocusable = true
+            compat.isAccessibilityFocused = focusedVirtualId == virtualViewId
+
+            val origin = IntArray(2).also(::getLocationOnScreen)
+            compat.setBoundsInScreen(
+                AndroidRect(
+                    origin[0] + item.bounds.left.roundToInt(),
+                    origin[1] + item.bounds.top.roundToInt(),
+                    origin[0] + item.bounds.right.roundToInt(),
+                    origin[1] + item.bounds.bottom.roundToInt(),
+                )
+            )
+
+            compat.addAction(AccessibilityNodeInfoCompat.ACTION_ACCESSIBILITY_FOCUS)
+            compat.addAction(AccessibilityNodeInfoCompat.ACTION_CLEAR_ACCESSIBILITY_FOCUS)
+            if (item.isClickable) {
+                compat.isClickable = true
+                compat.addAction(AccessibilityNodeInfoCompat.ACTION_CLICK)
+            }
+            when (item.kind) {
+                is PageAccessibilityKind.Page -> {
+                    compat.addAction(
+                        AccessibilityNodeInfoCompat.AccessibilityActionCompat(
+                            R.id.a11y_action_next_page,
+                            ReaderAccessibility.nextPageAction(language),
+                        )
+                    )
+                    compat.addAction(
+                        AccessibilityNodeInfoCompat.AccessibilityActionCompat(
+                            R.id.a11y_action_previous_page,
+                            ReaderAccessibility.previousPageAction(language),
+                        )
+                    )
+                    compat.addAction(
+                        AccessibilityNodeInfoCompat.AccessibilityActionCompat(
+                            R.id.a11y_action_toggle_chrome,
+                            ReaderAccessibility.toggleChromeAction(language),
+                        )
+                    )
+                    compat.addAction(
+                        AccessibilityNodeInfoCompat.AccessibilityActionCompat(
+                            R.id.a11y_action_open_index,
+                            ReaderAccessibility.openIndexAction(language),
+                        )
+                    )
+                }
+                is PageAccessibilityKind.Ayah -> {
+                    compat.addAction(
+                        AccessibilityNodeInfoCompat.AccessibilityActionCompat(
+                            R.id.a11y_action_ayah_options,
+                            ReaderAccessibility.ayahOptionsAction(language),
+                        )
+                    )
+                }
+                else -> Unit
+            }
+            return node
+        }
+
+        override fun performAction(virtualViewId: Int, action: Int, arguments: Bundle?): Boolean {
+            if (virtualViewId == HOST_VIEW_ID) {
+                return performAccessibilityAction(action, arguments)
+            }
+            if (action == AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS) {
+                if (focusedVirtualId == virtualViewId) return false
+                focusedVirtualId = virtualViewId
+                invalidate()
+                sendVirtualEvent(virtualViewId, AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUSED)
+                return true
+            }
+            if (action == AccessibilityNodeInfo.ACTION_CLEAR_ACCESSIBILITY_FOCUS) {
+                if (focusedVirtualId != virtualViewId) return false
+                focusedVirtualId = View.NO_ID
+                invalidate()
+                sendVirtualEvent(virtualViewId, AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUS_CLEARED)
+                return true
+            }
+            val item = accessibilityNodes().firstOrNull { it.id == virtualViewId } ?: return false
+            return when (action) {
+                AccessibilityNodeInfo.ACTION_CLICK -> when (val kind = item.kind) {
+                    is PageAccessibilityKind.Page -> { onPageTap?.invoke() ?: return false; true }
+                    is PageAccessibilityKind.Ayah -> { onAyahOptions?.invoke(kind.key) ?: return false; true }
+                    is PageAccessibilityKind.QiraatWord -> { onWordTap?.invoke(kind.word) ?: return false; true }
+                    else -> false
+                }
+                R.id.a11y_action_next_page -> onTurnPage?.invoke(true) ?: false
+                R.id.a11y_action_previous_page -> onTurnPage?.invoke(false) ?: false
+                R.id.a11y_action_toggle_chrome -> { onPageTap?.invoke() ?: return false; true }
+                R.id.a11y_action_open_index -> { onOpenIndex?.invoke() ?: return false; true }
+                R.id.a11y_action_ayah_options -> (item.kind as? PageAccessibilityKind.Ayah)?.let {
+                    onAyahOptions?.invoke(it.key) ?: return false
+                    true
+                } ?: false
+                else -> false
+            }
+        }
+    }
+
+    private fun sendVirtualEvent(virtualViewId: Int, eventType: Int) {
+        val parentView = parent ?: return
+        val event = AccessibilityEvent.obtain(eventType).apply {
+            packageName = context.packageName
+            setSource(this@MushafPageCanvas, virtualViewId)
+        }
+        parentView.requestSendAccessibilityEvent(this, event)
+    }
+
+    override fun getAccessibilityNodeProvider(): AccessibilityNodeProvider = pageAccessibilityProvider
 
     private fun isMarked(word: com.shazlka.qiraat.core.MushafWord): Boolean =
         qiraatEnabled && qiraatMarks?.let {
@@ -210,6 +385,7 @@ class MushafPageCanvas(context: Context) : View(context) {
             fonts.measureToken(word.glyph, currentPage.number, size, glyphPaint)
         }
         currentLayout = layout
+        cachedA11yNodes = null
         glyphPaint.textSize = layout.fontSize
         val defaultInkArgb = baseInk.toArgb()
         decorationPaint.color = baseBrown.toArgb()
