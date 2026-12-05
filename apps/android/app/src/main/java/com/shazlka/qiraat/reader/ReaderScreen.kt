@@ -37,9 +37,12 @@ import com.shazlka.qiraat.core.Spread
 import com.shazlka.qiraat.core.filterName
 import com.shazlka.qiraat.memorization.MemorizationDashboardScreen
 import com.shazlka.qiraat.reading.ArabicDigits
+import com.shazlka.qiraat.reading.BookmarkType
+import com.shazlka.qiraat.reading.BookmarksDialog
 import com.shazlka.qiraat.reading.KhatmaCelebrationDialog
 import com.shazlka.qiraat.reading.QuranBookmark
 import com.shazlka.qiraat.reading.ReadingStatisticsScreen
+import com.shazlka.qiraat.reading.bookmarkAyahWords
 import com.shazlka.qiraat.settings.SettingsScreen
 import com.shazlka.qiraat.ui.QiraatTheme
 import kotlinx.coroutines.Dispatchers
@@ -121,6 +124,18 @@ private fun ReadyReader(model: ReaderViewModel, initialPage: Int) {
         if (chromeVisible && model.autoHideFooter) {
             delay(10_000)
             chromeVisible = false
+        }
+    }
+
+    fun jumpToBookmark(bookmark: QuranBookmark) {
+        tab = AppTab.READER
+        highlightedWordIDs = emptySet()
+        scope.launch {
+            if (bookmark.type == BookmarkType.AYAH) {
+                highlightedWordIDs = bookmarkAyahWords(model.page(bookmark.page), bookmark)
+                    .map { it.id }.toSet()
+            }
+            pagerState.animateScrollToPage(bookmark.page - 1)
         }
     }
 
@@ -402,7 +417,11 @@ private fun ReadyReader(model: ReaderViewModel, initialPage: Int) {
                             tab = AppTab.READER
                             scope.launch { pagerState.animateScrollToPage(result.page - 1) }
                         }
-                        AppTab.SETTINGS -> SettingsScreen(model, onBack = { tab = AppTab.READER }) { page ->
+                        AppTab.SETTINGS -> SettingsScreen(
+                            model,
+                            onBack = { tab = AppTab.READER },
+                            onSelectBookmark = ::jumpToBookmark,
+                        ) { page ->
                             tab = AppTab.READER
                             scope.launch { pagerState.animateScrollToPage(page - 1) }
                         }
@@ -462,7 +481,16 @@ private fun ReadyReader(model: ReaderViewModel, initialPage: Int) {
             )
         }
 
-        if (showIndexDialog || showBookmarksDialog) {
+        if (showBookmarksDialog) {
+            BookmarksDialog(
+                tracker = model.readingTracker,
+                surahNames = model.surahNames,
+                loadPage = model::page,
+                onSelectBookmark = ::jumpToBookmark,
+                onDismiss = { showBookmarksDialog = false },
+            )
+        }
+        if (showIndexDialog) {
             val indexBookmarks by produceState(
                 initialValue = emptyList<QuranBookmark>(),
                 model.readingTracker,
@@ -478,15 +506,11 @@ private fun ReadyReader(model: ReaderViewModel, initialPage: Int) {
                 bookmarks = indexBookmarks,
                 readingTracker = model.readingTracker,
                 currentPage = model.currentPageNumber,
-                initialTab = if (showBookmarksDialog) 2 else 0,
                 onSelectPage = { page ->
                     tab = AppTab.READER
                     scope.launch { pagerState.animateScrollToPage(page - 1) }
                 },
-                onDismiss = {
-                    showIndexDialog = false
-                    showBookmarksDialog = false
-                }
+                onDismiss = { showIndexDialog = false },
             )
         }
         if (model.readingTracker.showingKhatmaCelebration) {

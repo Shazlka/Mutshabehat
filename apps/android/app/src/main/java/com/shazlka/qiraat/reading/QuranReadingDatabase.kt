@@ -670,7 +670,7 @@ class QuranReadingDatabase private constructor(
             where += "(note LIKE ? ESCAPE '\\' OR surah = ? OR ayah = ? OR page = ?)"
             val escaped = "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
             args += escaped
-            val num = q.toIntOrNull()?.toString() ?: "-1"
+            val num = bookmarkSearchNumber(q)
             args += num
             args += num
             args += num

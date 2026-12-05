@@ -74,9 +74,9 @@ SAME means identical layout, colours, text, spacing within 2 dp, and identical t
 | RDR-051 | Surah filter: all/remaining/completed/started; empty state "لا توجد سور مطابقة للتصفية" | Index > السور |  | VERIFY |  |  |  |
 | RDR-052 | Per-surah read progress | Index |  | VERIFY |  |  |  |
 | RDR-053 | Juz list 1-30 jumping to start page | Index > الأجزاء |  | VERIFY |  |  |  |
-| RDR-054 | Bookmarks tab: rows with surah, ayah, page, type; empty state "لا توجد فواصل محفوظة" | Index > الفواصل |  | DIFF | 2026-12-05 | apps/android/verification/parity/close-1205/index-bookmarks-light-{ios,android}.png | Android empty state has no hint line. |
+| RDR-054 | Bookmarks tab: rows with surah, ayah, page, type; empty state "لا توجد فواصل محفوظة" | Index > الفواصل | Separate Index tab | DIFF | 2026-12-05 | iOS `IndexSheet.swift`, Android `ReaderBottomBar.kt` | Index row layout still differs. The hint and the prior iOS capture belong to the dedicated sheet in RDR-056. |
 | RDR-055 | Scroll to current item; row ids `index-row-<name>` / `index-row-<title>` | Index |  | VERIFY |  |  |  |
-| RDR-056 | Bookmarks sheet | bookmarks-button / Settings `open-bookmarks-settings` |  | DIFF | 2026-12-05 | apps/android/verification/parity/close-1205/index-bookmarks-light-{ios,android}.png | iPhone: sheet with All/Ayahs/Pages filter and search. Android: index tab without them. |
+| RDR-056 | Bookmarks sheet | bookmarks-button / Settings `open-bookmarks-settings` | Shared RTL sheet with segmented filter, search, clear, and the iOS empty-state hint | VERIFY |  | iOS `BookmarksView.swift`, Android `BookmarksDialog.kt` | Implemented. Side-by-side visual and gesture verification pending. |
 | RDR-057 | Statistics sheet | khatma ring / Settings `open-reading-statistics` |  | DIFF | 2026-12-05 | apps/android/verification/parity/close-1205/reading-statistics-light-{ios,android}.png | Close match. Differences: close button vs back, digit style in the percentage, chart controls position. |
 | RDR-058 | Khatma celebration sheet | khatma 100 percent |  | VERIFY |  |  |  |
 | RDR-060 | Ayah search: modes smart / exact / broad (`search-mode`) | search-button |  | VERIFY |  |  |  |
@@ -258,7 +258,7 @@ SAME means identical layout, colours, text, spacing within 2 dp, and identical t
 | RDG-018 | Progress chart: metric (ayahs/pages/juz) and range (7/14/30) | UserDefaults `reading.chart.metric`, `reading.chart.range` |  | VERIFY |  |  |  |
 | RDG-019 | Continue reading banner | `mushaf1441:last-page:v1` (via ReadingPosition) |  | VERIFY |  |  |  |
 | RDG-020 | Khatma summary card | Implemented on iOS |  | VERIFY |  |  |  |
-| RDG-021 | Bookmarks (ayah and page): add from reader long-press, list, search with Arabic-Indic digits, filter, swipe delete | `bookmarks`, tombstones `bookmark:ayah`, `bookmark:page` |  | VERIFY |  |  |  |
+| RDG-021 | Bookmarks (ayah and page): add from reader long-press, list, search with Arabic-Indic digits, filter, swipe delete | `bookmarks`, tombstones `bookmark:ayah`, `bookmark:page` | Filter, numeric and note search, trailing swipe and row navigation | VERIFY |  | `BookmarksTest`, `ReadingDatabaseTest.bookmarkSearchCombinesTypeWithNumbersAndPreservesNoteSearch` | JVM coverage for filter, search, previews, and swipe thresholds. Device gestures pending. |
 | RDG-022 | Reading statistics entry points | Implemented on iOS |  | VERIFY |  |  |  |
 | RDG-023 | Reading DB export/import (transfer) used by backup/iCloud | file replace + merge |  | VERIFY |  |  |  |
 | RDG-024 | Cloud hook: `ReadingSyncing` protocol (`NoReadingSync` default) | Implemented on iOS |  | VERIFY |  |  |  |

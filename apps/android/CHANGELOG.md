@@ -14,6 +14,13 @@
 - The surah title opens the index and the header background toggles the footer. The khatma ring and Qiraat chip retain their actions. The memorization mark opens the current page’s status editor, and the Android bookmark shortcut remains available.
 - All 166 JVM tests passed through JUnit/Robolectric, including six new header tests. Gradle startup was blocked by the sandbox. Side-by-side verification remains pending.
 
+## 2026-12-05 — Android bookmarks sheet
+
+- The reader footer and Settings open the same RTL «الفواصل» sheet. It has the iOS segmented «الكل»، «الآيات»، «الصفحات» filter, «بحث في الفواصل...» field with a clear action, and «لحفظ فاصل، اضغط مطولاً على رقم الآية في المصحف» empty-state hint.
+- Rows show the surah, page, bookmark type, Arabic date, ayah preview and optional note. Tapping opens the saved page and highlights an ayah bookmark. A trailing swipe reveals «حذف», and a full swipe deletes the bookmark.
+- Search supports Western, Arabic-Indic and Persian digits and retains Android's ayah-number and literal-note matches. Added JVM coverage for filters, search, previews and swipe thresholds.
+- Passed 165 JVM tests through JUnit. Gradle could not open its local lock socket in the sandbox. Visual and gesture verification remains open.
+
 ## 2026-12-05 — Android: open items closed; build 0.4.9-parity (10) on the Samsung
 
 - الأصول first open: the 604 page files were parsed twice, one by one, and الأصول appeared only after search. Now read once, in parallel, and الأصول is published first (`core/QiraatStore.allPages`, `core/QiraatIndexes.kt`, `reader/ReaderViewModel.prepareHub`). Emulator: about 1.25 s to 0.62 s; on the Galaxy A24 the list is there within 2 s (spinner before).

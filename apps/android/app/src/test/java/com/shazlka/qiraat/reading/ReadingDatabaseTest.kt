@@ -53,6 +53,21 @@ class ReadingDatabaseTest {
     }
 
     @Test
+    fun bookmarkSearchCombinesTypeWithNumbersAndPreservesNoteSearch() {
+        database.addBookmark(BookmarkType.AYAH, surah = 2, ayah = 255, page = 42, note = "مراجعة ٤٢")
+        database.addBookmark(BookmarkType.PAGE, surah = 2, ayah = 250, page = 42, note = "100%")
+        database.addBookmark(BookmarkType.PAGE, surah = 3, ayah = 1, page = 50, note = "100")
+
+        assertEquals(2, database.allBookmarks(query = "۲").size)
+        assertEquals(2, database.allBookmarks(query = "٤٢").size)
+        assertEquals(42, database.allBookmarks(BookmarkType.PAGE, "۴۲").single().page)
+        assertEquals(255, database.allBookmarks(BookmarkType.AYAH, "٢٥٥").single().ayah)
+        assertEquals("مراجعة ٤٢", database.allBookmarks(query = "مراجعة ٤٢").single().note)
+        assertEquals("100%", database.allBookmarks(query = "%").single().note)
+        assertTrue(database.allBookmarks(BookmarkType.PAGE, "٢٥٥").isEmpty())
+    }
+
+    @Test
     fun testBookmarkDuplicatePrevention() {
         database.addBookmark(type = BookmarkType.AYAH, surah = 18, ayah = 1, page = 293, note = "Surah Al-Kahf")
         database.addBookmark(type = BookmarkType.AYAH, surah = 18, ayah = 1, page = 293, note = "Updated Note")
