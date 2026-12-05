@@ -115,6 +115,7 @@ targets:
       path: Sources/Info.plist
       properties:
         CFBundleDisplayName: Qiraat
+        CFBundleVersion: "2"
         CFBundleURLTypes:
           - CFBundleURLSchemes: [com.shazlka.qiraat]
         QiraatCloudOrigin: $(QIRAAT_CLOUD_ORIGIN)

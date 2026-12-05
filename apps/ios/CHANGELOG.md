@@ -1,5 +1,9 @@
 # Qiraat iOS app — changelog
 
+## 2026-12-05 — Build 2 on the owner's iPhone
+
+- `CFBundleVersion` is now 2. Release build installed on the iPhone Air as an update; the data compared with the backup taken just before. The string catalog was refreshed by the build (unused empty keys removed, extracted keys added).
+
 ## 2026-12-05 — Reading-days conversion copies only uncovered totals
 
 - `QuranReadingDatabase.legacyMigrationSQL` now puts into `reading_days_legacy` only the part of each day not already held by activity events or legacy rows. A database without the conversion mark (older Android exports) is no longer double counted, and one with existing legacy rows no longer fails the copy. Test: `testUnmarkedDatabaseCopiesOnlyUncoveredTotalsIntoLegacy` (failed before the change).
