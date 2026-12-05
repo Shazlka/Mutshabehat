@@ -35,6 +35,8 @@ The repository-root `HANDOFF.md` describes the web application and production ba
 
 ## Android parity (2026-12-04)
 
+Android 0.4.18-parity (19), 2026-12-05: fixes khatma sync failing on Android after uploads from a phone with the older deletion-records table (details in `apps/android/CHANGELOG.md`). Installed on the Samsung as a release update (backup: newest `~/Backups/qiraat-samsung-*-pre-v19`; APK `~/Downloads/qiraat-0.4.18-parity-19.apk`). Not yet confirmed on the phone (Samsung should show 11 finished khatmas after the app is opened) and not merged into `qiraat/base`. Roll back: revert commit `606c2d69` and reinstall `installed-before.apk` from the backup.
+
 Builds iOS 1.0 (3) and Android 0.4.17-parity (18), 2026-12-05: an old unfinished khatma never becomes current again. iPhone Air updated, data identical before and after (backup `~/Backups/qiraat-iphone-air-20261205-1904-pre-build3`). Samsung updated to 18 as an update (release build; backup in the newest `~/Backups/qiraat-samsung-*-pre-v18` folder); its first sync after the update was not yet observed. Merged into `qiraat/base` on 2026-12-05 at Amr's request. Roll back: revert commit `aba60043` and reinstall the previous build.
 
 Build 0.4.16-parity (17), 2026-12-05: reading double count fixed (both apps) and Qiraat notes/favourites added on Android (new file `mushaf_qiraat_notes.sqlite`), merged into `qiraat/base` on 2026-12-05 at Amr's request, together with build 16. The iPhone Air got a Release build of this (version 1.0, build 2) on 2026-12-05, installed as an update; backup in the newest `~/Backups/qiraat-iphone-air-*` folder. That Release build has no developer review editor (owner chose Release). Roll back: previous APK in the newest `~/Backups/qiraat-samsung-*` folder.
