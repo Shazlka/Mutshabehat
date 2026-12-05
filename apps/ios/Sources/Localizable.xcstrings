@@ -138,6 +138,16 @@
         }
       }
     },
+    "%@ آية • %@ ص • %@" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ آية • %2$@ ص • %3$@"
+          }
+        }
+      }
+    },
     "%@ بيتًا" : {
       "localizations" : {
         "en" : {
@@ -253,6 +263,16 @@
     "%@." : {
 
     },
+    "%@%@" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@%2$@"
+          }
+        }
+      }
+    },
     "%@%@%@" : {
       "localizations" : {
         "ar" : {
@@ -292,6 +312,16 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "%1$lld %2$@"
+          }
+        }
+      }
+    },
+    "%lld ayahs • %lld pp • %@" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld ayahs • %2$lld pp • %3$@"
           }
         }
       }
@@ -739,6 +769,12 @@
     "Account & Sync" : {
 
     },
+    "Add" : {
+
+    },
+    "Add reading to this day" : {
+
+    },
     "Advanced Search Examples:" : {
       "localizations" : {
         "en" : {
@@ -775,12 +811,25 @@
         }
       }
     },
+    "Already have an account? " : {
+
+    },
     "Appearance" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Appearance"
+          }
+        }
+      }
+    },
+    "Ayahs %@ (%@) • %@" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Ayahs %1$@ (%2$@) • %3$@"
           }
         }
       }
@@ -875,6 +924,9 @@
         }
       }
     },
+    "Completed This Day" : {
+
+    },
     "Confirm" : {
       "localizations" : {
         "en" : {
@@ -884,6 +936,9 @@
           }
         }
       }
+    },
+    "Continue with Google" : {
+
     },
     "Could not load the Qiraat data" : {
       "localizations" : {
@@ -920,6 +975,12 @@
           }
         }
       }
+    },
+    "Create account" : {
+
+    },
+    "Create an account" : {
+
     },
     "Curl" : {
       "localizations" : {
@@ -964,6 +1025,18 @@
     "Date" : {
 
     },
+    "Day Details" : {
+
+    },
+    "Delete %@ from day" : {
+
+    },
+    "Delete activity" : {
+
+    },
+    "Delete session" : {
+
+    },
     "Done" : {
       "localizations" : {
         "en" : {
@@ -973,6 +1046,9 @@
           }
         }
       }
+    },
+    "Email address" : {
+
     },
     "English" : {
       "localizations" : {
@@ -1014,7 +1090,7 @@
         }
       }
     },
-    "Google فقط يفتح صفحة تسجيل الدخول من Google." : {
+    "Forgot password?" : {
 
     },
     "Hide the footer after 10 seconds" : {
@@ -1137,6 +1213,9 @@
         }
       }
     },
+    "Logged Sessions" : {
+
+    },
     "Memorization" : {
       "localizations" : {
         "en" : {
@@ -1177,6 +1256,9 @@
         }
       }
     },
+    "New to Qiraat? " : {
+
+    },
     "Newer changes exist" : {
       "localizations" : {
         "en" : {
@@ -1212,6 +1294,9 @@
           }
         }
       }
+    },
+    "No completed surah portions recorded for this day" : {
+
     },
     "No history" : {
       "localizations" : {
@@ -1263,6 +1348,9 @@
         }
       }
     },
+    "or" : {
+
+    },
     "Page turn" : {
       "localizations" : {
         "en" : {
@@ -1283,6 +1371,12 @@
         }
       }
     },
+    "Password" : {
+
+    },
+    "Pending Additions" : {
+
+    },
     "Preferences" : {
       "localizations" : {
         "en" : {
@@ -1292,6 +1386,9 @@
           }
         }
       }
+    },
+    "Previous recorded activity" : {
+
     },
     "qiraat.caption.read_as" : {
       "extractionState" : "stale",
@@ -1713,6 +1810,12 @@
         }
       }
     },
+    "Save & Sync with Cloud" : {
+
+    },
+    "Saving & syncing..." : {
+
+    },
     "Search in Quran" : {
       "localizations" : {
         "en" : {
@@ -1742,6 +1845,9 @@
           }
         }
       }
+    },
+    "Send verification email" : {
+
     },
     "series" : {
       "localizations" : {
@@ -1789,6 +1895,9 @@
         }
       }
     },
+    "Sign in" : {
+
+    },
     "Slide" : {
       "localizations" : {
         "en" : {
@@ -1808,6 +1917,9 @@
           }
         }
       }
+    },
+    "Surah %@" : {
+
     },
     "Surah banner" : {
       "localizations" : {
@@ -1869,7 +1981,13 @@
         }
       }
     },
+    "Undo removals" : {
+
+    },
     "Unit" : {
+
+    },
+    "Unsaved" : {
 
     },
     "Update memorization" : {
@@ -2109,6 +2227,12 @@
         }
       }
     },
+    "أنشئ حسابًا" : {
+
+    },
+    "أو" : {
+
+    },
     "أيام" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -2192,6 +2316,9 @@
         }
       }
     },
+    "إرسال رسالة تأكيد البريد" : {
+
+    },
     "إزالة النجمة" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -2255,6 +2382,9 @@
         }
       }
     },
+    "إضافات بانتظار الحفظ" : {
+
+    },
     "إضافة" : {
       "localizations" : {
         "en" : {
@@ -2294,6 +2424,9 @@
           }
         }
       }
+    },
+    "إضافة قراءة لهذا اليوم" : {
+
     },
     "إضافة للمجموعة" : {
       "localizations" : {
@@ -2860,6 +2993,16 @@
         }
       }
     },
+    "الآيات %@ (%@ آية) • %@" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "الآيات %1$@ (%2$@ آية) • %3$@"
+          }
+        }
+      }
+    },
     "الآية %lld، %@" : {
       "localizations" : {
         "en" : {
@@ -3216,6 +3359,9 @@
           }
         }
       }
+    },
+    "الجلسات المسجلة" : {
+
     },
     "الحالة" : {
       "localizations" : {
@@ -4017,6 +4163,9 @@
         }
       }
     },
+    "المكتمل في هذا اليوم" : {
+
+    },
     "الملاحظات والفوائد" : {
       "localizations" : {
         "en" : {
@@ -4139,6 +4288,9 @@
           }
         }
       }
+    },
+    "اليوم المحدد" : {
+
     },
     "انتهاء عند:" : {
       "localizations" : {
@@ -4546,6 +4698,9 @@
         }
       }
     },
+    "تراجع عن الحذف" : {
+
+    },
     "ترتيب المصحف" : {
       "localizations" : {
         "en" : {
@@ -4680,6 +4835,9 @@
           }
         }
       }
+    },
+    "تعديلات غير محفوظة" : {
+
     },
     "تعذر إنشاء ملف قاعدة البيانات المؤقت" : {
       "extractionState" : "manual",
@@ -4856,6 +5014,9 @@
       }
     },
     "تغيّر التقدّم على هذا الجهاز وفي السحابة. اختر النسخة التي تريد الاحتفاظ بها." : {
+
+    },
+    "تفاصيل اليوم" : {
 
     },
     "تفعيل القراءات" : {
@@ -5092,7 +5253,13 @@
         }
       }
     },
+    "جاري الحفظ والمزامنة..." : {
+
+    },
     "جاري المزامنة..." : {
+
+    },
+    "جديد في القراءات؟ " : {
 
     },
     "جرّب البحث الموسع أو راجع كتابة الكلمة" : {
@@ -5165,6 +5332,9 @@
         }
       }
     },
+    "حذف الجلسة" : {
+
+    },
     "حذف الكلمة المحفوظة وملاحظتها؟" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -5175,6 +5345,9 @@
           }
         }
       }
+    },
+    "حذف النشاط" : {
+
     },
     "حذف حرف" : {
       "extractionState" : "stale",
@@ -5187,6 +5360,9 @@
         }
       }
     },
+    "حذف سورة %@ من هذا اليوم" : {
+
+    },
     "حذف هذه المجموعة نهائياً" : {
       "localizations" : {
         "en" : {
@@ -5196,9 +5372,6 @@
           }
         }
       }
-    },
-    "حساب جديد" : {
-
     },
     "حسناً" : {
       "localizations" : {
@@ -5269,6 +5442,9 @@
           }
         }
       }
+    },
+    "حفظ ومزامنة مع السحابة" : {
+
     },
     "حكم أصولي على الكلمة: يلوّن نصها إن لم يكن فيها اختلاف قراءة، وتُرسم به النقطة والخط المنقّط." : {
       "localizations" : {
@@ -5669,6 +5845,9 @@
         }
       }
     },
+    "سجّل الدخول" : {
+
+    },
     "سجل القراءة اليومي" : {
       "localizations" : {
         "en" : {
@@ -5678,9 +5857,6 @@
           }
         }
       }
-    },
-    "سجّل مرة واحدة واستخدم الحساب نفسه على iPhone وAndroid لمزامنة الختمة والحفظ فورًا. لا يُفتح المتصفح، وكلمة المرور لا تُحفظ على الجهاز." : {
-
     },
     "سكت" : {
       "extractionState" : "manual",
@@ -6359,7 +6535,7 @@
         }
       }
     },
-    "كلمة المرور (٨ أحرف على الأقل)" : {
+    "كلمة المرور" : {
 
     },
     "كلمة بلون الباب" : {
@@ -6451,6 +6627,9 @@
           }
         }
       }
+    },
+    "لا توجد سور مكتملة مسجلة في هذا اليوم" : {
+
     },
     "لا توجد فواصل محفوظة" : {
       "localizations" : {
@@ -6602,6 +6781,9 @@
           }
         }
       }
+    },
+    "لديك حساب؟ " : {
+
     },
     "لم تُقرأ بعد • المتبقي: %lld آية" : {
       "localizations" : {
@@ -7391,6 +7573,12 @@
           }
         }
       }
+    },
+    "نسيت كلمة المرور؟" : {
+
+    },
+    "نشاط مسجل سابقًا" : {
+
     },
     "نص الجزء..." : {
       "localizations" : {
