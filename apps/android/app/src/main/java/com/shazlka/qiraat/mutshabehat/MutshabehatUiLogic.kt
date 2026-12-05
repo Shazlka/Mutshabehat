@@ -165,3 +165,66 @@ fun readableArgb(argb: Int, background: Int, dark: Boolean): Int {
     }
     return color
 }
+
+data class HsvColor(val hue: Float, val saturation: Float, val value: Float)
+
+/** Parses `#RGB`, `RGB`, `#RRGGBB`, or `RRGGBB` into `(r, g, b)` channels in `0..255`, or `null` if invalid. */
+fun parseHexRgb(hex: String): Triple<Int, Int, Int>? {
+    val clean = hex.trim().removePrefix("#")
+    return when (clean.length) {
+        3 -> {
+            val r = clean[0].digitToIntOrNull(16) ?: return null
+            val g = clean[1].digitToIntOrNull(16) ?: return null
+            val b = clean[2].digitToIntOrNull(16) ?: return null
+            Triple(r * 17, g * 17, b * 17)
+        }
+        6 -> {
+            val r = clean.substring(0, 2).toIntOrNull(16) ?: return null
+            val g = clean.substring(2, 4).toIntOrNull(16) ?: return null
+            val b = clean.substring(4, 6).toIntOrNull(16) ?: return null
+            Triple(r, g, b)
+        }
+        else -> null
+    }
+}
+
+/** Converts a hex string to HSV (`hue` in `0..360`, `saturation`/`value` in `0..1`), falling back to `#55B94F`. */
+fun hexToHsv(hex: String): HsvColor {
+    val (ri, gi, bi) = parseHexRgb(hex) ?: Triple(0x55, 0xB9, 0x4F)
+    val r = ri / 255f
+    val g = gi / 255f
+    val b = bi / 255f
+    val max = maxOf(r, g, b)
+    val min = minOf(r, g, b)
+    val delta = max - min
+    val hue = when {
+        delta == 0f -> 0f
+        max == r -> 60f * (((g - b) / delta) % 6f)
+        max == g -> 60f * (((b - r) / delta) + 2f)
+        else -> 60f * (((r - g) / delta) + 4f)
+    }.let { if (it < 0f) it + 360f else it }
+    val saturation = if (max == 0f) 0f else delta / max
+    return HsvColor(hue = hue, saturation = saturation, value = max)
+}
+
+/** Converts HSV (`hue` in `0..360`, `saturation`/`value` in `0..1`) to an uppercase `#RRGGBB` string matching iOS `Color.toHex()`. */
+fun hsvToHex(hue: Float, saturation: Float, value: Float): String {
+    val h = ((hue % 360f) + 360f) % 360f
+    val s = saturation.coerceIn(0f, 1f)
+    val v = value.coerceIn(0f, 1f)
+    val c = v * s
+    val x = c * (1f - kotlin.math.abs((h / 60f) % 2f - 1f))
+    val m = v - c
+    val (r1, g1, b1) = when {
+        h < 60f -> Triple(c, x, 0f)
+        h < 120f -> Triple(x, c, 0f)
+        h < 180f -> Triple(0f, c, x)
+        h < 240f -> Triple(0f, x, c)
+        h < 300f -> Triple(x, 0f, c)
+        else -> Triple(c, 0f, x)
+    }
+    val r = Math.round((r1 + m) * 255f).coerceIn(0, 255)
+    val g = Math.round((g1 + m) * 255f).coerceIn(0, 255)
+    val b = Math.round((b1 + m) * 255f).coerceIn(0, 255)
+    return "#%02X%02X%02X".format(java.util.Locale.US, r, g, b)
+}

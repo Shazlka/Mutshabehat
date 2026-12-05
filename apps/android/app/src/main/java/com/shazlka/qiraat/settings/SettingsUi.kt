@@ -79,6 +79,7 @@ import com.shazlka.qiraat.backup.BackupSettingsScreen
 import com.shazlka.qiraat.cloud.CloudAccountScreen
 import com.shazlka.qiraat.cloud.CloudAccountSettingsItem
 import com.shazlka.qiraat.memorization.MemorizationHistoryScreen
+import com.shazlka.qiraat.mutshabehat.MutshabehatDatabaseScreen
 import com.shazlka.qiraat.reader.QiraatPickerDialog
 import com.shazlka.qiraat.reader.ReaderViewModel
 import com.shazlka.qiraat.reader.SurahBannerPreviewView
@@ -95,6 +96,7 @@ private enum class SettingsSubScreen {
     KHATMA_SYNC,
     MEMORIZATION_HISTORY,
     BACKUP,
+    MUTSHABEHAT_DATABASE,
     CLOUD_ACCOUNT,
     SURAH_BANNER,
     THEME,
@@ -157,6 +159,14 @@ fun SettingsScreen(
         SettingsSubScreen.BACKUP -> {
             BackupSettingsScreen(
                 backupService = model.backupService,
+                onBack = { subScreen = SettingsSubScreen.NONE },
+            )
+            return
+        }
+        SettingsSubScreen.MUTSHABEHAT_DATABASE -> {
+            MutshabehatDatabaseScreen(
+                store = model.mutshabehatStore,
+                language = language,
                 onBack = { subScreen = SettingsSubScreen.NONE },
             )
             return
@@ -434,6 +444,18 @@ fun SettingsScreen(
                 badgeColor = Color(0xFFE0F7FA),
                 modifier = tag,
                 onClick = { subScreen = SettingsSubScreen.BACKUP },
+            )
+            SettingsRowId.ANDROID_MUTSHABEHAT_DATABASE -> SettingsNavRow(
+                title = language.pick("قاعدة بيانات المتشابهات", "Mutshabehat Database"),
+                subtitle = language.pick(
+                    "تصدير واستيراد ودمج مجموعات المتشابهات (mutshabehat.sqlite)",
+                    "Export, import and merge Mutshabehat groups (mutshabehat.sqlite)",
+                ),
+                icon = Icons.Default.Backup,
+                iconColor = Color(0xFF1A4A6E),
+                badgeColor = Color(0xFFE3EEF6),
+                modifier = tag,
+                onClick = { subScreen = SettingsSubScreen.MUTSHABEHAT_DATABASE },
             )
             SettingsRowId.ANDROID_APP_INFO -> Row(
                 modifier = tag

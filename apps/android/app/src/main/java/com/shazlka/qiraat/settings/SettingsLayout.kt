@@ -28,6 +28,7 @@ internal enum class SettingsRowId(val id: String) {
     ANDROID_KHATMA_SYNC("android-khatma-sync"),
     ANDROID_MEMORIZATION_HISTORY("android-memorization-history"),
     ANDROID_BACKUP("android-backup"),
+    ANDROID_MUTSHABEHAT_DATABASE("android-mutshabehat-database"),
     ANDROID_APP_INFO("android-app-info"),
 }
 
@@ -77,6 +78,7 @@ internal val settingsSections: List<SettingsSection> = listOf(
             SettingsRowId.ANDROID_KHATMA_SYNC,
             SettingsRowId.ANDROID_MEMORIZATION_HISTORY,
             SettingsRowId.ANDROID_BACKUP,
+            SettingsRowId.ANDROID_MUTSHABEHAT_DATABASE,
             SettingsRowId.ANDROID_APP_INFO,
         ),
     ),

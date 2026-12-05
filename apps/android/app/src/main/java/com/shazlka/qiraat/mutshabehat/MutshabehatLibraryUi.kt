@@ -73,6 +73,7 @@ import androidx.compose.ui.unit.sp
 import com.shazlka.qiraat.reader.ReaderViewModel
 import com.shazlka.qiraat.reading.ArabicDigits
 import com.shazlka.qiraat.search.advancedSurahMetadata
+import com.shazlka.qiraat.settings.AppLanguage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -220,6 +221,7 @@ fun MutshabehatLibraryContent(
                         state = feedState,
                         onEdit = ::edit,
                         onToggleFavorite = ::toggleFavorite,
+                        language = model.language,
                     )
                 } else {
                     LazyColumn(
@@ -228,7 +230,7 @@ fun MutshabehatLibraryContent(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         items(visibleGroups, key = PersonalGroup::id) { group ->
-                            MagazineGroupCard(group, MagazineCardSize.COMPACT, { selected = group }, { edit(group) }, { toggleFavorite(group) })
+                            MagazineGroupCard(group, MagazineCardSize.COMPACT, { selected = group }, { edit(group) }, { toggleFavorite(group) }, model.language)
                         }
                     }
                 }
@@ -261,6 +263,7 @@ private fun MagazineFeed(
     onSelect: (PersonalGroup) -> Unit,
     onEdit: (PersonalGroup) -> Unit,
     onToggleFavorite: (PersonalGroup) -> Unit,
+    language: AppLanguage = AppLanguage.ARABIC,
 ) {
     LazyColumn(
         Modifier.fillMaxSize(),
@@ -271,15 +274,15 @@ private fun MagazineFeed(
         buildMagazineBlocks(groups).forEach { block ->
             when (block) {
                 is MagazineBlock.Hero -> item("hero-${block.item.id}") {
-                    MagazineGroupCard(block.item, MagazineCardSize.HERO, { onSelect(block.item) }, { onEdit(block.item) }, { onToggleFavorite(block.item) })
+                    MagazineGroupCard(block.item, MagazineCardSize.HERO, { onSelect(block.item) }, { onEdit(block.item) }, { onToggleFavorite(block.item) }, language)
                 }
                 is MagazineBlock.Single -> item("single-${block.item.id}") {
-                    MagazineGroupCard(block.item, MagazineCardSize.HERO, { onSelect(block.item) }, { onEdit(block.item) }, { onToggleFavorite(block.item) })
+                    MagazineGroupCard(block.item, MagazineCardSize.HERO, { onSelect(block.item) }, { onEdit(block.item) }, { onToggleFavorite(block.item) }, language)
                 }
                 is MagazineBlock.Pair -> item("pair-${block.first.id}-${block.second.id}") {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Box(Modifier.weight(1f)) { MagazineGroupCard(block.first, MagazineCardSize.TALL, { onSelect(block.first) }, { onEdit(block.first) }, { onToggleFavorite(block.first) }) }
-                        Box(Modifier.weight(1f)) { MagazineGroupCard(block.second, MagazineCardSize.TALL, { onSelect(block.second) }, { onEdit(block.second) }, { onToggleFavorite(block.second) }) }
+                        Box(Modifier.weight(1f)) { MagazineGroupCard(block.first, MagazineCardSize.TALL, { onSelect(block.first) }, { onEdit(block.first) }, { onToggleFavorite(block.first) }, language) }
+                        Box(Modifier.weight(1f)) { MagazineGroupCard(block.second, MagazineCardSize.TALL, { onSelect(block.second) }, { onEdit(block.second) }, { onToggleFavorite(block.second) }, language) }
                     }
                 }
             }
@@ -295,6 +298,7 @@ private fun MagazineGroupCard(
     onSelect: () -> Unit,
     onEdit: () -> Unit,
     onToggleFavorite: () -> Unit,
+    language: AppLanguage = AppLanguage.ARABIC,
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
     val color = groupAccent(group)
@@ -325,7 +329,7 @@ private fun MagazineGroupCard(
                 }
             }
             Text(group.title, fontWeight = FontWeight.Bold, fontSize = if (size == MagazineCardSize.HERO) 18.sp else 15.sp, maxLines = if (size == MagazineCardSize.COMPACT) 2 else 3, overflow = TextOverflow.Ellipsis)
-            group.verses.firstOrNull()?.let { verse -> ColoredVerseText(verse.parts, maxLines = if (size == MagazineCardSize.HERO) 3 else 2) }
+            group.verses.firstOrNull()?.let { verse -> ColoredVerseText(verse.parts, maxLines = if (size == MagazineCardSize.HERO) 3 else 2, language = language) }
             Row {
                 if (group.verses.size > 1) Text("+ ${group.verses.size - 1} مواضع أخرى", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.weight(1f))
@@ -398,7 +402,7 @@ private fun PersonalGroupDetail(
                             verse.label?.takeIf(String::isNotBlank)?.let { Text(it, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(50)).padding(horizontal = 8.dp, vertical = 3.dp)) }
                         }
                         HorizontalDivider()
-                        ColoredVerseText(verse.parts)
+                        ColoredVerseText(verse.parts, language = model.language)
                     }
                 }
             }

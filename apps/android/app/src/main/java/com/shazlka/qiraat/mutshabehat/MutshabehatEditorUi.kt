@@ -2,6 +2,8 @@ package com.shazlka.qiraat.mutshabehat
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.runtime.key
@@ -48,17 +50,21 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -111,6 +117,7 @@ fun MutshabehatGroupEditor(
     var showQuranSearch by remember { mutableStateOf(false) }
     var showAutoColor by remember { mutableStateOf(false) }
     var showWordLinker by remember { mutableStateOf(false) }
+    var showCustomColorPicker by remember { mutableStateOf(false) }
 
     fun save() {
         val cleanTitle = title.trim()
@@ -156,7 +163,12 @@ fun MutshabehatGroupEditor(
                 EditorSection("بيانات المجموعة") {
                     OutlinedTextField(title, { title = it }, Modifier.fillMaxWidth().testTag("mutshabehat-group-title-input"), label = { Text("عنوان المتشابه") }, placeholder = { Text("مثال: الرجفة / الصيحة") })
                     Text("اللون المميّز", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    val isCustomColor = suggestedColors.none { color.equals(it.first, ignoreCase = true) }
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         suggestedColors.forEach { (hex, colorName) ->
                             val isChosen = color.equals(hex, true)
                             Box(
@@ -174,6 +186,52 @@ fun MutshabehatGroupEditor(
                                     Modifier.size(32.dp).background(safeGroupColor(hex), CircleShape),
                                     contentAlignment = Alignment.Center,
                                 ) { if (isChosen) Text("✓", color = Color.White, fontWeight = FontWeight.Bold) }
+                            }
+                        }
+                        Box(
+                            Modifier
+                                .padding(horizontal = 4.dp)
+                                .width(1.dp)
+                                .height(24.dp)
+                                .background(MaterialTheme.colorScheme.outlineVariant),
+                        )
+                        Box(
+                            Modifier
+                                .size(48.dp)
+                                .testTag("mutshabehat-custom-color-button")
+                                .clickable(role = Role.Button) { showCustomColorPicker = true }
+                                .semantics {
+                                    contentDescription = "مخصص"
+                                    selected = isCustomColor
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Box(
+                                Modifier
+                                    .size(32.dp)
+                                    .border(
+                                        width = 3.dp,
+                                        brush = Brush.sweepGradient(
+                                            listOf(
+                                                Color(0xFFE53935),
+                                                Color(0xFFFDD835),
+                                                Color(0xFF43A047),
+                                                Color(0xFF1E88E5),
+                                                Color(0xFF8E24AA),
+                                                Color(0xFFE53935),
+                                            ),
+                                        ),
+                                        shape = CircleShape,
+                                    )
+                                    .padding(3.dp)
+                                    .background(safeGroupColor(color), CircleShape),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (isCustomColor) {
+                                    Text("✓", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                } else {
+                                    Icon(Icons.Default.Palette, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                                }
                             }
                         }
                     }
@@ -237,8 +295,8 @@ fun MutshabehatGroupEditor(
             if (verses.size >= 2 && verses[0].text.isNotBlank() && verses[1].text.isNotBlank()) item {
                 EditorSection("المقارنة الحية") {
                     val pair = remember(verses[0].text, verses[1].text) { ArabicDiff.autoColorPair(verses[0].text, verses[1].text) }
-                    ColoredVerseText(pair.first)
-                    ColoredVerseText(pair.second)
+                    ColoredVerseText(pair.first, language = model.language)
+                    ColoredVerseText(pair.second, language = model.language)
                     TextButton(onClick = { verses = autoColorVerses(verses, 0, 1) }) { Text("تطبيق التلوين على الآيتين") }
                 }
             }
@@ -264,7 +322,7 @@ fun MutshabehatGroupEditor(
         }
     }
     if (showAutoColor) {
-        AutoColorPicker(verses, onDismiss = { showAutoColor = false }) { updated ->
+        AutoColorPicker(verses, onDismiss = { showAutoColor = false }, language = model.language) { updated ->
             verses = updated
             showAutoColor = false
         }
@@ -274,6 +332,16 @@ fun MutshabehatGroupEditor(
             verses = updated
             showWordLinker = false
         }
+    }
+    if (showCustomColorPicker) {
+        CustomColorPickerDialog(
+            initialHex = color,
+            onDismiss = { showCustomColorPicker = false },
+            onSelect = { pickedHex ->
+                color = pickedHex
+                showCustomColorPicker = false
+            },
+        )
     }
 
     error?.let { message ->
@@ -351,7 +419,7 @@ private fun VerseEditorCard(
                 onMoveDown?.let { IconButton(onClick = it) { Icon(Icons.Default.ArrowDownward, "نقل الآية ${position + 1} للأسفل") } }
                 IconButton(onClick = onDelete) { Icon(Icons.Default.Delete, "حذف الآية ${position + 1}", tint = MaterialTheme.colorScheme.error) }
             }
-            if (verse.parts.isNotEmpty()) ColoredVerseText(verse.parts, Modifier.fillMaxWidth().clickable(onClick = onToggle))
+            if (verse.parts.isNotEmpty()) ColoredVerseText(verse.parts, Modifier.fillMaxWidth().clickable(onClick = onToggle), language = model.language)
             if (expanded) {
                 HorizontalDivider()
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -429,5 +497,101 @@ private fun PartEditorRow(
             IconButton(onClick = onDelete) { Icon(Icons.Default.Delete, "حذف الجزء ${index + 1}", tint = MaterialTheme.colorScheme.error) }
         }
         OutlinedTextField(part.text, { onUpdate(part.copy(text = it)) }, Modifier.fillMaxWidth(), label = { Text("نص الجزء...") }, textStyle = LocalTextStyle.current.copy(fontFamily = rememberUthmanicFont(), fontSize = 19.sp), minLines = 2)
+    }
+}
+
+@Composable
+private fun CustomColorPickerDialog(
+    initialHex: String,
+    onDismiss: () -> Unit,
+    onSelect: (String) -> Unit,
+) {
+    val initial = remember(initialHex) { hexToHsv(initialHex) }
+    var hue by remember(initialHex) { mutableFloatStateOf(initial.hue) }
+    var saturation by remember(initialHex) { mutableFloatStateOf(initial.saturation) }
+    var value by remember(initialHex) { mutableFloatStateOf(initial.value) }
+    val selectedHex = hsvToHex(hue, saturation, value)
+    val previewColor = safeGroupColor(selectedHex)
+    val fullHueColor = safeGroupColor(hsvToHex(hue, 1f, value))
+    val zeroSatColor = safeGroupColor(hsvToHex(hue, 0f, value))
+    val fullValueColor = safeGroupColor(hsvToHex(hue, saturation, 1f))
+    val hueSpectrum = remember {
+        listOf(
+            Color(0xFFFF0000),
+            Color(0xFFFFFF00),
+            Color(0xFF00FF00),
+            Color(0xFF00FFFF),
+            Color(0xFF0000FF),
+            Color(0xFFFF00FF),
+            Color(0xFFFF0000),
+        )
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("مخصص", fontWeight = FontWeight.Bold) },
+        text = {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Box(
+                        Modifier
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .background(previewColor)
+                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
+                    )
+                    Text(selectedHex, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                }
+                ColorChannelSlider(
+                    label = "درجة اللون",
+                    value = hue,
+                    valueRange = 0f..360f,
+                    gradient = hueSpectrum,
+                    onValueChange = { hue = it },
+                )
+                ColorChannelSlider(
+                    label = "التشبّع",
+                    value = saturation,
+                    valueRange = 0f..1f,
+                    gradient = listOf(zeroSatColor, fullHueColor),
+                    onValueChange = { saturation = it },
+                )
+                ColorChannelSlider(
+                    label = "السطوع",
+                    value = value,
+                    valueRange = 0f..1f,
+                    gradient = listOf(Color.Black, fullValueColor),
+                    onValueChange = { value = it },
+                )
+            }
+        },
+        confirmButton = {
+            Button(onClick = { onSelect(selectedHex) }) { Text("تطبيق") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("إلغاء") }
+        },
+    )
+}
+
+@Composable
+private fun ColorChannelSlider(
+    label: String,
+    value: Float,
+    valueRange: ClosedFloatingPointRange<Float>,
+    gradient: List<Color>,
+    onValueChange: (Float) -> Unit,
+) {
+    Column(Modifier.fillMaxWidth()) {
+        Text(label, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(4.dp))
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(12.dp)
+                .clip(RoundedCornerShape(6.dp))
+                .background(Brush.horizontalGradient(gradient)),
+        )
+        Slider(value = value, onValueChange = onValueChange, valueRange = valueRange)
     }
 }

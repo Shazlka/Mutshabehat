@@ -4,6 +4,7 @@ import android.graphics.Color as AndroidColor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -29,6 +30,8 @@ import androidx.compose.runtime.remember
 import com.shazlka.qiraat.ui.Tokens
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -36,6 +39,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.shazlka.qiraat.reader.rememberUthmanicFont
+import com.shazlka.qiraat.settings.AppLanguage
 
 internal enum class PartLine { NONE, SOLID, DASHED, DOTTED }
 
@@ -45,18 +49,23 @@ internal data class PartVisualStyle(
     val dark: Color,
     val lightBackground: Color,
     val line: PartLine,
+    val spokenKindAr: String? = null,
+    val spokenKindEn: String? = null,
 ) {
     fun foreground(isDark: Boolean) = if (isDark) dark else light
     /** Dark mode tints the light-mode ink at 35%, as iOS `MutshabehatPartStyle.background`. */
     fun background(isDark: Boolean) = if (isDark) light.copy(alpha = 0.35f) else lightBackground
+    /** Spoken kind for TalkBack, matching iOS `MutshabehatPartStyle.spokenKind`; null for shared/blank. */
+    fun spokenKind(language: AppLanguage = AppLanguage.ARABIC): String? =
+        if (language == AppLanguage.ENGLISH) spokenKindEn else spokenKindAr
 }
 
 private val shared = PartVisualStyle("مشترك", Color(0xFF1D6835), Color(0xFF4ADE80), Color(0xFFE0FAE4), PartLine.NONE)
-private val difference = PartVisualStyle("اختلاف", Color(0xFF8A6000), Color(0xFFFACC15), Color(0xFFFFF0C5), PartLine.SOLID)
-private val difference2 = PartVisualStyle("اختلاف ٢", Color(0xFF6549A3), Color(0xFFC084FC), Color(0xFFF3EDFF), PartLine.SOLID)
-private val difference3 = PartVisualStyle("اختلاف ٣", Color(0xFF157171), Color(0xFF2DD4BF), Color(0xFFDCF9F8), PartLine.SOLID)
-private val addition = PartVisualStyle("زيادة", Color(0xFF0C60A3), Color(0xFF60A5FA), Color(0xFFDEF5FF), PartLine.DASHED)
-private val unique = PartVisualStyle("فريد", Color(0xFFAB413E), Color(0xFFF87171), Color(0xFFFFE8E4), PartLine.DOTTED)
+private val difference = PartVisualStyle("اختلاف", Color(0xFF8A6000), Color(0xFFFACC15), Color(0xFFFFF0C5), PartLine.SOLID, "اختلاف", "difference")
+private val difference2 = PartVisualStyle("اختلاف ٢", Color(0xFF6549A3), Color(0xFFC084FC), Color(0xFFF3EDFF), PartLine.SOLID, "اختلاف ٢", "difference 2")
+private val difference3 = PartVisualStyle("اختلاف ٣", Color(0xFF157171), Color(0xFF2DD4BF), Color(0xFFDCF9F8), PartLine.SOLID, "اختلاف ٣", "difference 3")
+private val addition = PartVisualStyle("زيادة", Color(0xFF0C60A3), Color(0xFF60A5FA), Color(0xFFDEF5FF), PartLine.DASHED, "زيادة", "addition")
+private val unique = PartVisualStyle("فريد", Color(0xFFAB413E), Color(0xFFF87171), Color(0xFFFFE8E4), PartLine.DOTTED, "فريد", "unique")
 private val blank = PartVisualStyle("فراغ", Color(0xFF173485), Color(0xFF93C5FD), Color(0xFFD8E8FF), PartLine.NONE)
 
 internal val partVisualStyles = mapOf(
@@ -123,17 +132,33 @@ internal fun MutshabehatColorLegend(modifier: Modifier = Modifier) {
     }
 }
 
-/** Ayah text in the reader's Uthmanic font, coloured by part kind with the iOS non-colour underlines. */
+/**
+ * The spoken form of a diff, matching iOS `ArabicDiffAccessibility`: each differing part is followed by its kind
+ * (`"…، اختلاف"` / `"…, difference"`), while shared, normal and blank parts are read as plain text.
+ */
+internal object ArabicDiffAccessibility {
+    fun label(parts: List<PersonalPart>, language: AppLanguage = AppLanguage.ARABIC): String =
+        parts.sortedBy(PersonalPart::sortOrder).mapNotNull { part ->
+            val text = part.text.trim()
+            if (text.isEmpty()) return@mapNotNull null
+            val kind = partVisualStyles[part.type]?.spokenKind(language) ?: return@mapNotNull text
+            if (language == AppLanguage.ENGLISH) "$text, $kind" else "$text، $kind"
+        }.joinToString(" ")
+}
+
+/** Ayah text in the reader's Uthmanic font, coloured by part kind with the iOS non-colour underlines and TalkBack diff label. */
 @Composable
 internal fun ColoredVerseText(
     parts: List<PersonalPart>,
     modifier: Modifier = Modifier,
     maxLines: Int = Int.MAX_VALUE,
+    language: AppLanguage = AppLanguage.ARABIC,
 ) {
     val uthmanicFont = rememberUthmanicFont()
     val onSurface = MaterialTheme.colorScheme.onSurface
     val dark = isDarkSurface()
     val sortedParts = parts.sortedBy(PersonalPart::sortOrder)
+    val spokenLabel = remember(sortedParts, language) { ArabicDiffAccessibility.label(sortedParts, language) }
     val underlines = mutableListOf<Triple<IntRange, Color, PartLine>>()
     val text = buildAnnotatedString {
         sortedParts.forEachIndexed { index, part ->
@@ -151,19 +176,26 @@ internal fun ColoredVerseText(
     }
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-        Text(
-            text = text,
-            modifier = modifier.drawBehind {
-                val result = layout ?: return@drawBehind
-                underlines.forEach { (range, color, line) -> drawUnderline(result, range, color, line) }
+        // Clear the child Text's raw semantics so TalkBack reads the diff-annotated label once without duplicating the plain ayah.
+        Box(
+            modifier = modifier.clearAndSetSemantics {
+                contentDescription = spokenLabel
             },
-            fontFamily = uthmanicFont,
-            fontSize = 23.sp,
-            lineHeight = 36.sp,
-            maxLines = maxLines,
-            overflow = TextOverflow.Ellipsis,
-            onTextLayout = { layout = it },
-        )
+        ) {
+            Text(
+                text = text,
+                modifier = Modifier.drawBehind {
+                    val result = layout ?: return@drawBehind
+                    underlines.forEach { (range, color, line) -> drawUnderline(result, range, color, line) }
+                },
+                fontFamily = uthmanicFont,
+                fontSize = 23.sp,
+                lineHeight = 36.sp,
+                maxLines = maxLines,
+                overflow = TextOverflow.Ellipsis,
+                onTextLayout = { layout = it },
+            )
+        }
     }
 }
 

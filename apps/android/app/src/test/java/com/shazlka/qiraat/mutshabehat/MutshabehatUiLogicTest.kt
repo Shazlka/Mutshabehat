@@ -1,5 +1,6 @@
 package com.shazlka.qiraat.mutshabehat
 
+import com.shazlka.qiraat.settings.AppLanguage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -142,5 +143,74 @@ class MutshabehatUiLogicTest {
         assertTrue(contrastRatio(readableArgb(0xFFFFEE88.toInt(), white, dark = false), white) >= 4.5)
         val night = 0xFF1C1C1E.toInt()
         assertTrue(contrastRatio(readableArgb(0xFF0F5132.toInt(), night, dark = true), night) >= 4.5)
+    }
+
+    @Test
+    fun spokenDiffNamesEachDifferingPartInArabicAndEnglish() {
+        val parts = listOf(
+            PersonalPart(id = "1", type = "shared", text = "وَإِذْ قَالَ", sortOrder = 0),
+            PersonalPart(id = "2", type = "diff", text = "مُوسَىٰ", sortOrder = 1),
+            PersonalPart(id = "3", type = "addition", text = "لِقَوْمِهِ ", sortOrder = 2),
+            PersonalPart(id = "4", type = "unique", text = "يَـٰقَوْمِ", sortOrder = 3),
+            PersonalPart(id = "5", type = "diff2", text = "ٱذْكُرُوا", sortOrder = 4),
+            PersonalPart(id = "6", type = "normal", text = "نِعْمَةَ", sortOrder = 5),
+            PersonalPart(id = "7", type = "blank", text = "   ", sortOrder = 6),
+        )
+
+        assertEquals(
+            "وَإِذْ قَالَ مُوسَىٰ، اختلاف لِقَوْمِهِ، زيادة يَـٰقَوْمِ، فريد ٱذْكُرُوا، اختلاف ٢ نِعْمَةَ",
+            ArabicDiffAccessibility.label(parts, AppLanguage.ARABIC),
+        )
+        assertEquals(
+            "وَإِذْ قَالَ مُوسَىٰ, difference لِقَوْمِهِ, addition يَـٰقَوْمِ, unique ٱذْكُرُوا, difference 2 نِعْمَةَ",
+            ArabicDiffAccessibility.label(parts, AppLanguage.ENGLISH),
+        )
+    }
+
+    @Test
+    fun spokenDiffReadsSharedAndBlankAsPlainTextAndSkipsEmptyParts() {
+        val label = ArabicDiffAccessibility.label(
+            listOf(
+                PersonalPart(id = "1", type = "shared", text = "إِنَّ", sortOrder = 0),
+                PersonalPart(id = "2", type = "diff3", text = " ", sortOrder = 1),
+                PersonalPart(id = "3", type = "blank", text = "ٱللَّهَ", sortOrder = 2),
+            ),
+            AppLanguage.ARABIC,
+        )
+        assertEquals("إِنَّ ٱللَّهَ", label)
+        assertEquals("", ArabicDiffAccessibility.label(emptyList(), AppLanguage.ARABIC))
+    }
+
+    @Test
+    fun everyDifferingPartKindHasBothNonColorUnderlineAndSpokenKind() {
+        val styles = partVisualStyles.values.distinct()
+        styles.forEach { style ->
+            val marksDifference = style.title != "مشترك" && style.title != "فراغ"
+            assertEquals(style.title, marksDifference, style.line != PartLine.NONE)
+            assertEquals(style.title, marksDifference, style.spokenKind(AppLanguage.ARABIC) != null)
+            assertEquals(style.title, marksDifference, style.spokenKind(AppLanguage.ENGLISH) != null)
+        }
+        assertEquals(partVisualStyles.getValue("diff").line, partVisualStyles.getValue("diff2").line)
+        assertEquals(partVisualStyles.getValue("diff").line, partVisualStyles.getValue("diff3").line)
+        assertEquals(
+            3,
+            setOf(
+                partVisualStyles.getValue("diff").line,
+                partVisualStyles.getValue("addition").line,
+                partVisualStyles.getValue("unique").line,
+            ).size,
+        )
+    }
+
+    @Test
+    fun hsvAndHexRoundTripForVisualColorPicker() {
+        listOf("#55B94F", "#4B63E6", "#FF0000", "#00FF00", "#0000FF", "#000000", "#FFFFFF", "#1A4A6E").forEach { hex ->
+            val hsv = hexToHsv(hex)
+            assertEquals(hex, hsvToHex(hsv.hue, hsv.saturation, hsv.value))
+        }
+        assertEquals(Triple(0x00, 0xFF, 0x00), parseHexRgb("#0F0"))
+        assertEquals(null, parseHexRgb("not-a-hex"))
+        val fallback = hexToHsv("invalid")
+        assertEquals("#55B94F", hsvToHex(fallback.hue, fallback.saturation, fallback.value))
     }
 }

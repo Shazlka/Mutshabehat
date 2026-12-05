@@ -3,6 +3,7 @@ package com.shazlka.qiraat.mutshabehat
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import androidx.test.core.app.ApplicationProvider
+import com.shazlka.qiraat.core.SQLiteFile
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -119,6 +120,218 @@ class MutshabehatStoreTest {
             assertEquals("g", store.group("g")!!.title)
             assertEquals(listOf("p"), store.group("g")!!.verses.single().parts.map { it.id })
             assertEquals(listOf("ov"), store.group("other")!!.verses.map { it.id })
+        }
+    }
+
+    @Test fun exportDatabaseProducesValidSelfContainedCopyIncludingWalWrites() = withStore { open ->
+        val exportedFile = File(databaseFile.parentFile, "mut-export-${System.nanoTime()}.sqlite")
+        try {
+            open { store ->
+                store.save(
+                    PersonalGroup(
+                        id = "exported",
+                        title = "مجموعة مصدرة",
+                        verses = listOf(
+                            PersonalVerse(
+                                id = "ev1",
+                                surah = "البقرة",
+                                ayah = 255,
+                                parts = listOf(PersonalPart(id = "ep1", type = "shared", text = "اللَّهُ لَا إِلَٰهَ إِلَّا هُوَ")),
+                            ),
+                        ),
+                    ),
+                )
+                val bytes = store.exportDatabase()
+                exportedFile.writeBytes(bytes)
+            }
+            SQLiteFile.validate(exportedFile, SQLiteMutshabehatStore.REQUIRED_TABLES)
+            SQLiteMutshabehatStore.open(exportedFile).use { copy ->
+                val loaded = copy.group("exported")
+                assertNotNull(loaded)
+                assertEquals("مجموعة مصدرة", loaded!!.title)
+                assertEquals(255, loaded.verses.single().ayah)
+                assertEquals("shared", loaded.verses.single().parts.single().type)
+            }
+        } finally {
+            exportedFile.delete()
+            File(exportedFile.path + "-wal").delete()
+            File(exportedFile.path + "-shm").delete()
+        }
+    }
+
+    @Test fun importDatabaseReplacesWhenValidAndRejectsInvalidWithoutTouchingExistingData() = withStore { open ->
+        val sourceFile = File(databaseFile.parentFile, "mut-import-src-${System.nanoTime()}.sqlite")
+        val incompleteFile = File(databaseFile.parentFile, "mut-incomplete-${System.nanoTime()}.sqlite")
+        try {
+            val replacementBytes = SQLiteMutshabehatStore.open(sourceFile).use { source ->
+                source.save(PersonalGroup(id = "new-group", title = "جديدة"))
+                source.exportDatabase()
+            }
+            SQLiteDatabase.openOrCreateDatabase(incompleteFile, null).use { db ->
+                db.execSQL("CREATE TABLE groups(id TEXT PRIMARY KEY, title TEXT NOT NULL)")
+            }
+            val incompleteBytes = incompleteFile.readBytes()
+
+            open { store ->
+                store.save(PersonalGroup(id = "keep", title = "أصلية"))
+
+                assertTrue(runCatching { store.importDatabase("not-a-sqlite-file".toByteArray()) }.isFailure)
+                assertEquals("أصلية", store.group("keep")?.title)
+
+                assertTrue(runCatching { store.importDatabase(incompleteBytes) }.isFailure)
+                assertEquals("أصلية", store.group("keep")?.title)
+
+                store.importDatabase(replacementBytes)
+                assertNull(store.group("keep"))
+                assertEquals("جديدة", store.group("new-group")?.title)
+            }
+        } finally {
+            sourceFile.delete()
+            File(sourceFile.path + "-wal").delete()
+            File(sourceFile.path + "-shm").delete()
+            incompleteFile.delete()
+        }
+    }
+
+    @Test fun importDatabaseRestoresPreviousDatabaseWhenReopenFails() {
+        val dir = ApplicationProvider.getApplicationContext<Context>().cacheDir
+        val target = File(dir, "mut-rollback-target-${System.nanoTime()}.sqlite")
+        val sourceFile = File(dir, "mut-rollback-src-${System.nanoTime()}.sqlite")
+        try {
+            val replacementBytes = SQLiteMutshabehatStore.open(sourceFile).use { source ->
+                source.save(PersonalGroup(id = "replacement", title = "بديلة"))
+                source.exportDatabase()
+            }
+            var reopenCalls = 0
+            SQLiteMutshabehatStore.openForTest(target) { file ->
+                reopenCalls++
+                if (reopenCalls == 1) error("synthetic reopen failure")
+                SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READWRITE).also {
+                    check(it.enableWriteAheadLogging())
+                    it.execSQL("PRAGMA foreign_keys=ON")
+                }
+            }.use { store ->
+                store.save(PersonalGroup(id = "previous", title = "سابقة"))
+                val failure = runCatching { store.importDatabase(replacementBytes) }.exceptionOrNull()
+                assertNotNull(failure)
+                assertEquals(2, reopenCalls)
+                assertEquals("سابقة", store.group("previous")?.title)
+                assertNull(store.group("replacement"))
+            }
+        } finally {
+            target.delete()
+            File(target.path + "-wal").delete()
+            File(target.path + "-shm").delete()
+            sourceFile.delete()
+            File(sourceFile.path + "-wal").delete()
+            File(sourceFile.path + "-shm").delete()
+        }
+    }
+
+    @Test fun mergeDatabaseNeverDeletesLocalGroupsUpdatesOnlyNewerAndRespectsDeletions() = withStore { open ->
+        val sourceFile = File(databaseFile.parentFile, "mut-merge-src-${System.nanoTime()}.sqlite")
+        try {
+            open { local ->
+                local.save(PersonalGroup(id = "local-only", title = "محلية فقط"))
+                local.save(PersonalGroup(id = "local-newer", title = "نسخة محلية أحدث"))
+                local.save(PersonalGroup(id = "source-newer", title = "نسخة قديمة"))
+                local.save(PersonalGroup(id = "deleted-locally", title = "ستحذف محلياً"))
+                local.delete("deleted-locally")
+                local.save(PersonalGroup(id = "deleted-at-source", title = "تبقى محلياً"))
+            }
+            sql(
+                "UPDATE groups SET updated_at='2026-06-05T00:00:00Z' WHERE id='local-newer'",
+                "UPDATE groups SET updated_at='2026-06-01T00:00:00Z' WHERE id='source-newer'",
+            )
+
+            SQLiteMutshabehatStore.open(sourceFile).use { source ->
+                source.save(
+                    PersonalGroup(
+                        id = "source-only",
+                        title = "من المصدر",
+                        verses = listOf(PersonalVerse(id = "sv1", surah = "الفاتحة", ayah = 1, parts = listOf(PersonalPart(id = "sp1", type = "shared", text = "الحمد")))),
+                    ),
+                )
+                source.save(PersonalGroup(id = "local-newer", title = "نسخة مصدر أقدم"))
+                source.save(
+                    PersonalGroup(
+                        id = "source-newer",
+                        title = "نسخة مصدر أحدث",
+                        verses = listOf(PersonalVerse(id = "sv2", surah = "البقرة", ayah = 2, parts = listOf(PersonalPart(id = "sp2", type = "diff", text = "ذلك")))),
+                    ),
+                )
+                source.save(PersonalGroup(id = "deleted-locally", title = "لا يجب استعادتها"))
+                source.save(PersonalGroup(id = "deleted-at-source", title = "محذوفة في المصدر"))
+                source.delete("deleted-at-source")
+            }
+            SQLiteDatabase.openDatabase(sourceFile.path, null, SQLiteDatabase.OPEN_READWRITE).use { db ->
+                db.execSQL("UPDATE groups SET updated_at='2026-06-01T00:00:00Z' WHERE id='local-newer'")
+                db.execSQL("UPDATE groups SET updated_at='2026-06-10T00:00:00Z' WHERE id='source-newer'")
+                SQLiteFile.checkpointTruncate(db)
+            }
+
+            open { local ->
+                val summary = local.mergeDatabase(sourceFile)
+                assertEquals(MutshabehatMergeSummary(added = 1, updated = 1, skipped = 2), summary)
+                assertEquals("محلية فقط", local.group("local-only")?.title)
+                assertEquals("نسخة محلية أحدث", local.group("local-newer")?.title)
+                assertEquals("نسخة مصدر أحدث", local.group("source-newer")?.title)
+                assertEquals("sv2", local.group("source-newer")?.verses?.single()?.id)
+                assertEquals("من المصدر", local.group("source-only")?.title)
+                assertNull(local.group("deleted-locally"))
+                // A group deleted at the source is never deleted locally on merge.
+                assertEquals("تبقى محلياً", local.group("deleted-at-source")?.title)
+            }
+            // Source deletion marker is still carried over for future merges.
+            assertEquals("1", scalar("SELECT COUNT(*) FROM group_deletions WHERE group_id='deleted-at-source'"))
+        } finally {
+            sourceFile.delete()
+            File(sourceFile.path + "-wal").delete()
+            File(sourceFile.path + "-shm").delete()
+        }
+    }
+
+    @Test fun mergeDatabaseRejectsInvalidFileAndRollsBackOnConflict() = withStore { open ->
+        val badFile = File(databaseFile.parentFile, "mut-bad-${System.nanoTime()}.sqlite")
+        val conflictFile = File(databaseFile.parentFile, "mut-conflict-${System.nanoTime()}.sqlite")
+        try {
+            badFile.writeBytes("not a sqlite database".toByteArray())
+            open { local ->
+                local.save(
+                    PersonalGroup(
+                        id = "existing",
+                        title = "موجودة",
+                        verses = listOf(PersonalVerse(id = "shared-verse-id", surah = "البقرة", ayah = 1)),
+                    ),
+                )
+                assertTrue(runCatching { local.mergeDatabase(badFile) }.isFailure)
+                assertEquals(listOf("existing"), local.groups().map(PersonalGroup::id))
+            }
+
+            SQLiteMutshabehatStore.open(conflictFile).use { source ->
+                source.save(PersonalGroup(id = "ok-before-conflict", title = "ستتراجع"))
+                source.save(
+                    PersonalGroup(
+                        id = "conflicting-group",
+                        title = "متعارضة",
+                        verses = listOf(PersonalVerse(id = "shared-verse-id", surah = "البقرة", ayah = 2)),
+                    ),
+                )
+            }
+            SQLiteDatabase.openDatabase(conflictFile.path, null, SQLiteDatabase.OPEN_READWRITE).use { db ->
+                SQLiteFile.checkpointTruncate(db)
+            }
+
+            open { local ->
+                assertTrue(runCatching { local.mergeDatabase(conflictFile) }.isFailure)
+                assertEquals(listOf("existing"), local.groups().map(PersonalGroup::id))
+                assertNull(local.group("ok-before-conflict"))
+            }
+        } finally {
+            badFile.delete()
+            conflictFile.delete()
+            File(conflictFile.path + "-wal").delete()
+            File(conflictFile.path + "-shm").delete()
         }
     }
 

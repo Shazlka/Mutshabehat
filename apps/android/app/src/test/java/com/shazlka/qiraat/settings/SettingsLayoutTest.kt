@@ -36,7 +36,7 @@ class SettingsLayoutTest {
         assertEquals(
             listOf(
                 "android-cloud-card", "android-cloud-account", "android-khatma-sync",
-                "android-memorization-history", "android-backup", "android-app-info",
+                "android-memorization-history", "android-backup", "android-mutshabehat-database", "android-app-info",
             ),
             settingsSections.last().rows.map { it.id },
         )

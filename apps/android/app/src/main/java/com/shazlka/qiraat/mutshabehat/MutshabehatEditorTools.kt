@@ -66,6 +66,7 @@ import com.shazlka.qiraat.reader.ReaderViewModel
 import com.shazlka.qiraat.reader.rememberUthmanicFont
 import com.shazlka.qiraat.search.AyahSearchResult
 import com.shazlka.qiraat.search.QuranSearchMode
+import com.shazlka.qiraat.settings.AppLanguage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 
@@ -205,7 +206,12 @@ private fun surahTitle(model: ReaderViewModel, surah: Int) = model.surahNames[su
 
 /** iOS `AutoColorPickerView`: pick any two verses, preview the comparison, apply it. */
 @Composable
-internal fun AutoColorPicker(verses: List<PersonalVerse>, onDismiss: () -> Unit, onApply: (List<PersonalVerse>) -> Unit) {
+internal fun AutoColorPicker(
+    verses: List<PersonalVerse>,
+    onDismiss: () -> Unit,
+    language: AppLanguage = AppLanguage.ARABIC,
+    onApply: (List<PersonalVerse>) -> Unit,
+) {
     var first by remember { mutableIntStateOf(0) }
     var second by remember { mutableIntStateOf(1) }
     val ready = first != second && verses.getOrNull(first)?.text?.isNotBlank() == true && verses.getOrNull(second)?.text?.isNotBlank() == true
@@ -232,7 +238,7 @@ internal fun AutoColorPicker(verses: List<PersonalVerse>, onDismiss: () -> Unit,
                 listOf(first, second).forEach { index ->
                     item {
                         Text("معاينة الآية ${index + 1} (${verses[index].surah} : ${verses[index].ayah})", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        ElevatedCard(Modifier.fillMaxWidth()) { ColoredVerseText(preview[index].parts, Modifier.fillMaxWidth().padding(12.dp)) }
+                        ElevatedCard(Modifier.fillMaxWidth()) { ColoredVerseText(preview[index].parts, Modifier.fillMaxWidth().padding(12.dp), language = language) }
                     }
                 }
             }
