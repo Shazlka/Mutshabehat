@@ -1,5 +1,9 @@
 # Qiraat iOS app — changelog
 
+## 2026-12-05 — Build 3: an old unfinished khatma never becomes current again
+
+- `getOrCreateActiveKhatma` returns an unfinished khatma only when its number is above every completed one; otherwise it creates the next number. The older one stays stored, untouched. The file merge uses the same rule. Files: `QuranReadingDatabase+Khatma.swift`, `+Merge.swift`. Tests: two new cases in `ReadingDatabaseTransferTests` (failed before the fix); 538 iOS unit tests pass with `-testLanguage ar`. Read-only second review (Codex) on the diff: no blocking issue.
+
 ## 2026-12-05 — Data repair on the owner's account: khatma 10 and 11 dates (no code change)
 
 - At the owner's request khatma 10 is recorded as completed (24–30 November, midday used for the 30th) and khatma 11 now starts on 30 November (completed 5 December). 11 khatmas completed; the app opened khatma 12 at 0%. Synced (cloud revision 624). Read marks, reading days and memorization were not edited. Backup: `~/Backups/qiraat-iphone-air-20261205-1856-pre-khatma-dates-apply`.

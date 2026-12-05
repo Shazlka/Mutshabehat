@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-05 — 0.4.17-parity (18): an old unfinished khatma never becomes current again
+
+- Same rule as iOS in `QuranReadingDatabase.getOrCreateActiveKhatma` and the file merge. Two new tests in `KhatmaSyncDatabaseTest` (failed before the fix); 323 unit tests pass.
+
 ## 2026-12-05 — Reading double count fixed; Qiraat notes and favourites on Android; build 0.4.16-parity (17)
 
 - Reading statistics: Android now records the same «already converted» mark iPhone uses, so an Android reading database imported into iPhone can no longer count days twice. Any day total not covered by activity entries is kept separately (none on the owner's data). The iPhone conversion now copies only that uncovered part, which also protects older Android exports; before, it failed silently on databases that already had some of those rows.

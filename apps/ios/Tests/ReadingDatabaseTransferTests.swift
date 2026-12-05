@@ -21,6 +21,57 @@ final class ReadingDatabaseTransferTests: XCTestCase {
         QuranReadingDatabase(url: directory.appendingPathComponent(name))
     }
 
+    /// A khatma left unfinished below a finished one is history: the current khatma is a new one.
+    func testAnUnfinishedKhatmaOlderThanACompletedOneIsNotReopened() throws {
+        let db = makeDatabase("leftover.sqlite")
+        let leftover = db.getOrCreateActiveKhatma()
+        _ = db.recordReadAyahs(khatmaId: leftover.id, items: [(1, 1, 1), (1, 2, 1)])
+        try insertCompletedKhatma(number: 2, into: db.fileURL)
+
+        let current = db.getOrCreateActiveKhatma()
+
+        XCTAssertEqual(current.khatmaNumber, 3)
+        XCTAssertEqual(db.readAyahsCount(khatmaId: current.id), 0)
+        XCTAssertEqual(db.readAyahsCount(khatmaId: leftover.id), 2)
+        XCTAssertEqual(db.getOrCreateActiveKhatma().id, current.id)
+    }
+
+    func testMergingACompletedKhatmaAboveTheUnfinishedOneStartsTheNext() throws {
+        let source = makeDatabase("leftover-source.sqlite")
+        try insertCompletedKhatma(number: 2, into: source.fileURL)
+        let target = makeDatabase("leftover-target.sqlite")
+        _ = target.getOrCreateActiveKhatma()
+        let url = directory.appendingPathComponent("leftover-export.sqlite")
+        try source.exportDatabase().write(to: url)
+
+        _ = try target.mergeDatabase(from: url)
+
+        XCTAssertEqual(try activeKhatmaNumbers(in: target.fileURL), [1, 3])
+    }
+
+    private func insertCompletedKhatma(number: Int, into url: URL) throws {
+        var handle: OpaquePointer?
+        XCTAssertEqual(sqlite3_open(url.path, &handle), SQLITE_OK)
+        defer { sqlite3_close(handle) }
+        let sql = """
+        INSERT INTO khatmas (id, khatma_number, started_at, completed_at, status, percent_complete)
+        VALUES ('done-\(number)', \(number), '2026-01-01T00:00:00.000Z', '2026-01-02T00:00:00.000Z', 'completed', 100.0);
+        """
+        XCTAssertEqual(sqlite3_exec(handle, sql, nil, nil, nil), SQLITE_OK)
+    }
+
+    private func activeKhatmaNumbers(in url: URL) throws -> [Int] {
+        var handle: OpaquePointer?
+        XCTAssertEqual(sqlite3_open(url.path, &handle), SQLITE_OK)
+        defer { sqlite3_close(handle) }
+        var statement: OpaquePointer?
+        XCTAssertEqual(sqlite3_prepare_v2(handle, "SELECT khatma_number FROM khatmas WHERE status = 'active' ORDER BY 1", -1, &statement, nil), SQLITE_OK)
+        defer { sqlite3_finalize(statement) }
+        var numbers: [Int] = []
+        while sqlite3_step(statement) == SQLITE_ROW { numbers.append(Int(sqlite3_column_int64(statement, 0))) }
+        return numbers
+    }
+
     func testFileURLIsTheOpenedFile() {
         let db = makeDatabase("a.sqlite")
         XCTAssertEqual(db.fileURL.lastPathComponent, "a.sqlite")

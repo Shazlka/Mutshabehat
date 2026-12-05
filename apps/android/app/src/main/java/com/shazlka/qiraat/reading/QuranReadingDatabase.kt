@@ -242,7 +242,8 @@ class QuranReadingDatabase private constructor(
 
     @Synchronized
     override fun getOrCreateActiveKhatma(): KhatmaRecord {
-        val sql = "SELECT id, khatma_number, started_at, completed_at, status, percent_complete FROM khatmas WHERE status = 'active' ORDER BY khatma_number DESC LIMIT 1;"
+        // An unfinished khatma below a finished one is history: it is kept, but never becomes current again.
+        val sql = "SELECT id, khatma_number, started_at, completed_at, status, percent_complete FROM khatmas WHERE status = 'active' AND khatma_number > (SELECT COALESCE(MAX(khatma_number), 0) FROM khatmas WHERE status = 'completed') ORDER BY khatma_number DESC LIMIT 1;"
         db.rawQuery(sql, null).use { cursor ->
             if (cursor.moveToFirst()) {
                 val id = cursor.getString(0)
@@ -1300,12 +1301,7 @@ class QuranReadingDatabase private constructor(
             }
             db.execSQL("UPDATE khatmas SET percent_complete = ? WHERE id = ?;", arrayOf(percent, id))
         }
-        val hasActive = db.rawQuery("SELECT COUNT(*) FROM khatmas WHERE status = 'active';", null).use {
-            it.moveToFirst() && it.getInt(0) > 0
-        }
-        if (!hasActive) {
-            getOrCreateActiveKhatma()
-        }
+        getOrCreateActiveKhatma() // creates the next one when no current khatma is left
     }
 
     private fun isJsonSyncFile(file: File): Boolean {

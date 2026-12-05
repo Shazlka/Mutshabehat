@@ -162,10 +162,10 @@ extension QuranReadingDatabase {
             sqlite3_finalize(copyStmt)
         }
 
-        // 4. Ensure an active Khatma exists locally
+        // 4. Ensure a current Khatma exists locally (an unfinished one below a finished one does not count)
         var activeCount = 0
         var activeCountStmt: OpaquePointer?
-        guard sqlite3_prepare_v2(db, "SELECT COUNT(*) FROM khatmas WHERE status = 'active';", -1, &activeCountStmt, nil) == SQLITE_OK else {
+        guard sqlite3_prepare_v2(db, "SELECT COUNT(*) FROM khatmas WHERE status = 'active' AND khatma_number > (SELECT COALESCE(MAX(khatma_number), 0) FROM khatmas WHERE status = 'completed');", -1, &activeCountStmt, nil) == SQLITE_OK else {
             throw TransferError.mergeFailed(String(cString: sqlite3_errmsg(db)))
         }
         if sqlite3_step(activeCountStmt) == SQLITE_ROW {

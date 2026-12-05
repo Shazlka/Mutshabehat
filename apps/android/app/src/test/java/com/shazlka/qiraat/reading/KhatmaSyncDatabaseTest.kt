@@ -52,6 +52,52 @@ class KhatmaSyncDatabaseTest {
         LocalDate.ofInstant(instant, ZoneId.systemDefault()).format(DateTimeFormatter.ISO_LOCAL_DATE)
 
     @Test
+    fun anUnfinishedKhatmaOlderThanACompletedOneIsNotReopened() {
+        val file = newTempFile("leftover-db")
+        val db = QuranReadingDatabase.open(file).also { openDbs += it }
+        val leftover = db.getOrCreateActiveKhatma()
+        db.recordReadAyahs(leftover.id, listOf(Triple(1, 1, 1), Triple(1, 2, 1)))
+        insertCompletedKhatma(file, 2)
+
+        val current = db.getOrCreateActiveKhatma()
+
+        assertEquals(3, current.khatmaNumber)
+        assertEquals(0, db.readAyahsCount(current.id))
+        assertEquals(2, db.readAyahsCount(leftover.id))
+        assertEquals(current.id, db.getOrCreateActiveKhatma().id)
+    }
+
+    @Test
+    fun mergingACompletedKhatmaAboveTheUnfinishedOneStartsTheNext() {
+        val sourceFile = newTempFile("leftover-source")
+        val source = QuranReadingDatabase.open(sourceFile).also { openDbs += it }
+        insertCompletedKhatma(sourceFile, 2)
+        val targetFile = newTempFile("leftover-target")
+        val target = QuranReadingDatabase.open(targetFile).also { openDbs += it }
+        target.getOrCreateActiveKhatma()
+        val export = newTempFile("leftover-export")
+        source.exportDatabaseFile(export)
+
+        target.mergeDatabase(export)
+
+        SQLiteDatabase.openDatabase(targetFile.path, null, SQLiteDatabase.OPEN_READWRITE).use { raw ->
+            raw.rawQuery("SELECT khatma_number FROM khatmas WHERE status = 'active' ORDER BY 1", null).use { c ->
+                val numbers = buildList { while (c.moveToNext()) add(c.getInt(0)) }
+                assertEquals(listOf(1, 3), numbers)
+            }
+        }
+    }
+
+    private fun insertCompletedKhatma(file: File, number: Int) {
+        SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READWRITE).use { raw ->
+            raw.execSQL(
+                "INSERT INTO khatmas (id, khatma_number, started_at, completed_at, status, percent_complete) " +
+                    "VALUES ('done-$number', $number, '2026-01-01T00:00:00Z', '2026-01-02T00:00:00Z', 'completed', 100.0)",
+            )
+        }
+    }
+
+    @Test
     fun exportDatabaseFileAndMergeDatabaseRoundTrip() {
         val sourceDb = openTempDb("source-db")
         val targetDb = openTempDb("target-db")

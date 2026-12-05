@@ -13,7 +13,8 @@ extension QuranReadingDatabase {
             return KhatmaRecord(khatmaNumber: 1)
         }
 
-        let sql = "SELECT id, khatma_number, started_at, completed_at, status, percent_complete FROM khatmas WHERE status = 'active' ORDER BY khatma_number DESC LIMIT 1;"
+        // An unfinished khatma below a finished one is history: it is kept, but never becomes current again.
+        let sql = "SELECT id, khatma_number, started_at, completed_at, status, percent_complete FROM khatmas WHERE status = 'active' AND khatma_number > (SELECT COALESCE(MAX(khatma_number), 0) FROM khatmas WHERE status = 'completed') ORDER BY khatma_number DESC LIMIT 1;"
         var stmt: OpaquePointer?
         if sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK {
             if sqlite3_step(stmt) == SQLITE_ROW {
@@ -28,7 +29,7 @@ extension QuranReadingDatabase {
         }
         sqlite3_finalize(stmt)
 
-        // No active khatma: create Khatma #1 or Next
+        // No current khatma: create Khatma #1 or Next
         let countSql = "SELECT COALESCE(MAX(khatma_number), 0) FROM khatmas;"
         var nextNumber = 1
         var countStmt: OpaquePointer?
