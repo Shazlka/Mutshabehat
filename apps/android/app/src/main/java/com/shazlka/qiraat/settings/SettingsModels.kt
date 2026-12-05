@@ -2,6 +2,7 @@ package com.shazlka.qiraat.settings
 
 import android.content.SharedPreferences
 import androidx.compose.ui.graphics.Color
+import com.shazlka.qiraat.reader.SurahBannerStyle
 
 enum class AppLanguage(val code: String, val title: String) {
     ARABIC("ar", "العربية"),
@@ -84,6 +85,10 @@ class SettingsPreferences(private val prefs: SharedPreferences) {
     var language: AppLanguage
         get() = AppLanguage.from(prefs.getString(AppLanguage.STORAGE_KEY, AppLanguage.ARABIC.code) ?: AppLanguage.ARABIC.code)
         set(value) = prefs.edit().putString(AppLanguage.STORAGE_KEY, value.code).apply()
+
+    var surahBannerStyle: SurahBannerStyle
+        get() = SurahBannerStyle.from(prefs.getString(SurahBannerStyle.STORAGE_KEY, null))
+        set(value) = prefs.edit().putString(SurahBannerStyle.STORAGE_KEY, value.rawValue).apply()
 
     var keepScreenAwake: Boolean
         get() = prefs.getBoolean(KEEP_SCREEN_AWAKE_KEY, true)

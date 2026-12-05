@@ -99,6 +99,8 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
         private set
     var language: AppLanguage by mutableStateOf(AppLanguage.ARABIC)
         private set
+    var surahBannerStyle: SurahBannerStyle by mutableStateOf(SurahBannerStyle.DEFAULT)
+        private set
     var keepScreenAwake: Boolean by mutableStateOf(true)
         private set
     var autoHideFooter: Boolean by mutableStateOf(false)
@@ -181,6 +183,7 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
         val hiddenUsulCategories: Set<String>,
         val appearance: MushafAppearance,
         val language: AppLanguage,
+        val surahBannerStyle: SurahBannerStyle,
         val keepScreenAwake: Boolean,
         val autoHideFooter: Boolean,
         val initialPage: Int,
@@ -238,6 +241,7 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
                                         hiddenUsulCategories = qiraatPreferences.hiddenCategories,
                                         appearance = settings.appearance,
                                         language = settings.language,
+                                        surahBannerStyle = settings.surahBannerStyle,
                                         keepScreenAwake = settings.keepScreenAwake,
                                         autoHideFooter = settings.autoHideFooter,
                                         initialPage = ReadingPosition(preferences).page,
@@ -343,6 +347,7 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
                 applyVisibility()
                 appearance = loaded.prefs.appearance
                 language = loaded.prefs.language
+                surahBannerStyle = loaded.prefs.surahBannerStyle
                 keepScreenAwake = loaded.prefs.keepScreenAwake
                 autoHideFooter = loaded.prefs.autoHideFooter
 
@@ -535,6 +540,11 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
     fun updateLanguage(newLanguage: AppLanguage) {
         language = newLanguage
         settingsPreferences.language = newLanguage
+    }
+
+    fun updateSurahBannerStyle(newStyle: SurahBannerStyle) {
+        surahBannerStyle = newStyle
+        settingsPreferences.surahBannerStyle = newStyle
     }
 
     fun updateKeepScreenAwake(awake: Boolean) {

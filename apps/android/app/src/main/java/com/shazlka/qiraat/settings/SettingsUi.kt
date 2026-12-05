@@ -3,9 +3,11 @@ package com.shazlka.qiraat.settings
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.IconButton
 import com.shazlka.qiraat.BuildConfig
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -66,9 +68,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import com.shazlka.qiraat.backup.BackupSettingsScreen
 import com.shazlka.qiraat.cloud.CloudAccountScreen
 import com.shazlka.qiraat.cloud.CloudAccountSettingsItem
@@ -77,6 +81,9 @@ import com.shazlka.qiraat.core.UsulCategory
 import com.shazlka.qiraat.memorization.MemorizationHistoryScreen
 import com.shazlka.qiraat.reader.QiraatPickerDialog
 import com.shazlka.qiraat.reader.ReaderViewModel
+import com.shazlka.qiraat.reader.SurahBannerPreviewView
+import com.shazlka.qiraat.reader.SurahBannerRenderer
+import com.shazlka.qiraat.reader.SurahBannerStyle
 import com.shazlka.qiraat.reading.BookmarksScreen
 import com.shazlka.qiraat.reading.KhatmaStatsScreen
 import com.shazlka.qiraat.reading.KhatmaSyncScreen
@@ -89,6 +96,7 @@ private enum class SettingsSubScreen {
     MEMORIZATION_HISTORY,
     BACKUP,
     CLOUD_ACCOUNT,
+    SURAH_BANNER,
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -152,6 +160,14 @@ fun SettingsScreen(
         }
         SettingsSubScreen.CLOUD_ACCOUNT -> {
             CloudAccountScreen(model) { subScreen = SettingsSubScreen.NONE }
+            return
+        }
+        SettingsSubScreen.SURAH_BANNER -> {
+            SurahBannerSettingsScreen(
+                current = model.surahBannerStyle,
+                onSelect = model::updateSurahBannerStyle,
+                onBack = { subScreen = SettingsSubScreen.NONE },
+            )
             return
         }
         SettingsSubScreen.NONE -> Unit
@@ -405,6 +421,15 @@ fun SettingsScreen(
                         )
                         SettingsRowDivider()
                         SettingsNavRow(
+                            title = "شكل ترويسة السورة",
+                            subtitle = model.surahBannerStyle.titleAr,
+                            icon = Icons.Default.AutoStories,
+                            iconColor = Color(0xFF8A6212),
+                            badgeColor = Color(0xFFFFF4D8),
+                            onClick = { subScreen = SettingsSubScreen.SURAH_BANNER },
+                        )
+                        SettingsRowDivider()
+                        SettingsNavRow(
                             title = "لغة التطبيق",
                             subtitle = model.language.title,
                             icon = Icons.Default.Translate,
@@ -529,6 +554,82 @@ fun SettingsScreen(
             },
             onDismiss = { showUsulCategoriesDialog = false },
         )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SurahBannerSettingsScreen(
+    current: SurahBannerStyle,
+    onSelect: (SurahBannerStyle) -> Unit,
+    onBack: () -> Unit,
+) {
+    BackHandler(onBack = onBack)
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("شكل ترويسة السورة", fontWeight = FontWeight.Bold) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "عودة للإعدادات",
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
+            )
+        },
+    ) { padding ->
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            items(SurahBannerStyle.entries.size) { index ->
+                val option = SurahBannerStyle.entries[index]
+                ElevatedCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .selectable(selected = current == option, role = Role.RadioButton) { onSelect(option) },
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surface),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = option.titleAr,
+                                modifier = Modifier.weight(1f),
+                                fontWeight = if (current == option) FontWeight.Bold else FontWeight.Medium,
+                            )
+                            if (current == option) {
+                                Icon(
+                                    imageVector = Icons.Default.Check,
+                                    contentDescription = "محدد",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        }
+                        AndroidView(
+                            factory = { context -> SurahBannerPreviewView(context) },
+                            update = { it.style = option },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .aspectRatio(SurahBannerRenderer.PREVIEW_ASPECT),
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 

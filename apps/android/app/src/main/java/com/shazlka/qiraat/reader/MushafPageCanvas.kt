@@ -1,8 +1,7 @@
 package com.shazlka.qiraat.reader
 
 import android.content.Context
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
+import android.content.SharedPreferences
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -44,9 +43,32 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 class MushafPageCanvas(context: Context) : View(context) {
+    private val readerSettings = context.applicationContext.getSharedPreferences("reader_settings", Context.MODE_PRIVATE)
+    private var surahBannerStyle = SurahBannerStyle.from(readerSettings.getString(SurahBannerStyle.STORAGE_KEY, null))
+    private val bannerStyleListener = SharedPreferences.OnSharedPreferenceChangeListener { preferences, key ->
+        if (key == SurahBannerStyle.STORAGE_KEY) {
+            surahBannerStyle = SurahBannerStyle.from(preferences.getString(key, null))
+            postInvalidateOnAnimation()
+        }
+    }
+
     init {
         setLayerType(LAYER_TYPE_SOFTWARE, null)
     }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        surahBannerStyle = SurahBannerStyle.from(readerSettings.getString(SurahBannerStyle.STORAGE_KEY, null))
+        readerSettings.registerOnSharedPreferenceChangeListener(bannerStyleListener)
+        // Decode the chosen banner ahead of the first page that has a surah header.
+        SurahBannerBitmapCache.request(context, surahBannerStyle.art?.asset ?: SurahBannerBitmapCache.CLASSIC_ASSET, this)
+    }
+
+    override fun onDetachedFromWindow() {
+        readerSettings.unregisterOnSharedPreferenceChangeListener(bannerStyleListener)
+        super.onDetachedFromWindow()
+    }
+
     var page: MushafPage? = null
         set(value) { field = value; invalidate() }
     var fontStore: QcfFontStore? = null
@@ -323,12 +345,6 @@ class MushafPageCanvas(context: Context) : View(context) {
         return null
     }
 
-    private class BannerParts(
-        val leftWing: Bitmap,
-        val rightWing: Bitmap,
-        val midLine: Bitmap,
-    )
-
     internal data class BannerSliceBounds(
         val wingWidth: Int,
         val rightWingStart: Int,
@@ -341,17 +357,8 @@ class MushafPageCanvas(context: Context) : View(context) {
         private val assetLock = Any()
 
         @Volatile
-        private var cachedBannerParts: BannerParts? = null
-
-        @Volatile
-        private var bannerLoadStarted: Boolean = false
-
-        private var bannerLoadAttempts: Int = 0
-
-        @Volatile
         private var uthmanicLoadStarted: Boolean = false
 
-        private val pendingBannerViews = mutableListOf<WeakReference<View>>()
         private val pendingUthmanicViews = mutableListOf<WeakReference<View>>()
 
         internal val canonicalSurahTitles: Map<Int, String> = mapOf(
@@ -504,53 +511,6 @@ class MushafPageCanvas(context: Context) : View(context) {
             }
         }
 
-        private fun getBannerParts(context: Context, view: View): BannerParts? {
-            cachedBannerParts?.let { return it }
-            val shouldStart = synchronized(assetLock) {
-                cachedBannerParts?.let { return it }
-                pendingBannerViews.removeAll { it.get() == null }
-                fun enqueueOnce() {
-                    if (pendingBannerViews.none { it.get() === view }) pendingBannerViews.add(WeakReference(view))
-                }
-                if (bannerLoadStarted) {
-                    enqueueOnce()
-                    false
-                } else if (bannerLoadAttempts >= 2) {
-                    false
-                } else {
-                    bannerLoadStarted = true
-                    bannerLoadAttempts++
-                    enqueueOnce()
-                    true
-                }
-            }
-            if (shouldStart) {
-                val appContext = context.applicationContext
-                ioScope.launch {
-                    val loaded = runCatching {
-                        appContext.assets.open("SurahBannerTemplate.png").use { stream ->
-                            val bmp = BitmapFactory.decodeStream(stream) ?: return@use null
-                            val bounds = computeBannerSliceBounds(bmp.width, bmp.height) ?: return@use null
-                            val leftWing = Bitmap.createBitmap(bmp, 0, 0, bounds.wingWidth, bmp.height)
-                            val rightWing = Bitmap.createBitmap(bmp, bounds.rightWingStart, 0, bounds.wingWidth, bmp.height)
-                            val midLine = Bitmap.createBitmap(bmp, bounds.midX, 0, bounds.midWidth, bmp.height)
-                            BannerParts(leftWing, rightWing, midLine)
-                        }
-                    }.getOrNull()
-                    val viewsToNotify = synchronized(assetLock) {
-                        cachedBannerParts = loaded
-                        bannerLoadStarted = false
-                        val snapshot = pendingBannerViews.mapNotNull { it.get() }.distinctBy { System.identityHashCode(it) }
-                        pendingBannerViews.clear()
-                        snapshot
-                    }
-                    // A failed first attempt invalidates once so drawing can trigger the one retry.
-                    viewsToNotify.forEach { it.postInvalidate() }
-                }
-            }
-            return cachedBannerParts
-        }
-
         private fun requestUthmanicTypefaceAsync(context: Context, view: View) {
             val shouldStart = synchronized(assetLock) {
                 if (QcfFontStore.cachedUthmanicHafsTypeface() != null) return
@@ -606,7 +566,29 @@ class MushafPageCanvas(context: Context) : View(context) {
         markPaint.color = paperColor
         canvas.drawRect(frame, markPaint)
 
-        val parts = getBannerParts(context, this)
+        val art = surahBannerStyle.art
+        if (art != null) {
+            val prefix = "سُورَةُ "
+            val drawn = SurahBannerRenderer.draw(
+                canvas = canvas,
+                view = this,
+                art = art,
+                frame = frame,
+                title = formatSurahBannerTitle(surah, surahNames, useCanonical = true),
+                prefixLength = prefix.length,
+                surahNumber = surah,
+                ayahCount = surahAyahCounts[surah] ?: 0,
+                typeface = getUthmanicTypeface(),
+            )
+            if (drawn) return
+            if (!SurahBannerBitmapCache.gaveUp(art.asset)) {
+                drawFallbackSurahHeader(canvas, surah, frame, fontSize, strokeColor, inkColor, paperColor)
+                return
+            }
+            // As iOS: a banner whose pieces cannot be loaded gives way to the classic one.
+        }
+
+        val parts = SurahBannerBitmapCache.request(context, SurahBannerBitmapCache.CLASSIC_ASSET, this)
         if (parts != null) {
             val wingWidth = frame.height() * 3.0f
             val leftWingRect = RectF(frame.left, frame.top, frame.left + wingWidth, frame.bottom)
@@ -616,10 +598,10 @@ class MushafPageCanvas(context: Context) : View(context) {
             val tintPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
                 colorFilter = PorterDuffColorFilter(strokeColor, PorterDuff.Mode.SRC_IN)
             }
-            canvas.drawBitmap(parts.leftWing, null, leftWingRect, tintPaint)
-            canvas.drawBitmap(parts.rightWing, null, rightWingRect, tintPaint)
+            canvas.drawBitmap(parts.left, null, leftWingRect, tintPaint)
+            canvas.drawBitmap(parts.right, null, rightWingRect, tintPaint)
             if (midRect.width() > 0f) {
-                canvas.drawBitmap(parts.midLine, null, midRect, tintPaint)
+                canvas.drawBitmap(parts.middle, null, midRect, tintPaint)
             }
 
             val rightOvalCenterX = frame.right - frame.height() * 1.9833333f
