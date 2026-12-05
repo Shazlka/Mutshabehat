@@ -1,3 +1,12 @@
+## 2026-12-05 — Android: memorization undo and backup keep everything; build 0.4.13-parity (14)
+
+- Undo now gives back the whole old row (review counts, dates, errors, learning mark), not only status and strength. History is written in the same JSON shape iOS uses; short entries written by earlier Android builds restore status and strength and leave the rest of the row alone.
+- The memorization export now carries goals, the current memorization position, all stored settings values, every batch (no 1000 limit) and each change with its before and after rows. Dates always have milliseconds, which iOS requires.
+- Import restores goals and the current position, still reads older Android files, and undoing an import now gives back the rows that were there (before, it deleted them).
+- Unchanged: Android import still does not bring over the history list, and «replace» does not delete items missing from the file.
+- Files: `memorization/MemorizationJson.kt` (new), `MemorizationDatabase.kt`, `MemorizationStore.kt`, `MemorizationAnalytics.kt`, `backup/BackupService.kt`. No database schema change.
+- Verified: 7 new tests (6 failed before the fix), all 251 unit tests; an Android export decoded with the iOS decoder. Done by Claude.
+
 ## 2026-12-05 — Android: surah name back in the page header; build 0.4.12-parity (13)
 
 - On the Galaxy A24 (384 dp) the surah name in the header had no room and did not show (in builds 11 and 12). Juz/hizb now stack on phone widths, gaps and the bookmark button are narrower, and a long title uses two lines (`reader/ReaderHeaderLayout.kt`, `reader/ReaderHeader.kt`). Khatma percent stays.

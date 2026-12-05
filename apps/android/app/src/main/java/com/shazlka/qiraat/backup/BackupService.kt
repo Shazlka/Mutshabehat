@@ -29,13 +29,8 @@ class BackupService(
 
     fun buildCurrentMemorizationExport(): MemorizationExport {
         val records = memorizationStore.allRecords.values.toList()
-        val batches = memorizationStore.database.batches(1000, 0)
+        val batches = memorizationStore.database.batches(Int.MAX_VALUE, 0).asReversed()
         val events = batches.flatMap { memorizationStore.database.events(it.id) }
-        val metaMap = buildMap {
-            memorizationStore.database.meta("schema_version")?.let { put("schema_version", it) }
-            memorizationStore.database.meta("milestones_seen")?.let { put("milestones_seen", it) }
-            memorizationStore.database.meta("quran_completed_at")?.let { put("quran_completed_at", it) }
-        }
 
         return MemorizationExport(
             formatVersion = 1,
@@ -44,8 +39,8 @@ class BackupService(
             records = records,
             batches = batches,
             events = events,
-            goals = emptyList(),
-            meta = metaMap,
+            goals = memorizationStore.goals,
+            meta = memorizationStore.database.allMeta(),
         )
     }
 
@@ -57,35 +52,18 @@ class BackupService(
     fun serializeExport(export: MemorizationExport): String {
         val json = JSONObject()
         json.put("formatVersion", export.formatVersion)
-        json.put("exportedAt", export.exportedAt.toString())
+        json.put("exportedAt", MemorizationJson.date(export.exportedAt))
         json.put("deviceID", export.deviceID)
 
         val recordsArr = JSONArray()
-        for (r in export.records) {
-            val rObj = JSONObject()
-            rObj.put("surah", r.surah)
-            rObj.put("ayah", r.ayah)
-            rObj.put("status", r.status.rawValue)
-            rObj.put("reviewStrength", r.reviewStrength.rawValue)
-            rObj.put("isCurrentlyLearning", r.isCurrentlyLearning)
-            rObj.put("firstMemorizedAt", r.firstMemorizedAt?.toString())
-            rObj.put("lastStatusChangedAt", r.lastStatusChangedAt?.toString())
-            rObj.put("lastReviewedAt", r.lastReviewedAt?.toString())
-            rObj.put("nextReviewAt", r.nextReviewAt?.toString())
-            rObj.put("reviewCount", r.reviewCount)
-            rObj.put("successfulReviewCount", r.successfulReviewCount)
-            rObj.put("consecutiveSuccessfulReviews", r.consecutiveSuccessfulReviews)
-            rObj.put("errorCount", r.errorCount)
-            rObj.put("updatedAt", r.updatedAt.toString())
-            recordsArr.put(rObj)
-        }
+        for (r in export.records) recordsArr.put(MemorizationJson.record(r))
         json.put("records", recordsArr)
 
         val batchesArr = JSONArray()
         for (b in export.batches) {
             val bObj = JSONObject()
             bObj.put("id", b.id.toString())
-            bObj.put("createdAt", b.createdAt.toString())
+            bObj.put("createdAt", MemorizationJson.date(b.createdAt))
             bObj.put("kind", b.kind.value)
             bObj.put("label", b.label)
             bObj.put("scopeJSON", b.scopeJSON)
@@ -93,7 +71,7 @@ class BackupService(
             bObj.put("deviceID", b.deviceID)
             bObj.put("countsForStreak", b.countsForStreak)
             bObj.put("gainAyahs", b.gainAyahs)
-            bObj.put("undoneAt", b.undoneAt?.toString())
+            bObj.put("undoneAt", b.undoneAt?.let(MemorizationJson::date))
             bObj.put("undoesBatchID", b.undoesBatchID?.toString())
             batchesArr.put(bObj)
         }
@@ -105,7 +83,9 @@ class BackupService(
             eObj.put("batchID", e.batchID.toString())
             eObj.put("surah", e.surah)
             eObj.put("ayah", e.ayah)
-            eObj.put("at", e.at.toString())
+            eObj.put("at", MemorizationJson.date(e.at))
+            eObj.put("before", e.before?.let(MemorizationJson::record))
+            eObj.put("after", MemorizationJson.record(e.after))
             eventsArr.put(eObj)
         }
         json.put("events", eventsArr)
@@ -115,7 +95,9 @@ class BackupService(
             metaObj.put(k, v)
         }
         json.put("meta", metaObj)
-        json.put("goals", JSONArray())
+        val goalsArr = JSONArray()
+        for (goal in export.goals) goalsArr.put(MemorizationGoalCodec.encode(goal))
+        json.put("goals", goalsArr)
 
         return json.toString(2)
     }
@@ -199,8 +181,11 @@ class BackupService(
                 val surah = obj.getInt("surah")
                 val ayah = obj.getInt("ayah")
                 val at = parseInstant(obj.getString("at")) ?: Instant.now()
-                val blank = AyahMemorizationRecord.blank(AyahKey(surah, ayah), at)
-                eventsList.add(ChangeEvent(bid, surah, ayah, at, null, blank))
+                // Backup files from older Android builds list events without their rows.
+                val before = obj.optJSONObject("before")?.let { MemorizationJson.parseRecord(it) }
+                val after = obj.optJSONObject("after")?.let { MemorizationJson.parseRecord(it) }
+                    ?: AyahMemorizationRecord.blank(AyahKey(surah, ayah), at)
+                eventsList.add(ChangeEvent(bid, surah, ayah, at, before, after))
             }
         }
 
@@ -212,6 +197,11 @@ class BackupService(
             }
         }
 
+        val goalsArr = root.optJSONArray("goals")
+        val goalsList = if (goalsArr == null) emptyList() else {
+            (0 until goalsArr.length()).mapNotNull { MemorizationGoalCodec.decode(goalsArr.getJSONObject(it).toString()) }
+        }
+
         return MemorizationExport(
             formatVersion = formatVersion,
             exportedAt = exportedAt,
@@ -219,7 +209,7 @@ class BackupService(
             records = recordsList,
             batches = batchesList,
             events = eventsList,
-            goals = emptyList(),
+            goals = goalsList,
             meta = metaMap,
         )
     }
@@ -238,11 +228,15 @@ class BackupService(
             label = if (mode == MemorizationRestoreMode.MERGE) "دمج استيراد الحفظ" else "استبدال الحفظ",
             scopeJSON = "{\"type\":\"import\"}",
             selectionCount = finalExport.records.size,
-            changes = finalExport.records.map { AyahChange(it.key, null, it) },
+            changes = finalExport.records.map { AyahChange(it.key, memorizationStore.record(it.key), it) },
             countsForStreak = false,
             gainAyahs = 0,
         )
-        memorizationStore.apply(plan)
+        // This phone keeps its own identity and database version.
+        val meta = finalExport.meta - "device_id" - "schema_version"
+        val restoresSettings = finalExport.goals.isNotEmpty() || meta.isNotEmpty()
+        if (restoresSettings) memorizationStore.restoreGoalsAndMeta(finalExport.goals, meta)
+        if (plan.changes.isNotEmpty() || !restoresSettings) memorizationStore.apply(plan)
     }
 
     fun buildBackupManifest(folder: File): BackupManifest {

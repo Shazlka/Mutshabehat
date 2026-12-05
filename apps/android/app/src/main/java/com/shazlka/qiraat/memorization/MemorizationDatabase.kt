@@ -39,6 +39,9 @@ interface MemorizationStoreDatabase : Closeable {
     fun qualifyingDays(): Set<LocalDate>
     fun meta(key: String): String?
     fun setMeta(key: String, value: String)
+    fun allMeta(): Map<String, String>
+    /** Adds or updates these goals and meta values together; nothing is deleted. */
+    fun restoreGoalsAndMeta(goals: List<GoalDefinition>, meta: Map<String, String>)
     val deviceID: String
     fun exportDatabase(): ByteArray
     fun importDatabase(bytes: ByteArray)
@@ -164,6 +167,25 @@ class SQLiteMemorizationDatabase private constructor(
             ON CONFLICT(key) DO UPDATE SET value = excluded.value;
         """
         db.execSQL(sql, arrayOf(key, value))
+    }
+
+    @Synchronized
+    override fun allMeta(): Map<String, String> =
+        db.rawQuery("SELECT key, value FROM memorization_meta;", null).use { cursor ->
+            buildMap { while (cursor.moveToNext()) put(cursor.getString(0), cursor.getString(1)) }
+        }
+
+    @Synchronized
+    override fun restoreGoalsAndMeta(goals: List<GoalDefinition>, meta: Map<String, String>) {
+        inTransaction {
+            for (goal in goals) {
+                db.execSQL(
+                    "INSERT INTO memorization_goals (id, json) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET json = excluded.json;",
+                    arrayOf(goal.id.toString().uppercase(), MemorizationGoalCodec.encode(goal).toString()),
+                )
+            }
+            for ((key, value) in meta) setMeta(key, value)
+        }
     }
 
     @Synchronized
@@ -333,14 +355,10 @@ class SQLiteMemorizationDatabase private constructor(
             put("new_status", after.status.rawValue)
             put("old_strength", before?.reviewStrength?.rawValue)
             put("new_strength", after.reviewStrength.rawValue)
-            put("before_json", before?.let { serializeRecord(it) })
-            put("after_json", serializeRecord(after))
+            put("before_json", before?.let { MemorizationJson.record(it).toString() })
+            put("after_json", MemorizationJson.record(after).toString())
         }
         db.insertOrThrow("memorization_events", null, values)
-    }
-
-    private fun serializeRecord(record: AyahMemorizationRecord): String {
-        return "{\"ayah\":${record.ayah},\"status\":${record.status.rawValue},\"surah\":${record.surah}}"
     }
 
     @Synchronized
@@ -354,7 +372,7 @@ class SQLiteMemorizationDatabase private constructor(
             throw MemorizationException.HasNewerChanges(conflicts)
         }
 
-        val originalEvents = events(batchID)
+        val originalEvents = storedEvents(batchID)
         if (originalEvents.size != original.ayahCount) {
             throw MemorizationException.WriteFailed("بيانات التراجع ناقصة")
         }
@@ -376,14 +394,21 @@ class SQLiteMemorizationDatabase private constructor(
 
         inTransaction {
             insertBatch(undoBatch)
-            for (event in originalEvents) {
-                if (event.before == null) {
+            val records = loadRecords()
+            for ((event, wholeBefore) in originalEvents) {
+                val current = records[event.key]
+                val old = event.before
+                if (old == null) {
                     db.delete("memorization_ayahs", "surah = ? AND ayah = ?", arrayOf(event.surah.toString(), event.ayah.toString()))
                     val blank = AyahMemorizationRecord.blank(event.key, normalizedNow)
-                    insertEvent(undoBatch.id, event.key, normalizedNow, event.after, blank)
+                    insertEvent(undoBatch.id, event.key, normalizedNow, current ?: event.after, blank)
                 } else {
-                    upsertRow(event.before)
-                    insertEvent(undoBatch.id, event.key, normalizedNow, event.after, event.before)
+                    // A short history entry knows only status and strength: keep the rest of the row.
+                    val restored = if (wholeBefore || current == null) old else current.copy(
+                        status = old.status, reviewStrength = old.reviewStrength, updatedAt = normalizedNow,
+                    )
+                    upsertRow(restored)
+                    insertEvent(undoBatch.id, event.key, normalizedNow, current ?: event.after, restored)
                 }
             }
             val updateSql = "UPDATE memorization_batches SET undone_at = ? WHERE id = ?;"
@@ -429,49 +454,28 @@ class SQLiteMemorizationDatabase private constructor(
     }
 
     @Synchronized
-    override fun events(batchID: UUID): List<ChangeEvent> {
-        val sql = """
-            SELECT e.batch_id, e.surah, e.ayah, e.at,
-                   a.status, a.review_strength, a.is_learning, a.first_memorized_at, a.last_status_changed_at,
-                   a.last_reviewed_at, a.next_review_at, a.review_count, a.successful_review_count,
-                   a.consecutive_successful_reviews, a.error_count, a.updated_at
-            FROM memorization_events e
-            LEFT JOIN memorization_ayahs a ON a.surah = e.surah AND a.ayah = e.ayah
-            WHERE e.batch_id = ?
-            ORDER BY e.id ASC;
-        """
-        val rawSql = "SELECT batch_id, surah, ayah, at, old_status, new_status, old_strength, new_strength FROM memorization_events WHERE batch_id = ? ORDER BY id ASC;"
-        return db.rawQuery(rawSql, arrayOf(batchID.toString())).use { cursor ->
+    override fun events(batchID: UUID): List<ChangeEvent> = storedEvents(batchID).map { it.first }
+
+    /** Each event with whether its old row was stored whole. */
+    private fun storedEvents(batchID: UUID): List<Pair<ChangeEvent, Boolean>> {
+        val sql = "SELECT batch_id, surah, ayah, at, old_status, new_status, old_strength, new_strength, before_json, after_json " +
+            "FROM memorization_events WHERE batch_id = ? ORDER BY id ASC;"
+        return db.rawQuery(sql, arrayOf(batchID.toString())).use { cursor ->
             buildList {
                 while (cursor.moveToNext()) {
-                    val bid = UUID.fromString(cursor.getString(0))
-                    val surah = cursor.getInt(1)
-                    val ayah = cursor.getInt(2)
+                    val key = AyahKey(cursor.getInt(1), cursor.getInt(2))
                     val at = Instant.ofEpochMilli(cursor.getLong(3))
-                    val oldStatus = if (!cursor.isNull(4)) MemorizationStatus.from(cursor.getInt(4)) else null
-                    val newStatus = MemorizationStatus.from(cursor.getInt(5))
-                    val oldStrength = if (!cursor.isNull(6)) ReviewStrength.from(cursor.getInt(6)) else null
-                    val newStrength = ReviewStrength.from(cursor.getInt(7))
-
-                    val before = oldStatus?.let {
-                        AyahMemorizationRecord(
-                            surah = surah,
-                            ayah = ayah,
-                            status = it,
-                            reviewStrength = oldStrength ?: ReviewStrength.NOT_REVIEWED,
-                            isCurrentlyLearning = false,
-                            updatedAt = at,
-                        )
-                    }
-                    val after = AyahMemorizationRecord(
-                        surah = surah,
-                        ayah = ayah,
-                        status = newStatus,
-                        reviewStrength = newStrength,
-                        isCurrentlyLearning = false,
-                        updatedAt = at,
+                    fun short(status: Int, strength: ReviewStrength) = AyahMemorizationRecord.blank(key, at)
+                        .copy(status = MemorizationStatus.from(status), reviewStrength = strength)
+                    val storedBefore = MemorizationJson.parseRecord(cursor.getString(8))
+                    val before = storedBefore ?: if (cursor.isNull(4)) null else short(
+                        cursor.getInt(4),
+                        if (cursor.isNull(6)) ReviewStrength.NOT_REVIEWED else ReviewStrength.from(cursor.getInt(6)),
                     )
-                    add(ChangeEvent(bid, surah, ayah, at, before, after))
+                    val after = MemorizationJson.parseRecord(cursor.getString(9))
+                        ?: short(cursor.getInt(5), ReviewStrength.from(cursor.getInt(7)))
+                    val event = ChangeEvent(UUID.fromString(cursor.getString(0)), key.surah, key.ayah, at, before, after)
+                    add(event to (storedBefore != null))
                 }
             }
         }

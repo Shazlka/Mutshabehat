@@ -200,6 +200,13 @@ class MemorizationStore(
         onDataChanged?.invoke()
     }
 
+    @Synchronized
+    fun restoreGoalsAndMeta(goals: List<GoalDefinition>, meta: Map<String, String>) {
+        database.restoreGoalsAndMeta(goals, meta)
+        version++
+        onDataChanged?.invoke()
+    }
+
     fun reloadFromDatabase() {
         records.clear()
         records.putAll(database.loadRecords())
@@ -232,7 +239,7 @@ class MemorizationStore(
     private fun recordCompletionIfNeeded(after: MemorizationSnapshot, now: Instant) {
         if (after.totalAyahs > 0 && (after.counts[MemorizationStatus.MASTERED] ?: 0) == after.totalAyahs) {
             if (database.meta(QURAN_COMPLETED_KEY) == null) {
-                database.setMeta(QURAN_COMPLETED_KEY, now.toString())
+                database.setMeta(QURAN_COMPLETED_KEY, MemorizationJson.date(now))
             }
         }
     }

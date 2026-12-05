@@ -298,8 +298,22 @@ object MemorizationGoalEngine {
     }
 }
 
-/** Decodes the JSON iOS stores in `memorization_goals`, e.g. `{"kind":{"completeJuz":{"_0":30}},…}`. */
+/** Reads and writes the JSON iOS stores in `memorization_goals`, e.g. `{"kind":{"completeJuz":{"_0":30}},…}`. */
 object MemorizationGoalCodec {
+    fun encode(goal: GoalDefinition): JSONObject {
+        val (name, value) = when (val kind = goal.kind) {
+            is GoalKind.AyatPerDay -> "ayatPerDay" to kind.count
+            is GoalKind.PageEquivalentsPerWeek -> "pageEquivalentsPerWeek" to kind.pages
+            is GoalKind.CompleteSurah -> "completeSurah" to kind.surah
+            is GoalKind.CompleteJuz -> "completeJuz" to kind.juz
+            is GoalKind.CompleteQuranBy -> "completeQuranBy" to MemorizationJson.date(kind.date)
+        }
+        return JSONObject()
+            .put("id", goal.id.toString().uppercase())
+            .put("kind", JSONObject().put(name, JSONObject().put("_0", value)))
+            .put("createdAt", MemorizationJson.date(goal.createdAt))
+    }
+
     fun decode(json: String): GoalDefinition? = runCatching {
         val root = JSONObject(json)
         val kind = root.getJSONObject("kind")
