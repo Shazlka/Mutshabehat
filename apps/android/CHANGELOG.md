@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-12-05 — Android: parity tasks 3, 5, 8, 9, 10, 11 (and 4, 6); build 0.4.10-parity (11)
+
+- Header: iPhone's adaptive layout, no clipping on three-surah pages (task 3; Codex, finished by Claude).
+- Surah banners: five styles with a picker; the default is now «royal» (navy) as on iPhone, classic is still selectable (task 5; Claude agent).
+- Mutashabihat: list, detail and editor like iPhone; save needs only a title; delete asks first (task 11; Claude agent).
+- Memorization screens like iPhone. The update sheet no longer preselects متقن; an unchanged update says so; tapping a surah or suggestion opens its detail or review (task 10; Claude agent).
+- Settings in iPhone order with sub-screens; Android-only rows kept in an «Android» section; old row subtitles removed (task 8; Claude agent).
+- Bookmarks sheet (filters, search, swipe to delete), index filters, one statistics screen. The surah done and bookmark remove buttons are now swipe or long-press; the footer bookmark button opens the bookmarks list (task 9; Claude agent).
+- Gestures and page turn: see the entry below (tasks 4 and 6; Claude agent).
+- Known gaps: the add-session dialog has no date, from-memory or surah pickers; at 360 dp with 2.0 font scale a three-surah header title is very small.
+- Not in this build: shared bottom sheet and accessibility pass (tasks 7 and 12, in progress).
+- Installed on the Galaxy A24 as an update (first install date unchanged); backup first at `~/Backups/qiraat-samsung-20261205-0915-pre-v11`. 227 unit tests pass, release signed and not debuggable. After testing, every backed-up row is still present and no crash was logged. The test run itself added 13 read ayat (الدخان 22–34, page 497): the reader counted them while the page was open during screenshots.
+
 ## 2026-12-05 — Android: reader gestures and page turn like iOS (parity tasks 6 and 4)
 
 - Tap on a marked word opens its Qiraat card; elsewhere it still shows or hides the footer.
