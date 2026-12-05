@@ -10,7 +10,6 @@ import android.graphics.PorterDuff
 import android.graphics.PorterDuffColorFilter
 import android.graphics.RectF
 import android.graphics.Typeface
-import android.view.GestureDetector
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
@@ -37,7 +36,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import java.lang.ref.WeakReference
-import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -66,6 +64,8 @@ class MushafPageCanvas(context: Context) : View(context) {
 
     override fun onDetachedFromWindow() {
         readerSettings.unregisterOnSharedPreferenceChangeListener(bannerStyleListener)
+        // A page turn can take the page away mid-hold without an end of the touch being reported.
+        cancelPress()
         super.onDetachedFromWindow()
     }
 
@@ -94,36 +94,67 @@ class MushafPageCanvas(context: Context) : View(context) {
     var ayahStatuses: Map<AyahKey, MemorizationStatus> = emptyMap()
         set(value) { field = value; invalidate() }
     var onWordTap: ((com.shazlka.qiraat.core.MushafWord) -> Unit)? = null
-    var onWordLongPress: ((com.shazlka.qiraat.core.MushafWord) -> Unit)? = null
     var onPageTap: (() -> Unit)? = null
+    /** A hold on an ayah, or the lift of a hold that stayed on its marked word. */
+    var onAyahOptions: ((AyahKey) -> Unit)? = null
+    /** The marked word under a held finger and its frame in window pixels; null ends the peek. */
+    var onPeek: ((com.shazlka.qiraat.core.MushafWord?, RectF?) -> Unit)? = null
+    /** Replaces the layout hit test in tests. */
+    internal var hitTestOverride: ((Float, Float) -> PressHit)? = null
 
     private var currentLayout: PageLayout? = null
     private val markPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
-    private var touchStartX = 0f
-    private var touchStartY = 0f
-    private var isDragging = false
-    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
+    private val press = PagePressMachine(ViewConfiguration.get(context).scaledTouchSlop.toFloat())
+    private val longPressTimer = Runnable { perform(press.longPress()) }
 
-    private val gestures = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
-        override fun onDown(e: MotionEvent): Boolean = true
-        override fun onSingleTapUp(e: MotionEvent): Boolean {
-            val word = currentLayout?.wordAt(Point(e.x, e.y))
-            if (word != null && onWordTap != null) {
-                onWordTap?.invoke(word)
-            } else {
-                onPageTap?.invoke()
-            }
-            return true
-        }
-        override fun onLongPress(e: MotionEvent) {
-            if (!isDragging) {
-                currentLayout?.wordAt(Point(e.x, e.y))?.let { word ->
-                    performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                    onWordLongPress?.invoke(word)
+    private fun isMarked(word: com.shazlka.qiraat.core.MushafWord): Boolean =
+        qiraatEnabled && qiraatMarks?.let {
+            it.wordMarks(word, qiraatFilter) != null &&
+                it.selection(word.ayahKey.surah, word.ayahKey.ayah, word.indexInAyah, qiraatFilter) != null
+        } == true
+
+    private fun hitAt(x: Float, y: Float): PressHit {
+        hitTestOverride?.let { return it(x, y) }
+        val layout = currentLayout ?: return PressHit()
+        return PressHit(PageHitTest.markedWord(layout, x, y, ::isMarked), PageHitTest.ayahKey(layout, x, y))
+    }
+
+    private fun cancelPress() {
+        removeCallbacks(longPressTimer)
+        perform(press.cancel())
+    }
+
+    private fun perform(effects: List<PressEffect>) {
+        effects.forEach { effect ->
+            when (effect) {
+                is PressEffect.Tap -> {
+                    val word = effect.hit.marked
+                    if (word != null && onWordTap != null) {
+                        performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                        onWordTap?.invoke(word)
+                    } else {
+                        onPageTap?.invoke()
+                    }
                 }
+                PressEffect.ReleaseToPager -> {
+                    removeCallbacks(longPressTimer)
+                    parent?.requestDisallowInterceptTouchEvent(false)
+                }
+                PressEffect.PressHaptic -> performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                PressEffect.SelectionHaptic -> performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                is PressEffect.ShowPeek -> {
+                    val frame = currentLayout?.let { PageHitTest.frameOf(it, effect.word.id) }
+                    val origin = IntArray(2).also(::getLocationInWindow)
+                    val inWindow = frame?.let {
+                        RectF(it.left + origin[0], it.top + origin[1], it.right + origin[0], it.bottom + origin[1])
+                    } ?: RectF()
+                    onPeek?.invoke(effect.word, inWindow)
+                }
+                PressEffect.HidePeek -> onPeek?.invoke(null, null)
+                is PressEffect.OpenAyah -> onAyahOptions?.invoke(effect.ayah)
             }
         }
-    })
+    }
 
     private val glyphPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
         color = Color.rgb(34, 29, 22)
@@ -240,43 +271,24 @@ class MushafPageCanvas(context: Context) : View(context) {
     override fun onTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                touchStartX = event.x
-                touchStartY = event.y
-                isDragging = false
                 parent?.requestDisallowInterceptTouchEvent(true)
-                gestures.onTouchEvent(event)
-                return true
+                removeCallbacks(longPressTimer)
+                press.down(event.x, event.y, hitAt(event.x, event.y))
+                postDelayed(longPressTimer, GestureThresholds.LONG_PRESS_MILLIS)
             }
             MotionEvent.ACTION_MOVE -> {
-                if (!isDragging) {
-                    val dx = abs(event.x - touchStartX)
-                    val dy = abs(event.y - touchStartY)
-                    if (dx > touchSlop || dy > touchSlop) {
-                        isDragging = true
-                        parent?.requestDisallowInterceptTouchEvent(false)
-                        val cancelEvent = MotionEvent.obtain(event)
-                        cancelEvent.action = MotionEvent.ACTION_CANCEL
-                        gestures.onTouchEvent(cancelEvent)
-                        cancelEvent.recycle()
-                        return false
-                    }
-                } else {
-                    return false
-                }
+                perform(press.move(event.x, event.y) { hitAt(event.x, event.y) })
+                // Once the finger travels the touch belongs to the pager.
+                return press.isAwaitingLongPress || press.isScrubbing
             }
             MotionEvent.ACTION_UP -> {
-                if (isDragging) {
-                    isDragging = false
-                    return false
-                }
-                return gestures.onTouchEvent(event) || super.onTouchEvent(event)
+                removeCallbacks(longPressTimer)
+                perform(press.up())
             }
-            MotionEvent.ACTION_CANCEL -> {
-                isDragging = false
-                return super.onTouchEvent(event)
-            }
+            // A second finger, or the pager / a system edge gesture taking over.
+            MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_CANCEL -> cancelPress()
         }
-        return gestures.onTouchEvent(event) || super.onTouchEvent(event)
+        return true
     }
 
     private fun statusColor(status: MemorizationStatus): Int = when (status) {

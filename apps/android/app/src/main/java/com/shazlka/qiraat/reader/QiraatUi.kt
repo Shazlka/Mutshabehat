@@ -24,6 +24,9 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -88,14 +91,33 @@ fun QiraatWordSheet(
     value: WordSelection,
     model: ReaderViewModel,
     onDismiss: () -> Unit,
-    onCompare: () -> Unit
+    onCompare: (WordSelection) -> Unit,
+    onWordChanged: (WordSelection) -> Unit = {},
 ) {
+    var current by remember(value) { mutableStateOf(value) }
+    val value = current
     val uthmanicFont = rememberUthmanicFont()
     val pageFont = rememberPageFont(model, value.word.page)
     val catalog = model.qiraatStore.catalog
     val filter = model.qiraatFilter
     val surahName = model.surahNames[value.word.ayahKey.surah] ?: "سورة ${value.word.ayahKey.surah}"
     val canCompare = QiraatCompare.defaultPair(value.selection, catalog) != null
+    val neighbours by produceState(WordNeighbours(), value.word.id, filter) {
+        val navigation = QiraatWordNavigation { number ->
+            val marks = model.marks(number)
+            if (marks == null) emptyList() else QiraatWordNavigation.markedWords(model.page(number), marks, filter)
+        }
+        this.value = WordNeighbours(value.word.id)
+        this.value = WordNeighbours(value.word.id, navigation.previous(value), navigation.next(value), navigation.position(value))
+    }
+
+    fun step(direction: SwipeStep) {
+        // Answers for the word on screen only: a second swipe waits until its neighbours are known.
+        if (neighbours.wordId != current.word.id) return
+        val target = (if (direction == SwipeStep.NEXT) neighbours.next else neighbours.previous) ?: return
+        current = target
+        onWordChanged(target)
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -106,6 +128,7 @@ fun QiraatWordSheet(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .horizontalSwipe { dx, dy -> SwipeNavigation.wordCard(dx, dy)?.let(::step) }
                     .verticalScroll(rememberScrollState())
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
@@ -136,6 +159,16 @@ fun QiraatWordSheet(
                         )
                     }
                 }
+
+                StepNavigator(
+                    previousLabel = "الكلمة السابقة",
+                    nextLabel = "الكلمة التالية",
+                    position = neighbours.position?.let { (index, count) -> "${index?.let(::arabicNumber) ?: "—"} من ${arabicNumber(count)}" }.orEmpty(),
+                    hasPrevious = neighbours.previous != null,
+                    hasNext = neighbours.next != null,
+                    onPrevious = { step(SwipeStep.PREVIOUS) },
+                    onNext = { step(SwipeStep.NEXT) },
+                )
 
                 // Word Header: Surah, Ayah & Word Info on Right, Word Glyph on Left
                 Surface(
@@ -185,7 +218,7 @@ fun QiraatWordSheet(
                 // Sheet Actions: Compare button if comparison available
                 if (canCompare) {
                     OutlinedButton(
-                        onClick = onCompare,
+                        onClick = { onCompare(value) },
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.outlinedButtonColors(
@@ -267,6 +300,33 @@ fun QiraatWordSheet(
                 }
             }
         }
+    }
+}
+
+private data class WordNeighbours(
+    val wordId: String? = null,
+    val previous: WordSelection? = null,
+    val next: WordSelection? = null,
+    val position: Pair<Int?, Int>? = null,
+)
+
+private fun arabicNumber(value: Int) = com.shazlka.qiraat.reading.ArabicDigits.formatWhole(value.toLong())
+
+/** Previous / position / next, under the word card and the Mutoon verse (right to left). */
+@Composable
+private fun StepNavigator(
+    previousLabel: String,
+    nextLabel: String,
+    position: String,
+    hasPrevious: Boolean,
+    hasNext: Boolean,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit,
+) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+        TextButton(onClick = onPrevious, enabled = hasPrevious) { Text(previousLabel, fontSize = 13.sp) }
+        Text(position, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        TextButton(onClick = onNext, enabled = hasNext) { Text(nextLabel, fontSize = 13.sp) }
     }
 }
 
@@ -940,141 +1000,67 @@ fun QiraatReferencesRow(references: List<QiraatReference>) {
     }
 }
 
-// MARK: - Word Peek View (Exact port of iOS QiraatWordPeekView.swift)
+// MARK: - Word Peek View (iOS QiraatWordPeekView.swift)
 
+/** The short summary that floats over the page while a held finger slides across the words. */
 @Composable
-fun QiraatPeekDialog(
-    value: WordSelection,
-    catalog: QiraatCatalog,
-    onDismiss: () -> Unit
-) {
+fun QiraatPeekCard(value: WordSelection, catalog: QiraatCatalog, filter: QiraatFilter, modifier: Modifier = Modifier) {
     val uthmanicFont = rememberUthmanicFont()
-
-    Dialog(onDismissRequest = onDismiss) {
-        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.98f),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
-                shadowElevation = 10.dp,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(8.dp)
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    // Mushaf word
-                    Text(
-                        text = value.word.textUthmani,
-                        fontFamily = uthmanicFont,
-                        fontSize = 26.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = QiraatThemeColors.mushafBrown,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
-
-                    // Up to 3 variants
-                    val variants = value.selection.variants.take(3)
-                    variants.forEach { variant ->
-                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Text(
-                                    text = variant.uthmaniText ?: variant.variantText,
-                                    fontFamily = uthmanicFont,
-                                    fontSize = 20.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                variant.performanceNote?.takeIf { it.isNotBlank() }?.let { note ->
-                                    Text(
-                                        text = note,
-                                        fontSize = 11.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-
-                            // Inline authority dots line: ● نافع   ● ابن كثير
-                            val pills = rollupAuthorityPills(variant.readingIds, catalog)
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                pills.forEach { pill ->
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(3.dp)
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(8.dp)
-                                                .background(hexColor(pill.color), CircleShape)
-                                        )
-                                        Text(
-                                            text = pill.cleanName,
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Medium,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                    }
-                                }
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+        Surface(
+            shape = RoundedCornerShape(14.dp),
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)),
+            shadowElevation = 10.dp,
+            modifier = modifier,
+        ) {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(value.word.textUthmani, fontFamily = uthmanicFont, fontSize = 22.sp, color = QiraatThemeColors.mushafBrown)
+                value.selection.variants.take(3).forEach { variant ->
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(variant.uthmaniText ?: variant.variantText, fontFamily = uthmanicFont, fontSize = 20.sp)
+                            variant.performanceNote?.takeIf { it.isNotBlank() }?.let {
+                                Text(it, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
-                    }
-                    if (value.selection.variants.size > 3) {
-                        Text(
-                            text = "و${value.selection.variants.size - 3} أخرى",
-                            fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-
-                    // Up to 2 ruling groups
-                    val rulings = value.selection.rulings.take(2)
-                    rulings.forEach { ruling ->
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                text = ruling.categoryAr,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = hexColor(ruling.color)
-                            )
-                            ruling.attribution.firstOrNull()?.action?.let { action ->
-                                Text(
-                                    text = action,
-                                    fontSize = 11.sp,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                            }
-                        }
-                    }
-                    if (value.selection.rulings.size > 2) {
-                        Text(
-                            text = "و${value.selection.rulings.size - 2} أبواب أخرى",
-                            fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-
-                    Spacer(Modifier.height(4.dp))
-                    TextButton(
-                        onClick = onDismiss,
-                        modifier = Modifier.align(Alignment.End)
-                    ) {
-                        Text("إغلاق", fontWeight = FontWeight.Bold)
+                        PeekAuthorities(rollupAuthorityPills(variant.readingIds, catalog))
                     }
                 }
+                if (value.selection.variants.size > 3) PeekMore("و${value.selection.variants.size - 3} أخرى")
+                val groups = value.selection.rulings.groupBy { it.categoryAr }.entries.toList()
+                groups.take(2).forEach { (category, rulings) ->
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(category, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        rulings.flatMap { it.attributionByAction(filter, catalog) }.take(2).forEach { group ->
+                            Text(group.action, fontSize = 12.sp)
+                            PeekAuthorities(rollupAuthorityPills(group.entries.map { it.authorityId }.distinct(), catalog))
+                        }
+                    }
+                }
+                if (groups.size > 2) PeekMore("و${groups.size - 2} أبواب أخرى")
             }
         }
     }
+}
+
+@Composable
+private fun PeekMore(text: String) = Text(text, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+/** One wrapping line «● قنبل  ● رويس», each dot in the reader's or narrator's colour. */
+@Composable
+private fun PeekAuthorities(pills: List<AuthorityPill>) {
+    if (pills.isEmpty()) return
+    Text(
+        buildAnnotatedString {
+            pills.forEachIndexed { index, pill ->
+                if (index > 0) append("   ")
+                withStyle(SpanStyle(color = hexColor(pill.color))) { append("●") }
+                append("\u00A0" + pill.cleanName.replace(' ', '\u00A0'))
+            }
+        },
+        fontSize = 12.sp,
+    )
 }
 
 // MARK: - Compare View (Exact port of iOS QiraatCompareView.swift)
@@ -1673,6 +1659,8 @@ fun QiraatHub(model: ReaderViewModel, initialTab: Int, onClose: () -> Unit, onNa
 private fun MatnViewer(library: MatnLibrary, work: QiraatMatn, back: () -> Unit) {
     var q by remember { mutableStateOf("") }
     var selected by remember { mutableStateOf<Pair<String, MatnVerse>?>(null) }
+    // The verses the open one steps through: its chapter, or just itself when it came from a search.
+    var siblings by remember { mutableStateOf(emptyList<MatnVerse>()) }
 
     Column {
         TextButton(onClick = back) { Text("رجوع") }
@@ -1692,7 +1680,12 @@ private fun MatnViewer(library: MatnLibrary, work: QiraatMatn, back: () -> Unit)
                 ListItem(
                     headlineContent = { Text("${verse.number} · ${verse.lines.joinToString("  ◇  ")}") },
                     supportingContent = { Text(chapter) },
-                    modifier = Modifier.clickable { selected = item }
+                    modifier = Modifier.clickable {
+                        selected = item
+                        siblings = if (q.isBlank()) {
+                            library.work(work)?.chapters?.firstOrNull { verse in it.verses }?.verses ?: listOf(verse)
+                        } else listOf(verse)
+                    }
                 )
             }
         }
@@ -1700,12 +1693,35 @@ private fun MatnViewer(library: MatnLibrary, work: QiraatMatn, back: () -> Unit)
     selected?.let { (chapter, verse) ->
         val marks = library.symbols(work, verse.number)
         val sharh = library.sharh(work, verse.number)
+        val index = siblings.indexOf(verse)
+        fun step(direction: SwipeStep) {
+            val target = siblings.getOrNull(index + if (direction == SwipeStep.NEXT) 1 else -1) ?: return
+            if (index >= 0) selected = chapter to target
+        }
         AlertDialog(
             onDismissRequest = { selected = null },
             confirmButton = { TextButton(onClick = { selected = null }) { Text("تم") } },
             title = { Text("${work.labelAr} · البيت ${verse.number}") },
             text = {
-                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                val scroll = remember(verse) { androidx.compose.foundation.ScrollState(0) }
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .horizontalSwipe { dx, dy -> SwipeNavigation.verse(dx, dy)?.let(::step) }
+                        .verticalScroll(scroll),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    if (siblings.size > 1) {
+                        StepNavigator(
+                            previousLabel = "البيت السابق",
+                            nextLabel = "البيت التالي",
+                            position = "البيت ${arabicNumber(verse.number)} من ${arabicNumber(siblings.size)}",
+                            hasPrevious = index > 0,
+                            hasNext = index >= 0 && index < siblings.lastIndex,
+                            onPrevious = { step(SwipeStep.PREVIOUS) },
+                            onNext = { step(SwipeStep.NEXT) },
+                        )
+                    }
                     Text(chapter, color = MaterialTheme.colorScheme.primary)
                     verse.lines.forEach { Text(it, fontSize = 20.sp) }
                     if (marks.isNotEmpty()) {

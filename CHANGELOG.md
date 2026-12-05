@@ -1,3 +1,11 @@
+## 2026-12-05 — Android: reader gestures and page turn like iOS (parity tasks 6 and 4)
+
+- Tap on a marked word opens its Qiraat card; elsewhere it still shows or hides the footer.
+- 450 ms hold on an ayah opens its options (bookmarks, memorization status and "currently learning", whole page, range of ayat) with undo; existing bookmark and memorization APIs, no schema change.
+- Hold a marked word and slide: a peek per word with a tick. Word card: swipe or buttons for the previous/next marked word. Mutoon verse: swipe or buttons.
+- Page turns started by the app slide one page (300 ms) as the iOS slide option does, and jump with «Remove animations» on. The curl is dropped (owner decision).
+- Verified: JVM/Robolectric tests and debug build. Not yet checked on a device.
+
 ## 2026-12-05 — Android: open items closed; build 0.4.9-parity (10) on the Samsung
 
 - الأصول first open: the 604 page files were parsed twice, one by one, and الأصول appeared only after search. Now read once, in parallel, and الأصول is published first (`core/QiraatStore.allPages`, `core/QiraatIndexes.kt`, `reader/ReaderViewModel.prepareHub`). Emulator: about 1.25 s to 0.62 s; on the Galaxy A24 the list is there within 2 s (spinner before).

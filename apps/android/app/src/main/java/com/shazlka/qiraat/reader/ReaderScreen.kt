@@ -16,10 +16,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
@@ -28,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.shazlka.qiraat.core.AyahKey
 import com.shazlka.qiraat.core.MUSHAF_PAGE_COUNT
 import com.shazlka.qiraat.core.MushafPage
 import com.shazlka.qiraat.core.PageLayoutConstants
@@ -76,7 +82,15 @@ private fun ReadyReader(model: ReaderViewModel, initialPage: Int) {
     val pagerState = rememberPagerState(initialPage = initialPage - 1, pageCount = { MUSHAF_PAGE_COUNT })
     val scope = rememberCoroutineScope()
     var selected by remember { mutableStateOf<WordSelection?>(null) }
-    var peek by remember { mutableStateOf<WordSelection?>(null) }
+    // The word under a held finger and its frame in window pixels.
+    var peek by remember { mutableStateOf<Pair<WordSelection, android.graphics.RectF>?>(null) }
+    // Long-press targets, saved as "page:surah:ayah" so they survive rotation and process death.
+    var ayahTarget by rememberSaveable { mutableStateOf<String?>(null) }
+    var rangeStart by rememberSaveable { mutableStateOf<String?>(null) }
+    var rangeEnd by rememberSaveable { mutableStateOf<String?>(null) }
+    var pageSheet by rememberSaveable { mutableStateOf<Int?>(null) }
+    var toast by remember { mutableStateOf<MemorizationToastState?>(null) }
+    val context = LocalContext.current
     var showPicker by remember { mutableStateOf(false) }
     var showPreferences by remember { mutableStateOf(false) }
     var showLegend by remember { mutableStateOf(false) }
@@ -99,6 +113,12 @@ private fun ReadyReader(model: ReaderViewModel, initialPage: Int) {
     LaunchedEffect(chromeVisible) {
         if (!chromeVisible) openFooterMenu = null
     }
+
+    fun turnTo(page: Int) {
+        scope.launch { pagerState.turnToPage(page - 1, PageTurn.reduceMotion(context)) }
+    }
+
+    LaunchedEffect(pagerState.currentPage, tab) { peek = null }
 
     LaunchedEffect(pagerState.currentPage) {
         val page = pagerState.currentPage + 1
@@ -131,7 +151,7 @@ private fun ReadyReader(model: ReaderViewModel, initialPage: Int) {
                     onClose = { showQiraatHub = false },
                     onNavigate = { page ->
                         showQiraatHub = false
-                        scope.launch { pagerState.animateScrollToPage(page - 1) }
+                        turnTo(page)
                     },
                 )
             } else {
@@ -237,10 +257,29 @@ private fun ReadyReader(model: ReaderViewModel, initialPage: Int) {
                                             view.showsAyahMarker = model.memorizationStore.showsAyahMarker
                                             view.ayahStatuses = model.memorizationStore.statuses(loaded.number)
                                             view.highlightedWordIDs = highlightedWordIDs
-                                            view.onWordTap = null
-                                            view.onWordLongPress = { word ->
-                                                view.qiraatMarks?.selection(word.ayahKey.surah, word.ayahKey.ayah, word.indexInAyah, model.qiraatFilter)?.let {
-                                                    selected = WordSelection(word, it)
+                                            fun selectionOf(word: com.shazlka.qiraat.core.MushafWord) =
+                                                view.qiraatMarks?.selection(word.ayahKey.surah, word.ayahKey.ayah, word.indexInAyah, model.qiraatFilter)
+                                                    ?.let { WordSelection(word, it) }
+                                            view.onWordTap = { word ->
+                                                if (openFooterMenu != null) {
+                                                    openFooterMenu = null
+                                                } else {
+                                                    selectionOf(word)?.let {
+                                                        selected = it
+                                                        highlightedWordIDs = setOf(word.id)
+                                                    }
+                                                }
+                                            }
+                                            view.onPeek = { word, frame ->
+                                                peek = word?.let(::selectionOf)?.let { it to (frame ?: android.graphics.RectF()) }
+                                            }
+                                            view.onAyahOptions = { ayah ->
+                                                when (val press = AyahLongPress.route(rangeStart?.let(AyahKey::parse), ayah)) {
+                                                    is AyahLongPress.Options -> ayahTarget = "${loaded.number}:${press.ayah}"
+                                                    is AyahLongPress.Range -> {
+                                                        rangeStart = press.from.toString()
+                                                        rangeEnd = press.to.toString()
+                                                    }
                                                 }
                                             }
                                             view.onPageTap = {
@@ -308,6 +347,24 @@ private fun ReadyReader(model: ReaderViewModel, initialPage: Int) {
                                     onOpenMutoon = { openFooterMenu = null; qiraatHubTab = 2; showQiraatHub = true },
                                 )
                             }
+                        }
+                    }
+
+                    peek?.let { (value, frame) ->
+                        PeekOverlay(value, frame, model)
+                    }
+
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .navigationBarsPadding()
+                            .padding(bottom = if (chromeVisible) 84.dp else 24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        toast?.let { MemorizationUndoToast(it, model, { if (toast?.batchID == it.batchID) toast = null }) }
+                        rangeStart?.takeIf { rangeEnd == null }?.let(AyahKey::parse)?.let { start ->
+                            RangePill(start, model, { rangeStart = null })
                         }
                     }
 
@@ -397,7 +454,7 @@ private fun ReadyReader(model: ReaderViewModel, initialPage: Int) {
                         AppTab.MUTSHABEHAT -> MutshabehatLibraryScreen(model) { page, ids ->
                             highlightedWordIDs = ids
                             tab = AppTab.READER
-                            scope.launch { pagerState.animateScrollToPage(page - 1) }
+                            turnTo(page)
                         }
                         AppTab.MEMORIZATION -> {
                             MemorizationDashboardScreen(
@@ -405,7 +462,7 @@ private fun ReadyReader(model: ReaderViewModel, initialPage: Int) {
                                 surahs = model.surahs,
                                 onOpenInMushaf = { page ->
                                     tab = AppTab.READER
-                                    scope.launch { pagerState.animateScrollToPage(page - 1) }
+                                    turnTo(page)
                                 },
                                 onOpenBackup = {
                                     tab = AppTab.SETTINGS
@@ -415,11 +472,11 @@ private fun ReadyReader(model: ReaderViewModel, initialPage: Int) {
                         AppTab.SEARCH -> QuranSearchScreen(model) { result ->
                             highlightedWordIDs = result.matchedWordIDs.toSet()
                             tab = AppTab.READER
-                            scope.launch { pagerState.animateScrollToPage(result.page - 1) }
+                            turnTo(result.page)
                         }
                         AppTab.SETTINGS -> SettingsScreen(model, onBack = { tab = AppTab.READER }) { page ->
                             tab = AppTab.READER
-                            scope.launch { pagerState.animateScrollToPage(page - 1) }
+                            turnTo(page)
                         }
                         AppTab.READING_STATS -> {
                             ReadingStatisticsScreen(
@@ -429,7 +486,7 @@ private fun ReadyReader(model: ReaderViewModel, initialPage: Int) {
                                 currentPage = model.currentPageNumber,
                                 onNavigateToPage = { page ->
                                     tab = AppTab.READER
-                                    scope.launch { pagerState.animateScrollToPage(page - 1) }
+                                    turnTo(page)
                                 },
                                 onBack = { tab = AppTab.READER },
                             )
@@ -442,11 +499,38 @@ private fun ReadyReader(model: ReaderViewModel, initialPage: Int) {
 
         // Sheets and Dialogs
         selected?.let { value ->
-            QiraatWordSheet(value, model, { selected = null }, { showCompare = value; selected = null })
+            QiraatWordSheet(
+                value = value,
+                model = model,
+                onDismiss = { selected = null; highlightedWordIDs = emptySet() },
+                onCompare = { showCompare = it; selected = null; highlightedWordIDs = emptySet() },
+                onWordChanged = { next ->
+                    highlightedWordIDs = setOf(next.word.id)
+                    if (next.word.page != pagerState.currentPage + 1) turnTo(next.word.page)
+                },
+            )
         }
-        peek?.let { value ->
-            QiraatPeekDialog(value, model.qiraatStore.catalog) { peek = null }
+        ayahTarget?.let { saved ->
+            val page = saved.substringBefore(':').toIntOrNull()
+            val ayah = AyahKey.parse(saved.substringAfter(':'))
+            if (page != null && ayah != null) {
+                AyahSheet(
+                    ayah = ayah,
+                    page = page,
+                    model = model,
+                    onStartRange = { rangeStart = ayah.toString(); rangeEnd = null },
+                    onOpenPageSheet = { pageSheet = page },
+                    onApplied = { toast = it },
+                    onDismiss = { ayahTarget = null },
+                )
+            }
         }
+        val from = rangeStart?.let(AyahKey::parse)
+        val to = rangeEnd?.let(AyahKey::parse)
+        if (from != null && to != null) {
+            RangeUpdateSheet(from, to, model, { toast = it }) { rangeStart = null; rangeEnd = null }
+        }
+        pageSheet?.let { page -> PageUpdateSheet(page, model, { toast = it }) { pageSheet = null } }
         if (showPicker) QiraatPickerDialog(model) { showPicker = false }
         if (showPreferences) QiraatPreferencesDialog(model) { showPreferences = false }
         if (showLegend) QiraatLegendDialog(model) { showLegend = false }
@@ -486,7 +570,7 @@ private fun ReadyReader(model: ReaderViewModel, initialPage: Int) {
                 initialTab = if (showBookmarksDialog) 2 else 0,
                 onSelectPage = { page ->
                     tab = AppTab.READER
-                    scope.launch { pagerState.animateScrollToPage(page - 1) }
+                    turnTo(page)
                 },
                 onDismiss = {
                     showIndexDialog = false
@@ -506,6 +590,32 @@ private fun ReadyReader(model: ReaderViewModel, initialPage: Int) {
                     tab = AppTab.SETTINGS
                 },
             )
+        }
+    }
+}
+
+/** Places the peek bubble over the page; it takes no touches, the finger is still on the page. */
+@Composable
+private fun PeekOverlay(value: WordSelection, frameInWindow: android.graphics.RectF, model: ReaderViewModel) {
+    var origin by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+    Layout(
+        content = { QiraatPeekCard(value, model.qiraatStore.catalog, model.qiraatFilter) },
+        modifier = Modifier.fillMaxSize().onGloballyPositioned { origin = it.positionInWindow() },
+    ) { measurables, constraints ->
+        val margin = PeekPlacement.MARGIN_DP.dp.toPx()
+        val maxWidth = minOf(constraints.maxWidth - 2 * margin, PeekPlacement.MAX_WIDTH_DP.dp.toPx()).toInt()
+        val card = measurables.first().measure(
+            androidx.compose.ui.unit.Constraints(maxWidth = maxWidth.coerceAtLeast(0), maxHeight = constraints.maxHeight)
+        )
+        layout(constraints.maxWidth, constraints.maxHeight) {
+            val (x, y) = PeekPlacement.position(
+                frameInWindow.left - origin.x, frameInWindow.top - origin.y,
+                frameInWindow.right - origin.x, frameInWindow.bottom - origin.y,
+                card.width.toFloat(), card.height.toFloat(),
+                constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat(),
+                margin, PeekPlacement.GAP_DP.dp.toPx(),
+            )
+            card.place(x.toInt(), y.toInt())
         }
     }
 }
