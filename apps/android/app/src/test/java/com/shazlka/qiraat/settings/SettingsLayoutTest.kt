@@ -6,14 +6,14 @@ import org.junit.Test
 class SettingsLayoutTest {
     @Test
     fun `row ids and order match iOS settings RDR-080 to RDR-096`() {
-        // Not on Android: show-subcategory (RDR-085, no card setting yet), the data-unavailable message (RDR-087, a
-        // load failure stops the whole reader), iCloud (088), page turn (090, slide only), iPad landscape (091),
-        // developer rows (097, 098).
+        // Not on Android: the data-unavailable message (RDR-087, a load failure stops the whole reader), iCloud (088),
+        // page turn (090, slide only), iPad landscape (091), developer rows (097, 098).
         assertEquals(
             listOf(
                 "account-and-sync",
                 "open-reading-statistics", "open-bookmarks-settings", "keep-screen-awake-toggle", "auto-hide-footer-toggle",
-                "qiraat-toggle", "open-qiraat-picker", "qiraat-hide-usul-toggle", "open-qiraat-usul-categories",
+                "qiraat-toggle", "open-qiraat-picker", "qiraat-hide-usul-toggle", "qiraat-show-subcategory-toggle",
+                "open-qiraat-usul-categories",
                 "open-theme-settings", "open-surah-banner-settings", "open-language-settings",
                 "memo-setting-banner-mark", "memo-setting-ayah-marker",
                 "open-privacy-policy", "open-support", "open-acknowledgements",

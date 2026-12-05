@@ -2,6 +2,7 @@ package com.shazlka.qiraat.reader
 
 import com.shazlka.qiraat.ui.SheetDetent
 import com.shazlka.qiraat.ui.QiraatBottomSheet
+import android.content.Intent
 import android.graphics.Typeface
 import androidx.compose.animation.*
 import androidx.compose.foundation.BorderStroke
@@ -329,8 +330,27 @@ fun QiraatWordSheet(
                         )
                     }
                 }
+
+                ReportErrorLink(QiraatErrorReport(value))
             }
         }
+    }
+}
+
+/** «بلّغ عن خطأ»: opens the share sheet with the report prefilled (iOS `QiraatReportErrorLink`). */
+@Composable
+private fun ReportErrorLink(report: QiraatErrorReport) {
+    val context = LocalContext.current
+    TextButton(
+        onClick = {
+            val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, report.text)
+            runCatching { context.startActivity(Intent.createChooser(send, null)) }
+        },
+        modifier = Modifier.heightIn(min = 48.dp).testTag("qiraat-report-error"),
+    ) {
+        Icon(Icons.Default.Feedback, contentDescription = null, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(8.dp))
+        Text("بلّغ عن خطأ", fontWeight = FontWeight.Bold)
     }
 }
 

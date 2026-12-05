@@ -16,6 +16,7 @@ import com.shazlka.qiraat.core.AyahKey
 import com.shazlka.qiraat.core.MatnLibrary
 import com.shazlka.qiraat.core.MushafDatabase
 import com.shazlka.qiraat.core.MushafPage
+import com.shazlka.qiraat.core.MushafWord
 import com.shazlka.qiraat.core.QcfFontStore
 import com.shazlka.qiraat.core.QiraatFilter
 import com.shazlka.qiraat.core.QiraatMarks
@@ -27,6 +28,7 @@ import com.shazlka.qiraat.core.ReadingPosition
 import com.shazlka.qiraat.core.Surah
 import com.shazlka.qiraat.core.UsulCategory
 import com.shazlka.qiraat.core.UsulIndex
+import com.shazlka.qiraat.core.WordContextIndex
 import com.shazlka.qiraat.memorization.MemorizationStore
 import com.shazlka.qiraat.memorization.QuranIndex
 import com.shazlka.qiraat.memorization.SQLiteMemorizationDatabase
@@ -119,8 +121,8 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
         private set
 
     val fontStore = QcfFontStore(application.assets)
-    private val pageCache = object : LinkedHashMap<Int, MushafPage>(10, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Int, MushafPage>?) = size > 10
+    private val pageCache = object : LinkedHashMap<Int, MushafPage>(PAGE_CACHE_LIMIT, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Int, MushafPage>?) = size > PAGE_CACHE_LIMIT
     }
     private val preferences = application.getSharedPreferences("reader", 0)
     private val qiraatPreferences = QiraatPreferences(preferences)
@@ -523,6 +525,8 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
 
     companion object {
         private const val PERF_TAG = "QiraatPerf"
+        /** As iOS `MushafLibrary.pageCacheLimit`. */
+        internal const val PAGE_CACHE_LIMIT = 12
     }
 
     suspend fun page(number: Int): MushafPage = withContext(Dispatchers.IO) {
@@ -551,6 +555,13 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
             }
         }
         return null
+    }
+
+    /** The word and the words a multi-word reading or ruling links to it, to highlight together (as iOS). */
+    suspend fun highlightWordIDs(word: MushafWord): Set<String> = withContext(Dispatchers.IO) {
+        val data = qiraatStore.page(word.page) ?: return@withContext setOf(word.id)
+        val pageWords = page(word.page).lines.flatMap { it.words }
+        setOf(word.id) + WordContextIndex.linkedWordIDs(word, data, pageWords)
     }
 
     fun savePage(page: Int) {

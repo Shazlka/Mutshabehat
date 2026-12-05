@@ -21,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForwardIos
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
+import androidx.compose.material.icons.automirrored.filled.Label
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.AccountCircle
@@ -297,6 +298,16 @@ fun SettingsScreen(
                 enabled = model.qiraatEnabled,
                 modifier = tag,
                 onCheckedChange = { model.updateHidesUsul(it) },
+            )
+            SettingsRowId.QIRAAT_SHOW_SUBCATEGORY -> SettingsSwitchRow(
+                title = language.pick("إظهار التصنيف الفرعي في بطاقة الفرش", "Show sub-category on Farsh cards"),
+                icon = Icons.AutoMirrored.Filled.Label,
+                iconColor = Color(0xFF5E35B1),
+                badgeColor = Color(0xFFEDE7F6),
+                checked = model.showSubcategory,
+                enabled = model.qiraatEnabled,
+                modifier = tag,
+                onCheckedChange = { model.updateShowSubcategory(it) },
             )
             SettingsRowId.QIRAAT_USUL_CATEGORIES -> {
                 val hiddenCount = model.hiddenUsulCategories.size

@@ -20,6 +20,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -144,6 +145,16 @@ private fun ReadyReader(model: ReaderViewModel, initialPage: Int) {
 
     fun turnTo(page: Int) {
         scope.launch { pagerState.turnToPage(page - 1, PageTurn.reduceMotion(context)) }
+    }
+
+    // The word lights up at once; the words linked to it follow unless the highlight has moved on by then.
+    fun highlight(word: com.shazlka.qiraat.core.MushafWord) {
+        val alone = setOf(word.id)
+        highlightedWordIDs = alone
+        scope.launch {
+            val ids = model.highlightWordIDs(word)
+            if (highlightedWordIDs == alone) highlightedWordIDs = ids
+        }
     }
 
     LaunchedEffect(pagerState.currentPage, tab) { peek = null }
@@ -322,7 +333,7 @@ private fun ReadyReader(model: ReaderViewModel, initialPage: Int) {
                                                     selectionOf(word)?.let {
                                                         model.dismissQiraatFirstUseHint()
                                                         selected = it
-                                                        highlightedWordIDs = setOf(word.id)
+                                                        highlight(word)
                                                     }
                                                 }
                                             }
@@ -342,6 +353,9 @@ private fun ReadyReader(model: ReaderViewModel, initialPage: Int) {
                                         },
                                         modifier = Modifier
                                             .size(pageWidthDp, pageHeightDp)
+                                            // A fitted page stands on the desk with iOS's soft shadow; a page that
+                                            // fills the screen has no desk around it to take one.
+                                            .then(if (isSpread) Modifier.pageShadow() else Modifier)
                                             .semantics {
                                                 contentDescription = ReaderAccessibility.pageLabel(loaded.number, pageLanguage)
                                                 if (pageBookmarked) {
@@ -593,7 +607,7 @@ private fun ReadyReader(model: ReaderViewModel, initialPage: Int) {
                 onDismiss = { selected = null; highlightedWordIDs = emptySet() },
                 onCompare = { showCompare = it; selected = null; highlightedWordIDs = emptySet() },
                 onWordChanged = { next ->
-                    highlightedWordIDs = setOf(next.word.id)
+                    highlight(next.word)
                     if (next.word.page != pagerState.currentPage + 1) turnTo(next.word.page)
                 },
             )
@@ -634,6 +648,7 @@ private fun ReadyReader(model: ReaderViewModel, initialPage: Int) {
                 items = items,
                 onSelect = { item ->
                     selected = WordSelection(item.word, item.selection)
+                    highlight(item.word)
                     showSummary = false
                 },
                 onDismiss = { showSummary = false }
@@ -680,6 +695,12 @@ private fun ReadyReader(model: ReaderViewModel, initialPage: Int) {
             )
         }
     }
+}
+
+private fun Modifier.pageShadow(): Modifier {
+    val shade = Color.Black.copy(alpha = PageDecorations.PAGE_SHADOW_ALPHA)
+    // Never clips: Qiraat marks may reach the paper's edge.
+    return shadow(PageDecorations.PAGE_SHADOW_ELEVATION_DP.dp, clip = false, ambientColor = shade, spotColor = shade)
 }
 
 /** Places the peek bubble over the page; it takes no touches, the finger is still on the page. */

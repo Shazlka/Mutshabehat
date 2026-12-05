@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import com.shazlka.qiraat.R
 import com.shazlka.qiraat.core.AyahKey
+import com.shazlka.qiraat.core.CharType
 import com.shazlka.qiraat.core.LaidOutLineContent
 import com.shazlka.qiraat.core.MushafPage
 import com.shazlka.qiraat.core.PageLayout
@@ -107,9 +108,9 @@ class MushafPageCanvas(context: Context) : View(context) {
     var ayahStatuses: Map<AyahKey, MemorizationStatus> = emptyMap()
         set(value) { field = value; cachedA11yNodes = null; invalidate() }
     var isPageBookmarked: Boolean = false
-        set(value) { if (field != value) { field = value; cachedA11yNodes = null } }
+        set(value) { if (field != value) { field = value; cachedA11yNodes = null; invalidate() } }
     var bookmarkedAyahs: Set<AyahKey> = emptySet()
-        set(value) { if (field != value) { field = value; cachedA11yNodes = null } }
+        set(value) { if (field != value) { field = value; cachedA11yNodes = null; invalidate() } }
     var language: AppLanguage = AppLanguage.ARABIC
         set(value) { if (field != value) { field = value; cachedA11yNodes = null } }
     var onWordTap: ((com.shazlka.qiraat.core.MushafWord) -> Unit)? = null
@@ -391,6 +392,14 @@ class MushafPageCanvas(context: Context) : View(context) {
         decorationPaint.color = baseBrown.toArgb()
         linePaint.color = baseGold.toArgb()
 
+        val goldArgb = baseGold.toArgb()
+        val ribbonArgb = if (isPageBookmarked || bookmarkedAyahs.isNotEmpty()) {
+            val pagePaper = tint?.let { QiraatPageTint.mixed(paper, it) } ?: paper
+            val ink = QiraatColor(baseInk.red.toDouble(), baseInk.green.toDouble(), baseInk.blue.toDouble())
+            PageDecorations.bookmarkRibbonColor(pagePaper, ink).toArgb()
+        } else 0
+        if (isPageBookmarked) drawPageBookmarkRibbon(canvas, currentPage.isRightHandPage, ribbonArgb, goldArgb)
+
         layout.lines.forEach { line ->
             when (val content = line.content) {
                 is LaidOutLineContent.Words -> content.boxes.forEach { box ->
@@ -399,18 +408,6 @@ class MushafPageCanvas(context: Context) : View(context) {
                         markPaint.color = Color.argb(92, 255, 193, 7)
                         markPaint.style = Paint.Style.FILL
                         canvas.drawRoundRect(RectF(box.frame.left, box.frame.top, box.frame.right, box.frame.bottom), layout.fontSize * .08f, layout.fontSize * .08f, markPaint)
-                    }
-
-                    // Memorization status marker on Mushaf if enabled
-                    if (showsAyahMarker && ayahStatuses.isNotEmpty()) {
-                        val status = ayahStatuses[box.word.ayahKey]
-                        if (status != null && status != MemorizationStatus.NOT_MEMORIZED) {
-                            markPaint.color = statusColor(status)
-                            markPaint.style = Paint.Style.FILL
-                            markPaint.alpha = 45
-                            canvas.drawRect(box.frame.left, box.frame.bottom - layout.fontSize * 0.05f, box.frame.right, box.frame.bottom, markPaint)
-                            markPaint.alpha = 255
-                        }
                     }
 
                     glyphPaint.color = wordMarks?.textColor?.let(::parseColor) ?: defaultInkArgb
@@ -422,6 +419,12 @@ class MushafPageCanvas(context: Context) : View(context) {
                     canvas.scale(scale, 1f, box.frame.right, baseline)
                     fonts.drawToken(canvas, box.word.glyph, currentPage.number, box.frame.right - natural, baseline, glyphPaint)
                     canvas.restore()
+                    if (box.word.charType == CharType.END && box.word.ayahKey in bookmarkedAyahs) {
+                        drawAyahBookmark(canvas, box.frame, ribbonArgb, goldArgb)
+                    }
+                    PageDecorations.memorizationMarker(box.word, showsAyahMarker, ayahStatuses)?.let {
+                        drawMemorizationMarker(canvas, it, box.frame, defaultInkArgb)
+                    }
                     wordMarks?.let { drawMarks(canvas, box.frame, it, layout.fontSize) }
                 }
                 is LaidOutLineContent.SurahHeader -> drawSurahHeader(
@@ -467,11 +470,73 @@ class MushafPageCanvas(context: Context) : View(context) {
         return true
     }
 
-    private fun statusColor(status: MemorizationStatus): Int = when (status) {
-        MemorizationStatus.MASTERED -> Color.rgb(46, 125, 50)
-        MemorizationStatus.MEMORIZED_WITH_ERRORS -> Color.rgb(245, 124, 0)
-        MemorizationStatus.NEEDS_MUSHAF -> Color.rgb(25, 118, 210)
-        MemorizationStatus.NOT_MEMORIZED -> Color.rgb(117, 117, 117)
+    /** A swallow-tailed ribbon: a rectangle with a notch of [notch] cut into its lower edge. */
+    private fun ribbonPath(left: Float, top: Float, right: Float, bottom: Float, notch: Float) = Path().apply {
+        moveTo(left, top)
+        lineTo(right, top)
+        lineTo(right, bottom)
+        lineTo((left + right) / 2, bottom - notch)
+        lineTo(left, bottom)
+        close()
+    }
+
+    private fun fillAndOutline(canvas: Canvas, path: Path, fill: Int, outline: Int, outlineWidth: Float) {
+        markPaint.style = Paint.Style.FILL
+        markPaint.color = fill
+        canvas.drawPath(path, markPaint)
+        markPaint.style = Paint.Style.STROKE
+        markPaint.strokeWidth = outlineWidth
+        markPaint.color = outline
+        canvas.drawPath(path, markPaint)
+    }
+
+    private fun drawPageBookmarkRibbon(canvas: Canvas, isRightHandPage: Boolean, color: Int, gold: Int) {
+        val density = resources.displayMetrics.density
+        val ribbon = PageDecorations.pageRibbon(width.toFloat(), height.toFloat(), density, isRightHandPage)
+        val notch = ribbon.height * 0.28f
+        fillAndOutline(canvas, ribbonPath(ribbon.left, ribbon.top, ribbon.right, ribbon.bottom, notch), color, gold, 1.2f * density)
+        // The inner stitch line.
+        val inset = 2f * density
+        markPaint.strokeWidth = 0.6f * density
+        markPaint.color = (gold and 0x00FFFFFF) or (153 shl 24)
+        canvas.drawPath(
+            Path().apply {
+                moveTo(ribbon.left + inset, ribbon.top)
+                lineTo(ribbon.right - inset, ribbon.top)
+                lineTo(ribbon.right - inset, ribbon.bottom - inset * 1.5f)
+                lineTo(ribbon.centerX, ribbon.bottom - notch - inset)
+                lineTo(ribbon.left + inset, ribbon.bottom - inset * 1.5f)
+                close()
+            },
+            markPaint,
+        )
+    }
+
+    private fun drawAyahBookmark(canvas: Canvas, frame: Rect, color: Int, gold: Int) {
+        val density = resources.displayMetrics.density
+        val ribbon = PageDecorations.ayahRibbon(frame, density)
+        val path = ribbonPath(ribbon.left, ribbon.top, ribbon.right, ribbon.bottom, ribbon.width * 0.35f)
+        fillAndOutline(canvas, path, color, gold, 0.8f * density)
+    }
+
+    /**
+     * A monochrome shape under the ayah-end marker (iOS): a filled disc (mastered), a ring with a centre dot
+     * (memorized with errors) or a plain ring (needs the Mushaf). No hue, so it is never read as a Qiraat colour.
+     */
+    private fun drawMemorizationMarker(canvas: Canvas, status: MemorizationStatus, frame: Rect, ink: Int) {
+        val density = resources.displayMetrics.density
+        val disc = PageDecorations.memorizationDisc(frame, density)
+        val size = disc.width
+        val cy = disc.centerY
+        markPaint.color = (ink and 0x00FFFFFF) or (140 shl 24)
+        markPaint.strokeWidth = max(0.9f * density, size * 0.14f)
+        markPaint.style = if (status == MemorizationStatus.MASTERED) Paint.Style.FILL else Paint.Style.STROKE
+        val radius = if (status == MemorizationStatus.MASTERED) size / 2 else size / 2 - 0.5f * density
+        canvas.drawCircle(disc.centerX, cy, radius, markPaint)
+        if (status == MemorizationStatus.MEMORIZED_WITH_ERRORS) {
+            markPaint.style = Paint.Style.FILL
+            canvas.drawCircle(disc.centerX, cy, size * 0.15f, markPaint)
+        }
     }
 
     private fun drawMarks(canvas: Canvas, frame: Rect, marks: WordMarks, fontSize: Float) {
