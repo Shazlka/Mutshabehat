@@ -35,7 +35,7 @@ The repository-root `HANDOFF.md` describes the web application and production ba
 
 ## Android parity (2026-12-04)
 
-Android 0.4.18-parity (19), 2026-12-05: fixes khatma sync failing on Android after uploads from a phone with the older deletion-records table (details in `apps/android/CHANGELOG.md`). Installed on the Samsung as a release update (backup: newest `~/Backups/qiraat-samsung-*-pre-v19`; APK `~/Downloads/qiraat-0.4.18-parity-19.apk`). Not yet confirmed on the phone (Samsung should show 11 finished khatmas after the app is opened). Merged into `qiraat/base` on 2026-12-05 at Amr's request. Roll back: revert commit `606c2d69` and reinstall `installed-before.apk` from the backup.
+Android 0.4.18-parity (19), 2026-12-05: fixes khatma sync failing on Android after uploads from a phone with the older deletion-records table (details in `apps/android/CHANGELOG.md`). Installed on the Samsung as a release update (backup: newest `~/Backups/qiraat-samsung-*-pre-v19`; APK `~/Downloads/qiraat-0.4.18-parity-19.apk`). Confirmed on the phone by Amr: 11 finished khatmas. Merged into `qiraat/base` on 2026-12-05 at Amr's request. Roll back: revert commit `606c2d69` and reinstall `installed-before.apk` from the backup.
 
 Builds iOS 1.0 (3) and Android 0.4.17-parity (18), 2026-12-05: an old unfinished khatma never becomes current again. iPhone Air updated, data identical before and after (backup `~/Backups/qiraat-iphone-air-20261205-1904-pre-build3`). Samsung updated to 18 as an update (release build; backup in the newest `~/Backups/qiraat-samsung-*-pre-v18` folder); its first sync after the update was not yet observed. Merged into `qiraat/base` on 2026-12-05 at Amr's request. Roll back: revert commit `aba60043` and reinstall the previous build.
 
