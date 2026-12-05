@@ -87,20 +87,43 @@ class SQLiteMutshabehatStore private constructor(private val db: SQLiteDatabase)
     @Synchronized override fun save(group: PersonalGroup) = transaction {
         val now = Instant.now().toString()
         db.delete("group_deletions", "group_id=?", arrayOf(group.id))
-        db.insertWithOnConflict("groups", null, ContentValues().apply {
+        val values = ContentValues().apply {
             put("id", group.id); put("title", group.title); put("color", group.color); put("status", group.status)
             put("favorite", if (group.favorite) 1 else 0); put("completed", if (group.completed) 1 else 0)
             put("note", group.note); put("unote", group.unote); put("created_at", group.createdAt ?: now); put("updated_at", now)
-        }, SQLiteDatabase.CONFLICT_REPLACE).also { check(it != -1L) }
-        deleteChildren(group.id)
-        group.verses.forEachIndexed { vi, verse ->
-            db.insertOrThrow("verses", null, ContentValues().apply {
-                put("id", verse.id); put("group_id", group.id); put("surah", verse.surah); put("ayah", verse.ayah); put("label", verse.label); put("sort_order", vi)
-            })
-            verse.parts.forEachIndexed { pi, part -> db.insertOrThrow("parts", null, ContentValues().apply {
-                put("id", part.id); put("verse_id", verse.id); put("type", part.type); put("text", part.text); put("sort_order", pi)
-            }) }
         }
+        // Rows are updated in place (never REPLACE, never delete-and-reinsert) so columns this app version
+        // does not know about survive on groups, verses and parts. Only rows removed by the editor are deleted.
+        upsert("groups", values, group.id, "id=?", arrayOf(group.id))
+        // A repeated id would make the second row silently overwrite the first one: refuse the whole save.
+        require(group.verses.map { it.id }.toSet().size == group.verses.size) { "duplicate verse id" }
+        val partIds = group.verses.flatMap { verse -> verse.parts.map { it.id } }
+        require(partIds.toSet().size == partIds.size) { "duplicate part id" }
+        val oldVerseIds = ids("SELECT id FROM verses WHERE group_id=?", group.id)
+        val oldPartIds = ids("SELECT p.id FROM parts p JOIN verses v ON v.id=p.verse_id WHERE v.group_id=?", group.id)
+        (oldPartIds - partIds.toSet()).forEach { db.delete("parts", "id=?", arrayOf(it)) }
+        group.verses.forEachIndexed { vi, verse ->
+            val verseValues = ContentValues().apply {
+                put("id", verse.id); put("group_id", group.id); put("surah", verse.surah); put("ayah", verse.ayah); put("label", verse.label); put("sort_order", vi)
+            }
+            // An id owned by another group is not updated here, so the insert fails and nothing is changed.
+            upsert("verses", verseValues, verse.id, "id=? AND group_id=?", arrayOf(verse.id, group.id), verse.id in oldVerseIds)
+            verse.parts.forEachIndexed { pi, part ->
+                val partValues = ContentValues().apply {
+                    put("id", part.id); put("verse_id", verse.id); put("type", part.type); put("text", part.text); put("sort_order", pi)
+                }
+                upsert("parts", partValues, part.id, "id=?", arrayOf(part.id), part.id in oldPartIds)
+            }
+        }
+        (oldVerseIds - group.verses.map { it.id }.toSet()).forEach { db.delete("verses", "id=?", arrayOf(it)) }
+    }
+
+    private fun ids(sql: String, groupId: String): Set<String> = db.rawQuery(sql, arrayOf(groupId)).use { cursor ->
+        buildSet { while (cursor.moveToNext()) add(cursor.getString(0)) }
+    }
+
+    private fun upsert(table: String, values: ContentValues, id: String, where: String, args: Array<String>, exists: Boolean = true) {
+        if (!exists || db.update(table, values, where, args) == 0) db.insertOrThrow(table, null, values)
     }
 
     @Synchronized override fun delete(id: String) = transaction {
