@@ -4,6 +4,14 @@
 - All other GitHub branches were removed after being saved as `archive/<name>` tags; `main` (web) and the protected `qiraat_apk` remain.
 - Verified: iOS simulator build succeeds; Android 149 unit tests and debug build pass. Handoff: `apps/ios/HANDOFF.md`, top section.
 
+## 2026-12-05 — Android: khatma counted in pages everywhere, المتون opens the متون; build 0.4.8-parity (9) on the Samsung
+
+- Header ring and sync screen now count Mushaf pages like iOS `KhatmaProgress` (owner approved; was ayahs): `reading/ReadingTracker.refreshStats`. On the phone: ring `٧٩٪` (rounds down, as iOS), sync and cloud screens `80.0%`, statistics `٨٠٪`.
+- Cloud account screen showed `0.0%` for the active khatma (read the stored column); now uses the tracker (`cloud/CloudAccountScreen.kt`).
+- More > المتون opened the الأصول tab; the hub now opens on the requested tab, and its title no longer runs into the status bar (`reader/QiraatUi.kt`, `reader/ReaderScreen.kt`).
+- Verified: 156/156 Android unit tests (ring test failed before the fix; the hub tab and spacing have no unit test, checked on screen), release + debug builds, emulator and Galaxy A24. Installed as an update; backup first at `~/Backups/qiraat-samsung-20261205-0455-pre-v9` (databases pass SQLite integrity check). Done by Claude (no Codex/agy: small change).
+- Still open: الأصول shows a spinner for several seconds on first open; footer menus are see-through; Settings sync time in English, version 0.5.0, repeated titles; memorization button under the Samsung navigation bar.
+
 ## 2026-12-04 — Android: percentages on Memorization and Statistics; build 0.4.7-parity (8) on the Samsung
 
 - Memorization percentages (total, surahs, juz) showed the raw number (`١٩٫٢١١٠٣٢٧…`). Now one decimal and `٪`, as iOS `MemorizationTheme.percent` (`reading/ReadingModels.kt` `ArabicDigits.percent`, `memorization/MemorizationUi.kt`).

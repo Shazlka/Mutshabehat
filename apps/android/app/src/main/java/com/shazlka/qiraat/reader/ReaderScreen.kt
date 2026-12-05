@@ -95,6 +95,7 @@ private fun ReadyReader(model: ReaderViewModel, initialPage: Int) {
     var showSummary by remember { mutableStateOf(false) }
     var showCompare by remember { mutableStateOf<WordSelection?>(null) }
     var showQiraatHub by remember { mutableStateOf(false) }
+    var qiraatHubTab by remember { mutableIntStateOf(0) }
     var showIndexDialog by remember { mutableStateOf(false) }
     var showBookmarksDialog by remember { mutableStateOf(false) }
     var tab by remember { mutableStateOf(AppTab.READER) }
@@ -138,6 +139,7 @@ private fun ReadyReader(model: ReaderViewModel, initialPage: Int) {
             if (showQiraatHub) {
                 QiraatHub(
                     model = model,
+                    initialTab = qiraatHubTab,
                     onClose = { showQiraatHub = false },
                     onNavigate = { page ->
                         showQiraatHub = false
@@ -305,7 +307,7 @@ private fun ReadyReader(model: ReaderViewModel, initialPage: Int) {
                                     onOpenLegend = { openFooterMenu = null; showLegend = true },
                                     onOpenSummary = { openFooterMenu = null; showSummary = true },
                                     onOpenSearch = { openFooterMenu = null; tab = AppTab.SEARCH },
-                                    onOpenUsul = { openFooterMenu = null; showQiraatHub = true },
+                                    onOpenUsul = { openFooterMenu = null; qiraatHubTab = 0; showQiraatHub = true },
                                     onOpenPreferences = { openFooterMenu = null; showPreferences = true },
                                 )
                             }
@@ -317,7 +319,7 @@ private fun ReadyReader(model: ReaderViewModel, initialPage: Int) {
                                 MoreGlassMenu(
                                     onOpenMutshabehat = { openFooterMenu = null; tab = AppTab.MUTSHABEHAT },
                                     onOpenMemorization = { openFooterMenu = null; tab = AppTab.MEMORIZATION },
-                                    onOpenMutoon = { openFooterMenu = null; showQiraatHub = true },
+                                    onOpenMutoon = { openFooterMenu = null; qiraatHubTab = 2; showQiraatHub = true },
                                 )
                             }
                         }
@@ -348,10 +350,10 @@ private fun ReadyReader(model: ReaderViewModel, initialPage: Int) {
                             onOpenSummary = { showSummary = true },
                             onOpenLegend = { showLegend = true },
                             onOpenPreferences = { showPreferences = true },
-                            onOpenUsul = { showQiraatHub = true },
+                            onOpenUsul = { qiraatHubTab = 0; showQiraatHub = true },
                             onOpenMutshabehat = { tab = AppTab.MUTSHABEHAT },
                             onOpenMemorization = { tab = AppTab.MEMORIZATION },
-                            onOpenMutoon = { showQiraatHub = true },
+                            onOpenMutoon = { qiraatHubTab = 2; showQiraatHub = true },
                             onOpenSettings = { openFooterMenu = null; tab = AppTab.SETTINGS }
                         )
                     }

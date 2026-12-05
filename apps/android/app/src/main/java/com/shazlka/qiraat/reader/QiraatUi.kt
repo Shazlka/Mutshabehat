@@ -1561,14 +1561,14 @@ fun PageSummaryDialog(
 }
 
 @Composable
-fun QiraatHub(model: ReaderViewModel, onClose: () -> Unit, onNavigate: (Int) -> Unit) {
-    var tab by remember { mutableIntStateOf(0) }
+fun QiraatHub(model: ReaderViewModel, initialTab: Int, onClose: () -> Unit, onNavigate: (Int) -> Unit) {
+    var tab by remember { mutableIntStateOf(initialTab) }
     var query by remember { mutableStateOf("") }
     var matn by remember { mutableStateOf<QiraatMatn?>(null) }
     LaunchedEffect(Unit) { model.prepareHub() }
 
     Surface(Modifier.fillMaxSize()) {
-        Column {
+        Column(Modifier.systemBarsPadding()) {
             Row(
                 Modifier
                     .fillMaxWidth()

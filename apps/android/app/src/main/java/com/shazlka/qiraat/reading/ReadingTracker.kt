@@ -79,9 +79,10 @@ class ReadingTracker(
     fun refreshStats() {
         totalAyahsRead = db.readAyahsCount(activeKhatma.id)
         khatmaPagesRead = db.readPagesCount(activeKhatma.id)
-        khatmaPercent = if (cachedTotalQuranAyahs > 0) {
-            (totalAyahsRead.toDouble() / cachedTotalQuranAyahs.toDouble()) * 100.0
-        } else 0.0
+        khatmaPercent = khatmaPercent(
+            khatmaPagesRead,
+            cachedTotalQuranAyahs > 0 && totalAyahsRead >= cachedTotalQuranAyahs,
+        )
 
         val (current, longest, totalDays) = db.calculateStreaks(Instant.now())
         currentStreak = current

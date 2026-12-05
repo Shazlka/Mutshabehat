@@ -84,6 +84,17 @@ class ReadingTrackerTest {
     }
 
     @Test
+    fun headerRingPercentCountsPagesLikeIos() {
+        tracker.markSurahCompleted(
+            surahNumber = 1,
+            completed = true,
+            surahAyahCounts = mapOf(1 to 7),
+            pageResolver = { _, ayah -> if (ayah < 5) 1 else 2 },
+        )
+        assertEquals(2.0 / 604 * 100, tracker.khatmaPercent, 1e-9)
+    }
+
+    @Test
     fun testBookmarkTogglingInTracker() {
         assertFalse(tracker.isPageBookmarked(10))
         tracker.togglePageBookmark(page = 10, surah = 2, ayah = 62)

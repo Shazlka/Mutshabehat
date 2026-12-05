@@ -598,7 +598,7 @@ fun CloudAccountScreen(
                             val pct = String.format(
                                 Locale.US,
                                 "%.1f%%",
-                                model.readingTracker.activeKhatma.percentComplete,
+                                model.readingTracker.khatmaPercent,
                             )
                             Text(
                                 text = "الختمة النشطة: $pct مكتمل (${model.readingTracker.totalAyahsRead} آية مقروءة)",
