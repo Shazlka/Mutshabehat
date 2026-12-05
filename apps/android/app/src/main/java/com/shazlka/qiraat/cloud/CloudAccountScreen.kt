@@ -89,6 +89,7 @@ fun CloudAccountScreen(
     val cloudAccount = remember { CloudAccount.get(context) }
     val scope = rememberCoroutineScope()
     var showSignOutDialog by remember { mutableStateOf(false) }
+    var verificationStatus by remember { mutableStateOf<String?>(null) }
 
     val session = cloudAccount.session
     val busy = cloudAccount.busy
@@ -273,22 +274,20 @@ fun CloudAccountScreen(
                                     )
                                 }
 
-                                OutlinedButton(
-                                    onClick = {
-                                        cloudAccount.openSignIn(context, CloudAccount.AuthMode.GOOGLE)
-                                    },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(50.dp),
-                                    shape = RoundedCornerShape(14.dp),
-                                ) {
-                                    Icon(imageVector = Icons.Default.AccountCircle, contentDescription = null)
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(
-                                        text = "تسجيل الدخول بالبريد الإلكتروني",
-                                        fontSize = 15.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                    )
+                                if (showCloudSecondarySignIn(cloudAccount.usesFirebase)) {
+                                    OutlinedButton(
+                                        onClick = { cloudAccount.openSignIn(context, CloudAccount.AuthMode.GOOGLE) },
+                                        modifier = Modifier.fillMaxWidth().height(50.dp),
+                                        shape = RoundedCornerShape(14.dp),
+                                    ) {
+                                        Icon(imageVector = Icons.Default.AccountCircle, contentDescription = null)
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(
+                                            text = "تسجيل الدخول بالبريد الإلكتروني",
+                                            fontSize = 15.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                        )
+                                    }
                                 }
                             }
 
@@ -491,6 +490,29 @@ fun CloudAccountScreen(
                                 text = if (busy) "جاري المزامنة..." else "مزامنة الآن مع السحابة",
                                 fontWeight = FontWeight.Bold,
                             )
+                        }
+
+                        if (showFirebaseVerification(cloudAccount.usesFirebase, session != null)) {
+                            OutlinedButton(
+                                onClick = {
+                                    scope.launch {
+                                        verificationStatus = try {
+                                            cloudAccount.sendFirebaseVerification()
+                                            "تحقّق من بريدك لفتح رابط التأكيد."
+                                        } catch (_: Exception) {
+                                            "تعذّر إرسال رسالة التأكيد."
+                                        }
+                                    }
+                                },
+                                enabled = !busy,
+                                modifier = Modifier.fillMaxWidth().height(48.dp),
+                                shape = RoundedCornerShape(14.dp),
+                            ) {
+                                Text("إرسال رسالة تأكيد البريد", fontWeight = FontWeight.SemiBold)
+                            }
+                            verificationStatus?.let {
+                                Text(it, style = MaterialTheme.typography.bodySmall)
+                            }
                         }
                     }
                 }
@@ -768,6 +790,10 @@ fun CloudAccountScreen(
         )
     }
 }
+
+internal fun showCloudSecondarySignIn(usesFirebase: Boolean): Boolean = !usesFirebase
+
+internal fun showFirebaseVerification(usesFirebase: Boolean, signedIn: Boolean): Boolean = usesFirebase && signedIn
 
 @Composable
 private fun FeatureItem(

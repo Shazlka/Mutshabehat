@@ -20,7 +20,7 @@ import kotlinx.coroutines.withContext
 object LiveSync {
     const val CONFLICT = "يوجد تعارض في السحابة. راجع إعدادات الحساب والمزامنة."
     const val FAILED = "تعذرت المزامنة. حاول مرة أخرى."
-    const val INTERVAL_MS = 30_000L
+    const val INTERVAL_MS = 5_000L
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val scheduledJobs = mutableMapOf<ProgressDataset, Job>()

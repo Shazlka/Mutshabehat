@@ -7,8 +7,15 @@ import java.net.URLEncoder
 
 internal class FirebaseEmailAuth(private val key: String, private val transport: HttpTransport = UrlConnectionTransport) {
     data class Credential(val uid: String, val tokens: JSONObject)
-    class SessionExpired : IllegalStateException()
-    class InvalidCredentials : IllegalStateException()
+    sealed class Failure(val userMessage: String) : IllegalStateException()
+    class InvalidCredentials : Failure("البريد الإلكتروني أو كلمة المرور غير صحيحة.")
+    class InvalidEmail : Failure("اكتب بريدًا إلكترونيًا صحيحًا.")
+    class WeakPassword : Failure("كلمة المرور ضعيفة. يجب أن تكون ٦ أحرف على الأقل.")
+    class EmailExists : Failure("هذا البريد مسجّل بالفعل. سجّل الدخول بدلًا من إنشاء حساب.")
+    class RateLimited : Failure("محاولات كثيرة. انتظر قليلًا ثم أعد المحاولة.")
+    class UserDisabled : Failure("تم تعطيل هذا الحساب.")
+    class SessionExpired : Failure("انتهت جلسة السحابة. يرجى تسجيل الدخول مرة أخرى.")
+    class Unavailable : Failure("تعذر الاتصال بالمزامنة. تقدّمك محفوظ على الجهاز.")
 
     suspend fun signIn(email: String, password: String, create: Boolean): Credential {
         val endpoint = if (create) "signUp" else "signInWithPassword"
@@ -51,12 +58,21 @@ internal class FirebaseEmailAuth(private val key: String, private val transport:
         if (reply.status == 200) return@withContext JSONObject(reply.body)
         val code = runCatching { JSONObject(reply.body).getJSONObject("error").getString("message") }.getOrDefault("")
         if (recovery && code == "EMAIL_NOT_FOUND") return@withContext JSONObject()
-        if ((reply.status == 400 || reply.status == 401) && !refreshing) {
-            throw InvalidCredentials()
+        val normalized = code.substringBefore(':').trim()
+        if (refreshing) {
+            if (normalized in setOf("TOKEN_EXPIRED", "USER_DISABLED", "USER_NOT_FOUND", "INVALID_REFRESH_TOKEN")) {
+                throw SessionExpired()
+            }
+            throw Unavailable()
         }
-        if (refreshing && code in setOf("TOKEN_EXPIRED", "USER_DISABLED", "USER_NOT_FOUND", "INVALID_REFRESH_TOKEN")) {
-            throw SessionExpired()
+        throw when (normalized) {
+            "EMAIL_EXISTS" -> EmailExists()
+            "INVALID_EMAIL", "MISSING_EMAIL" -> InvalidEmail()
+            "WEAK_PASSWORD" -> WeakPassword()
+            "TOO_MANY_ATTEMPTS_TRY_LATER" -> RateLimited()
+            "USER_DISABLED" -> UserDisabled()
+            "OPERATION_NOT_ALLOWED", "API_KEY_INVALID", "INVALID_API_KEY" -> Unavailable()
+            else -> if (reply.status == 400 || reply.status == 401) InvalidCredentials() else Unavailable()
         }
-        throw IllegalStateException()
     }
 }

@@ -6,6 +6,7 @@ import android.database.sqlite.SQLiteDatabase
 import com.shazlka.qiraat.cloud.ProgressDataset
 import com.shazlka.qiraat.cloud.ProgressSnapshot
 import com.shazlka.qiraat.core.AyahKey
+import com.shazlka.qiraat.core.SQLiteFile
 import java.io.Closeable
 import java.io.File
 import java.time.Instant
@@ -92,11 +93,24 @@ class QuranReadingDatabase private constructor(
 
         fun open(file: File): QuranReadingDatabase {
             file.parentFile?.mkdirs()
-            val database = SQLiteDatabase.openOrCreateDatabase(file, null)
-            runCatching { database.enableWriteAheadLogging() }
-            database.execSQL("PRAGMA foreign_keys = ON;")
-            setupTables(database)
+            val database = openConfigured(file, create = true, strict = false)
             return QuranReadingDatabase(database, file)
+        }
+
+        private fun openConfigured(file: File, create: Boolean, strict: Boolean): SQLiteDatabase {
+            val database = if (create) SQLiteDatabase.openOrCreateDatabase(file, null)
+            else SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READWRITE)
+            try {
+                val walEnabled = runCatching { database.enableWriteAheadLogging() }.getOrDefault(false)
+                if (strict) check(walEnabled) { "Could not enable WAL" }
+                database.execSQL("PRAGMA foreign_keys = ON;")
+                if (strict) check(database.rawQuery("PRAGMA foreign_keys", null).use { it.moveToFirst() && it.getInt(0) == 1 })
+                setupTables(database)
+                return database
+            } catch (failure: Throwable) {
+                database.close()
+                throw failure
+            }
         }
 
         private fun setupTables(db: SQLiteDatabase) {
@@ -237,7 +251,16 @@ class QuranReadingDatabase private constructor(
             put("completed_at", now.toString())
             put("percent_complete", 100.0)
         }
-        val rows = db.update("khatmas", values, "id = ?", arrayOf(khatmaId))
+        val rows = inTransaction {
+            val changed = db.update("khatmas", values, "id = ?", arrayOf(khatmaId))
+            if (changed > 0) {
+                db.execSQL("""
+                    INSERT INTO reading_metadata(key, value) VALUES ('completed_khatmas', '1')
+                    ON CONFLICT(key) DO UPDATE SET value = CAST(CAST(value AS INTEGER) + 1 AS TEXT)
+                """)
+            }
+            changed
+        }
         if (rows == 0) return null
 
         val sql = "SELECT id, khatma_number, started_at, completed_at, status, percent_complete FROM khatmas WHERE id = ?;"
@@ -670,7 +693,13 @@ class QuranReadingDatabase private constructor(
             where += "(note LIKE ? ESCAPE '\\' OR surah = ? OR ayah = ? OR page = ?)"
             val escaped = "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
             args += escaped
-            val num = q.toIntOrNull()?.toString() ?: "-1"
+            val num = q.map { char ->
+                when (char) {
+                    in '\u0660'..'\u0669' -> '0' + (char - '\u0660')
+                    in '\u06F0'..'\u06F9' -> '0' + (char - '\u06F0')
+                    else -> char
+                }
+            }.joinToString("").toIntOrNull()?.toString() ?: "-1"
             args += num
             args += num
             args += num
@@ -1352,18 +1381,14 @@ class QuranReadingDatabase private constructor(
 
     @Synchronized
     override fun importDatabase(bytes: ByteArray) {
-        db.close()
-        val tempFile = File(databaseFile.parentFile, "${databaseFile.name}.tmp")
-        tempFile.writeBytes(bytes)
-        if (!tempFile.renameTo(databaseFile)) {
-            tempFile.copyTo(databaseFile, overwrite = true)
-            tempFile.delete()
-        }
-        val reopened = SQLiteDatabase.openOrCreateDatabase(databaseFile, null)
-        runCatching { reopened.enableWriteAheadLogging() }
-        reopened.execSQL("PRAGMA foreign_keys = ON;")
-        setupTables(reopened)
-        db = reopened
+        SQLiteFile.replaceContents(
+            target = databaseFile,
+            bytes = bytes,
+            requiredTables = setOf("bookmarks", "khatmas", "khatma_read_ayahs", "reading_days", "reading_metadata"),
+            checkpoint = { SQLiteFile.checkpointTruncate(db) },
+            close = { db.close() },
+            reopen = { db = openConfigured(databaseFile, create = false, strict = true) },
+        )
     }
 
     @Synchronized

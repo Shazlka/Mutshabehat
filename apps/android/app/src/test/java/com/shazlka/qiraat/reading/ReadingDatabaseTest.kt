@@ -1,6 +1,7 @@
 package com.shazlka.qiraat.reading
 
 import android.content.Context
+import android.database.sqlite.SQLiteDatabase
 import androidx.test.core.app.ApplicationProvider
 import org.junit.After
 import org.junit.Assert.*
@@ -50,6 +51,14 @@ class ReadingDatabaseTest {
         val pagesOnly = database.allBookmarks(type = BookmarkType.PAGE)
         assertEquals(1, pagesOnly.size)
         assertEquals(50, pagesOnly.first().page)
+    }
+
+    @Test
+    fun testBookmarkSearchAcceptsArabicIndicDigits() {
+        database.addBookmark(type = BookmarkType.AYAH, surah = 2, ayah = 255, page = 42, note = "آية الكرسي")
+
+        assertEquals(255, database.allBookmarks(query = "٢٥٥").single().ayah)
+        assertEquals(42, database.allBookmarks(query = "۴۲").single().page)
     }
 
     @Test
@@ -105,6 +114,75 @@ class ReadingDatabaseTest {
         val completed = database.completeActiveKhatma(active.id)
         assertNotNull(completed)
         assertEquals(1, database.completedKhatmasCount())
+
+        database.close()
+        SQLiteDatabase.openDatabase(dbFile.path, null, SQLiteDatabase.OPEN_READONLY).use { raw ->
+            raw.rawQuery("SELECT value FROM reading_metadata WHERE key='completed_khatmas'", null).use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals("1", cursor.getString(0))
+            }
+        }
+        database = QuranReadingDatabase.open(dbFile)
+    }
+
+    /** This app wrote day totals without the iOS marker, so copying them to legacy would count them twice. */
+    @Test
+    fun reopeningNeverCopiesDayTotalsIntoLegacy() {
+        database.close()
+        SQLiteDatabase.openDatabase(dbFile.path, null, SQLiteDatabase.OPEN_READWRITE).use { raw ->
+            raw.execSQL("INSERT INTO reading_days(date_string, ayahs_read, pages_read, seconds_read, last_read_at) VALUES ('2026-12-01', 7, 1, 0, '2026-12-01T10:00:00Z')")
+        }
+        database = QuranReadingDatabase.open(dbFile)
+        database.close()
+        SQLiteDatabase.openDatabase(dbFile.path, null, SQLiteDatabase.OPEN_READONLY).use { raw ->
+            assertEquals(0, raw.rawQuery("SELECT COUNT(*) FROM reading_days_legacy", null).use { it.moveToFirst(); it.getInt(0) })
+        }
+        database = QuranReadingDatabase.open(dbFile)
+    }
+
+    @Test
+    fun importRejectsInvalidDatabaseAndKeepsPreviousData() {
+        database.addBookmark(BookmarkType.AYAH, 18, 1, 293, "keep")
+        val invalid = ByteArray(256) { 1 }
+
+        assertTrue(runCatching { database.importDatabase(invalid) }.isFailure)
+        assertEquals("keep", database.allBookmarks().single().note)
+    }
+
+    @Test
+    fun validImportReplacesTheDatabaseAndRemainsWritable() {
+        database.addBookmark(BookmarkType.AYAH, 18, 1, 293, "old")
+        val sourceFile = File(dbFile.parentFile, "valid-import-${System.nanoTime()}.sqlite")
+        val source = QuranReadingDatabase.open(sourceFile)
+        source.addBookmark(BookmarkType.PAGE, 2, 1, 42, "imported")
+        val bytes = source.exportDatabase()
+        source.close()
+        try {
+            database.importDatabase(bytes)
+            assertEquals("imported", database.allBookmarks().single().note)
+            database.addBookmark(BookmarkType.AYAH, 1, 1, 1, "after")
+            assertEquals(2, database.allBookmarks().size)
+        } finally {
+            sourceFile.delete()
+        }
+    }
+
+    @Test
+    fun importRejectsForeignKeyViolationsAndKeepsPreviousData() {
+        database.addBookmark(BookmarkType.AYAH, 18, 1, 293, "keep")
+        val sourceFile = File(dbFile.parentFile, "invalid-fk-${System.nanoTime()}.sqlite")
+        val source = QuranReadingDatabase.open(sourceFile)
+        source.close()
+        SQLiteDatabase.openDatabase(sourceFile.path, null, SQLiteDatabase.OPEN_READWRITE).use { raw ->
+            raw.execSQL("PRAGMA foreign_keys=OFF")
+            raw.execSQL("INSERT INTO khatma_read_ayahs VALUES ('missing', 1, 1, 1, '2026-12-01T00:00:00Z')")
+        }
+        try {
+            assertTrue(runCatching { database.importDatabase(sourceFile.readBytes()) }.isFailure)
+            assertEquals("keep", database.allBookmarks().single().note)
+        } finally {
+            sourceFile.delete()
+        }
     }
 
     @Test

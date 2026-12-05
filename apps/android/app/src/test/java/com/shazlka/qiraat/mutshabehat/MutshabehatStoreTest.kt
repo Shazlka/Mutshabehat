@@ -11,6 +11,20 @@ import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
 class MutshabehatStoreTest {
+    @Test fun opensInWalModeAndPersistsRowsAfterClose() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val file = File(context.cacheDir, "mut-wal-${System.nanoTime()}.sqlite")
+        SQLiteMutshabehatStore.open(file).use {
+            it.save(PersonalGroup(id = "wal", title = "محفوظ"))
+            assertTrue(File(file.path + "-wal").exists())
+        }
+
+        SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READWRITE).use { db ->
+            assertEquals("محفوظ", db.rawQuery("SELECT title FROM groups WHERE id='wal'", null).use { it.moveToFirst(); it.getString(0) })
+        }
+        file.delete()
+    }
+
     @Test fun transactionalCRUDAndLiteralSearch() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val file = File(context.cacheDir, "mut-${System.nanoTime()}.sqlite")

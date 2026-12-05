@@ -121,9 +121,16 @@ class CloudAccount private constructor(private val context: Context) {
     }
 
     suspend fun sendFirebaseVerification() {
-        val auth = requireNotNull(firebaseAuth)
-        val token = accessToken()
-        auth.sendVerification(token)
+        check(!busy)
+        busy = true
+        error = null
+        try {
+            val auth = requireNotNull(firebaseAuth)
+            val token = accessToken()
+            auth.sendVerification(token)
+        } finally {
+            busy = false
+        }
     }
 
     suspend fun accessToken(): String = FirebaseV13Bridge.accessToken(this)
@@ -269,8 +276,8 @@ class CloudAccount private constructor(private val context: Context) {
             preparing = needsSetup()
         } catch (cancelled: CancellationException) {
             throw cancelled
-        } catch (_: FirebaseEmailAuth.InvalidCredentials) {
-            error = INVALID_CREDENTIALS_ERROR
+        } catch (failure: FirebaseEmailAuth.Failure) {
+            error = failure.userMessage
         } catch (failure: CloudAuthException) {
             error = failure.error.text
         } catch (_: Exception) {
@@ -516,7 +523,6 @@ class CloudAccount private constructor(private val context: Context) {
         const val NETWORK_TIMEOUT_MS = 30_000
         private const val FIREBASE_ORIGIN = "https://qiraat-mobile-sync.firebaseapp.com"
         const val SIGN_IN_ERROR = "تعذر تسجيل الدخول. حاول مرة أخرى."
-        private const val INVALID_CREDENTIALS_ERROR = "البريد الإلكتروني أو كلمة المرور غير صحيحة."
         private const val SIGN_IN_EXPIRED_ERROR = "انتهت جلسة السحابة. يرجى تسجيل الدخول مرة أخرى."
         private const val UNAVAILABLE_ERROR = "تعذر الاتصال بالسحابة. بياناتك محفوظة على الجهاز."
         const val CHANGED_ERROR = "تغيّرت البيانات أثناء المزامنة. أعد المحاولة."

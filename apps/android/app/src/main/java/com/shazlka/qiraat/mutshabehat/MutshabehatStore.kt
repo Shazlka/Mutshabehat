@@ -32,6 +32,7 @@ class SQLiteMutshabehatStore private constructor(private val db: SQLiteDatabase)
 
         fun open(file: File): SQLiteMutshabehatStore {
             val database = SQLiteDatabase.openOrCreateDatabase(file, null)
+            check(database.enableWriteAheadLogging()) { "Could not enable WAL for mutshabehat database" }
             database.execSQL("PRAGMA foreign_keys=ON")
             database.execSQL("CREATE TABLE IF NOT EXISTS groups(id TEXT PRIMARY KEY,title TEXT NOT NULL,color TEXT,status TEXT,favorite INTEGER DEFAULT 0,completed INTEGER DEFAULT 0,note TEXT,unote TEXT,created_at TEXT,updated_at TEXT)")
             database.execSQL("CREATE TABLE IF NOT EXISTS verses(id TEXT PRIMARY KEY,group_id TEXT NOT NULL,surah TEXT,ayah INTEGER,label TEXT,sort_order INTEGER DEFAULT 0,FOREIGN KEY(group_id) REFERENCES groups(id) ON DELETE CASCADE)")
