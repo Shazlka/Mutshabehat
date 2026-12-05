@@ -56,6 +56,13 @@ class MemorizationStore(
         preferences?.edit()?.putBoolean(AYAH_MARKER_KEY, value)?.apply()
     }
 
+    /** Why memorization cannot be saved (corrupt/unopenable DB, failed migration, or newer schema), or null when healthy. */
+    val storageProblem: String?
+        get() {
+            val v = version
+            return database.failedMigration
+        }
+
     val quranCompletedAt: Instant?
         get() = database.meta(QURAN_COMPLETED_KEY)?.let { runCatching { Instant.parse(it) }.getOrNull() }
 
@@ -67,18 +74,38 @@ class MemorizationStore(
             return from to to
         }
         set(value) {
+            if (database.failedMigration != null) return
             database.setMeta(CURRENT_FROM_KEY, value?.first?.toString().orEmpty())
             database.setMeta(CURRENT_TO_KEY, value?.second?.toString().orEmpty())
             version++
             onDataChanged?.invoke()
         }
 
-    /** Goals stored in the existing table (written by iOS through sync or restore). Read only on Android. */
     val goals: List<GoalDefinition>
         get() {
             val v = version
-            return database.goalRows().mapNotNull(MemorizationGoalCodec::decode).sortedBy { it.createdAt }
+            return database.goalRows()
+                .mapNotNull(MemorizationGoalCodec::decode)
+                .sortedWith(compareBy({ it.createdAt }, { it.id.toString().uppercase() }))
         }
+
+    @Synchronized
+    fun addGoal(kind: GoalKind): GoalDefinition {
+        val now = Instant.ofEpochMilli(clock().toEpochMilli())
+        val goal = GoalDefinition(id = UUID.randomUUID(), kind = kind, createdAt = now)
+        database.saveGoal(goal)
+        version++
+        onDataChanged?.invoke()
+        return goal
+    }
+
+    @Synchronized
+    fun deleteGoal(id: UUID) {
+        if (database.failedMigration != null) return
+        database.deleteGoal(id)
+        version++
+        onDataChanged?.invoke()
+    }
 
     fun record(key: AyahKey): AyahMemorizationRecord? {
         val v = version

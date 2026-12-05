@@ -67,8 +67,11 @@ internal data class UpdateValues(
     }
 }
 
+/** Matches iOS `UpdateSheet`: an off switch leaves existing `is_learning` unchanged (`null`). */
+internal fun updateSheetLearningArg(checked: Boolean): Boolean? = if (checked) true else null
+
 @Composable
-private fun FullScreenSheet(onDismiss: () -> Unit, content: @Composable () -> Unit) {
+internal fun FullScreenSheet(onDismiss: () -> Unit, content: @Composable () -> Unit) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.fillMaxSize()) { content() }
     }
@@ -187,8 +190,7 @@ internal fun MemorizationParityUpdateDialog(
                     Button(
                         onClick = {
                             val chosen = status ?: return@Button
-                            // Android has always written the switch as is (off clears the learning flag).
-                            val plan = store.plan(selection, label, chosen, learning)
+                            val plan = store.plan(selection, label, chosen, updateSheetLearningArg(learning))
                             when {
                                 plan.changes.isEmpty() -> error = "لا يوجد تغيير: كل هذه الآيات بهذه الحالة بالفعل."
                                 store.needsConfirmation(selection, plan) -> pending = plan

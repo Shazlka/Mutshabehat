@@ -163,6 +163,44 @@ class MemorizationPlannerTest {
     }
 
     @Test
+    fun testUpdateSheetLearningSwitchOffLeavesFlagUnchangedAndExplicitFalseClearsIt() {
+        assertNull(updateSheetLearningArg(false))
+        assertEquals(true, updateSheetLearningArg(true))
+
+        val k = key(36, 1)
+        val initial = record(k, MemorizationStatus.MEMORIZED_WITH_ERRORS, learning = true)
+
+        // Update sheet with switch off passes null: preserves existing is_learning for non-mastered status.
+        val kept = plan(
+            selection = MemorizationSelection.AyahRange(surah = 36, from = 1, to = 1),
+            status = MemorizationStatus.NEEDS_MUSHAF,
+            learning = updateSheetLearningArg(false),
+            records = mapOf(k to initial),
+        ).changes[0].after
+        assertTrue(kept.isCurrentlyLearning)
+        assertEquals(MemorizationStatus.NEEDS_MUSHAF, kept.status)
+
+        // Update sheet with switch off moving to MASTERED still clears is_learning (iOS path 1).
+        val clearedByMastered = plan(
+            selection = MemorizationSelection.AyahRange(surah = 36, from = 1, to = 1),
+            status = MemorizationStatus.MASTERED,
+            learning = updateSheetLearningArg(false),
+            records = mapOf(k to initial),
+        ).changes[0].after
+        assertFalse(clearedByMastered.isCurrentlyLearning)
+
+        // Explicit learning = false (used by AyahSheet toggle) still clears is_learning without status change (iOS path 2).
+        val clearedByExplicitFalse = plan(
+            selection = MemorizationSelection.AyahRange(surah = 36, from = 1, to = 1),
+            status = MemorizationStatus.MEMORIZED_WITH_ERRORS,
+            learning = false,
+            records = mapOf(k to initial),
+        ).changes[0].after
+        assertFalse(clearedByExplicitFalse.isCurrentlyLearning)
+        assertEquals(MemorizationStatus.MEMORIZED_WITH_ERRORS, clearedByExplicitFalse.status)
+    }
+
+    @Test
     fun testPlanReviewAdvancesIntervals() {
         val k = key(1, 1)
         val initial = record(k, MemorizationStatus.MASTERED)

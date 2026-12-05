@@ -1,7 +1,14 @@
 package com.shazlka.qiraat.memorization
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -9,17 +16,23 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.shazlka.qiraat.core.Surah
 import com.shazlka.qiraat.reading.ArabicDigits
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
+import java.time.ZoneOffset
 
 @Composable
 internal fun MemorizationSuggestionCard(
@@ -153,10 +166,26 @@ private fun ProgressChart(points: List<ProgressPoint>, showsLearning: Boolean) {
     }
 }
 
-/** Goals are shown with their progress; Android does not create or delete them yet. */
+private enum class AddGoalKindOption(val title: String) {
+    AYAT_PER_DAY("آيات يومياً"),
+    PAGES_PER_WEEK("صفحات أسبوعياً"),
+    SURAH("إتمام سورة"),
+    JUZ("إتمام جزء"),
+    QURAN("إتمام القرآن بتاريخ"),
+}
+
+internal fun clampGoalAmount(value: Int): Int = value.coerceIn(1, 200)
+
+/** Optional goals: list with progress, creation sheet for all five iOS kinds, and menu deletion matching iOS. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun MemorizationGoalsCard(store: MemorizationStore, names: Map<Int, String>) {
+internal fun MemorizationGoalsCard(
+    store: MemorizationStore,
+    surahs: List<Surah>,
+    names: Map<Int, String>,
+) {
     val version = store.version
+    var adding by remember { mutableStateOf(false) }
     val rows by produceState<List<Pair<GoalDefinition, GoalProgress>>?>(null, store, version) {
         val records = store.allRecords
         value = withContext(Dispatchers.Default) {
@@ -171,21 +200,291 @@ internal fun MemorizationGoalsCard(store: MemorizationStore, names: Map<Int, Str
             }
         }
     }
-    MemoCard("الأهداف") {
+    MemoCard("الأهداف", Modifier.testTag("memo-goals")) {
         if (rows?.isEmpty() == true) {
             Text("لا توجد أهداف. الأهداف اختيارية.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         rows?.forEach { (goal, progress) ->
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                MemoValueRow(goalTitle(goal.kind, names), ArabicDigits.percent(progress.fraction * 100))
-                LinearProgressIndicator(
-                    progress = { progress.fraction.toFloat() },
-                    modifier = Modifier.fillMaxWidth(),
-                    color = memoColor(MemorizationStatus.MASTERED),
-                )
-                Text(goalRemaining(progress), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            var menuOpen by remember(goal.id) { mutableStateOf(false) }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .combinedClickable(
+                        onClick = {},
+                        onLongClick = { menuOpen = true },
+                    )
+                    .semantics {
+                        customActions = listOf(
+                            CustomAccessibilityAction("حذف الهدف") {
+                                store.deleteGoal(goal.id)
+                                true
+                            },
+                        )
+                    }
+                    .testTag("memo-goal-${goal.id.toString().uppercase()}"),
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(goalTitle(goal.kind, names), Modifier.weight(1f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2)
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            ArabicDigits.percent(progress.fraction * 100),
+                            fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.testTag("memo-goal-fraction"),
+                        )
+                        IconButton(
+                            onClick = { menuOpen = true },
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.MoreVert,
+                                contentDescription = "خيارات الهدف",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                    LinearProgressIndicator(
+                        progress = { progress.fraction.toFloat() },
+                        modifier = Modifier.fillMaxWidth(),
+                        color = memoColor(MemorizationStatus.MASTERED),
+                    )
+                    Text(goalRemaining(progress), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    DropdownMenuItem(
+                        text = { Text("حذف الهدف", color = MaterialTheme.colorScheme.error) },
+                        onClick = {
+                            menuOpen = false
+                            store.deleteGoal(goal.id)
+                        },
+                    )
+                }
             }
         }
+        TextButton(
+            onClick = { adding = true },
+            modifier = Modifier.testTag("memo-goal-add"),
+        ) {
+            Text("إضافة هدف")
+        }
+    }
+    if (adding) {
+        AddGoalSheet(
+            store = store,
+            surahs = surahs,
+            names = names,
+            onDismiss = { adding = false },
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AddGoalSheet(
+    store: MemorizationStore,
+    surahs: List<Surah>,
+    names: Map<Int, String>,
+    onDismiss: () -> Unit,
+) {
+    var kind by remember { mutableStateOf(AddGoalKindOption.AYAT_PER_DAY) }
+    var amount by remember { mutableIntStateOf(10) }
+    var surah by remember { mutableIntStateOf(78) }
+    var juz by remember { mutableIntStateOf(30) }
+    val zone = remember { ZoneId.systemDefault() }
+    val today = remember { LocalDate.now(zone) }
+    var targetDate by remember { mutableStateOf(today.plusMonths(1)) }
+    var pickingSurah by remember { mutableStateOf(false) }
+    var pickingJuz by remember { mutableStateOf(false) }
+    var pickingDate by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    FullScreenSheet(onDismiss) {
+        MemoScaffold("هدف جديد", onDismiss, backTitle = "إلغاء") { padding ->
+            Column(Modifier.fillMaxSize().padding(padding)) {
+                LazyColumn(
+                    Modifier.weight(1f).padding(horizontal = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    contentPadding = PaddingValues(top = 8.dp, bottom = 16.dp),
+                ) {
+                    item {
+                        MemoCard("نوع الهدف", Modifier.testTag("memo-goal-kind")) {
+                            AddGoalKindOption.entries.forEach { option ->
+                                Row(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 48.dp)
+                                        .clickable { kind = option },
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(option.title, Modifier.weight(1f), fontSize = 14.sp)
+                                    if (kind == option) {
+                                        Text("✓", color = memoColor(MemorizationStatus.MASTERED), fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    item {
+                        when (kind) {
+                            AddGoalKindOption.AYAT_PER_DAY, AddGoalKindOption.PAGES_PER_WEEK -> {
+                                MemoCard(null, Modifier.testTag("memo-goal-amount")) {
+                                    Row(
+                                        Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                    ) {
+                                        Text(kind.title, fontSize = 14.sp)
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                        ) {
+                                            OutlinedButton(
+                                                onClick = { amount = clampGoalAmount(amount - 1) },
+                                                enabled = amount > 1,
+                                                modifier = Modifier.heightIn(min = 48.dp),
+                                                contentPadding = PaddingValues(horizontal = 16.dp),
+                                            ) { Text("−", fontSize = 18.sp, fontWeight = FontWeight.Bold) }
+                                            Text(memoNumber(amount), fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                                            OutlinedButton(
+                                                onClick = { amount = clampGoalAmount(amount + 1) },
+                                                enabled = amount < 200,
+                                                modifier = Modifier.heightIn(min = 48.dp),
+                                                contentPadding = PaddingValues(horizontal = 16.dp),
+                                            ) { Text("+", fontSize = 18.sp, fontWeight = FontWeight.Bold) }
+                                        }
+                                    }
+                                }
+                            }
+                            AddGoalKindOption.SURAH -> {
+                                MemoCard(null) {
+                                    MemoValueRow(
+                                        "السورة",
+                                        names[surah] ?: memoNumber(surah),
+                                        Modifier.heightIn(min = 48.dp).clickable { pickingSurah = true },
+                                    )
+                                }
+                            }
+                            AddGoalKindOption.JUZ -> {
+                                MemoCard(null) {
+                                    MemoValueRow(
+                                        "الجزء",
+                                        memoNumber(juz),
+                                        Modifier.heightIn(min = 48.dp).clickable { pickingJuz = true },
+                                    )
+                                }
+                            }
+                            AddGoalKindOption.QURAN -> {
+                                MemoCard(null) {
+                                    MemoValueRow(
+                                        "التاريخ",
+                                        memoDate(targetDate.atStartOfDay(zone).toInstant()),
+                                        Modifier.heightIn(min = 48.dp).clickable { pickingDate = true },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                Button(
+                    onClick = {
+                        val goalKind = when (kind) {
+                            AddGoalKindOption.AYAT_PER_DAY -> GoalKind.AyatPerDay(clampGoalAmount(amount))
+                            AddGoalKindOption.PAGES_PER_WEEK -> GoalKind.PageEquivalentsPerWeek(clampGoalAmount(amount).toDouble())
+                            AddGoalKindOption.SURAH -> GoalKind.CompleteSurah(surah)
+                            AddGoalKindOption.JUZ -> GoalKind.CompleteJuz(juz)
+                            AddGoalKindOption.QURAN -> GoalKind.CompleteQuranBy(targetDate.atStartOfDay(zone).toInstant())
+                        }
+                        try {
+                            store.addGoal(goalKind)
+                            onDismiss()
+                        } catch (e: Exception) {
+                            error = e.message ?: "تعذر الحفظ"
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().padding(16.dp).height(48.dp).testTag("memo-goal-save"),
+                    colors = ButtonDefaults.buttonColors(containerColor = memoColor(MemorizationStatus.MASTERED)),
+                ) { Text("حفظ الهدف") }
+            }
+        }
+    }
+
+    if (pickingSurah) {
+        AlertDialog(
+            onDismissRequest = { pickingSurah = false },
+            title = { Text("السورة") },
+            text = {
+                LazyColumn {
+                    items(surahs, key = { it.number }) { entry ->
+                        Text(
+                            "${memoNumber(entry.number)}. ${entry.name}",
+                            Modifier.fillMaxWidth().clickable {
+                                surah = entry.number
+                                pickingSurah = false
+                            }.padding(vertical = 12.dp),
+                        )
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { pickingSurah = false }) { Text("إلغاء") } },
+        )
+    }
+
+    if (pickingJuz) {
+        AlertDialog(
+            onDismissRequest = { pickingJuz = false },
+            title = { Text("الجزء") },
+            text = {
+                LazyColumn {
+                    items((1..30).toList()) { number ->
+                        Text(
+                            memoNumber(number),
+                            Modifier.fillMaxWidth().clickable {
+                                juz = number
+                                pickingJuz = false
+                            }.padding(vertical = 12.dp),
+                        )
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { pickingJuz = false }) { Text("إلغاء") } },
+        )
+    }
+
+    if (pickingDate) {
+        val todayUtcMillis = remember(today) { today.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli() }
+        val datePickerState = rememberDatePickerState(
+            initialSelectedDateMillis = targetDate.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
+            selectableDates = object : SelectableDates {
+                override fun isSelectableDate(utcTimeMillis: Long): Boolean = utcTimeMillis >= todayUtcMillis
+                override fun isSelectableYear(year: Int): Boolean = year >= today.year
+            },
+        )
+        DatePickerDialog(
+            onDismissRequest = { pickingDate = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    datePickerState.selectedDateMillis?.let { millis ->
+                        targetDate = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate()
+                    }
+                    pickingDate = false
+                }) { Text("تم") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pickingDate = false }) { Text("إلغاء") }
+            },
+        ) {
+            DatePicker(state = datePickerState)
+        }
+    }
+
+    error?.let { message ->
+        AlertDialog(
+            onDismissRequest = { error = null },
+            title = { Text("تعذر الحفظ") },
+            text = { Text(message) },
+            confirmButton = { TextButton(onClick = { error = null }) { Text("حسنًا") } },
+        )
     }
 }
 

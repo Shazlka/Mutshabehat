@@ -1,5 +1,9 @@
 package com.shazlka.qiraat.memorization
 
+import android.accessibilityservice.AccessibilityServiceInfo
+import android.os.Build
+import android.view.HapticFeedbackConstants
+import android.view.accessibility.AccessibilityManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -9,20 +13,31 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.shazlka.qiraat.core.AyahKey
 import com.shazlka.qiraat.core.Surah
 import com.shazlka.qiraat.reading.ArabicDigits
+import kotlinx.coroutines.delay
 import java.time.Instant
+import java.util.UUID
 
 private sealed interface MemoRoute {
     data object Dashboard : MemoRoute
@@ -39,6 +54,25 @@ private sealed interface MemoDialog {
     data class Review(val selection: MemorizationSelection, val title: String) : MemoDialog
 }
 
+internal data class MemoToastState(
+    val batchID: UUID,
+    val changed: Int,
+    val milestones: List<Milestone>,
+) {
+    companion object {
+        fun from(result: MemorizationStore.ApplyResult): MemoToastState =
+            MemoToastState(
+                batchID = result.batch.id,
+                changed = result.batch.ayahCount,
+                milestones = result.milestones,
+            )
+    }
+}
+
+internal fun memoToastDurationMs(assistive: Boolean): Long = if (assistive) 60_000L else 8_000L
+
+internal fun shouldTriggerMilestoneHaptic(milestones: List<Milestone>): Boolean = milestones.isNotEmpty()
+
 @Composable
 fun MemorizationDashboardScreen(
     store: MemorizationStore,
@@ -48,7 +82,8 @@ fun MemorizationDashboardScreen(
 ) {
     var route by remember { mutableStateOf<MemoRoute>(MemoRoute.Dashboard) }
     var dialog by remember { mutableStateOf<MemoDialog?>(null) }
-    var milestones by remember { mutableStateOf<List<Milestone>>(emptyList()) }
+    var toast by remember { mutableStateOf<MemoToastState?>(null) }
+    val names = remember(surahs) { surahNames(surahs) }
     val home = { route = MemoRoute.Dashboard }
     val back = {
         val current = route
@@ -57,52 +92,178 @@ fun MemorizationDashboardScreen(
     // Keeps each screen's scroll position and filters while a screen above it is open.
     val screens = rememberSaveableStateHolder()
 
-    LaunchedEffect(store) {
-        com.shazlka.qiraat.cloud.LiveSync.syncScreenOnAppear(com.shazlka.qiraat.cloud.ProgressDataset.MEMORIZATION)
+    LaunchedEffect(store, store.storageProblem) {
+        if (store.storageProblem == null) {
+            com.shazlka.qiraat.cloud.LiveSync.syncScreenOnAppear(com.shazlka.qiraat.cloud.ProgressDataset.MEMORIZATION)
+        }
     }
 
     BackHandler(enabled = route != MemoRoute.Dashboard, onBack = back)
 
-    screens.SaveableStateProvider(route.toString()) { when (val current = route) {
-        MemoRoute.Dashboard -> MemorizationParityDashboard(
-            store = store,
-            surahs = surahs,
-            navigate = { route = it },
-            update = { dialog = MemoDialog.Update(it) },
-            review = { selection, title -> dialog = MemoDialog.Review(selection, title) },
-            openMushaf = onOpenInMushaf,
-            openBackup = onOpenBackup,
-        )
-        MemoRoute.Surahs -> MemorizationSurahListScreen(store, surahs, home) { route = MemoRoute.SurahDetail(it, fromList = true) }
-        is MemoRoute.SurahDetail -> MemorizationSurahDetailScreen(
-            current.number, store, surahs, back, onOpenInMushaf,
-        ) { dialog = MemoDialog.Update(MemorizationSelection.Surah(current.number)) }
-        MemoRoute.Pages -> MemorizationPageGridScreen(store, home, onOpenInMushaf)
-        MemoRoute.Juz -> MemorizationJuzListScreen(store, home, onOpenInMushaf)
-        is MemoRoute.Ayat -> MemorizationAyahListScreen(current.filter, store, surahs, home, onOpenInMushaf)
-        MemoRoute.History -> MemorizationHistoryScreen(store, home)
-    } }
+    Box(Modifier.fillMaxSize()) {
+        screens.SaveableStateProvider(route.toString()) { when (val current = route) {
+            MemoRoute.Dashboard -> MemorizationParityDashboard(
+                store = store,
+                surahs = surahs,
+                navigate = { route = it },
+                update = { dialog = MemoDialog.Update(it) },
+                review = { selection, title -> dialog = MemoDialog.Review(selection, title) },
+                openMushaf = onOpenInMushaf,
+                openBackup = onOpenBackup,
+            )
+            MemoRoute.Surahs -> MemorizationSurahListScreen(store, surahs, home) { route = MemoRoute.SurahDetail(it, fromList = true) }
+            is MemoRoute.SurahDetail -> MemorizationSurahDetailScreen(
+                current.number, store, surahs, back, onOpenInMushaf,
+            ) { dialog = MemoDialog.Update(MemorizationSelection.Surah(current.number)) }
+            MemoRoute.Pages -> MemorizationPageGridScreen(store, home, onOpenInMushaf)
+            MemoRoute.Juz -> MemorizationJuzListScreen(store, home, onOpenInMushaf)
+            is MemoRoute.Ayat -> MemorizationAyahListScreen(current.filter, store, surahs, home, onOpenInMushaf)
+            MemoRoute.History -> MemorizationHistoryScreen(store, home)
+        } }
+
+        toast?.let { state ->
+            MemorizationDashboardUndoToast(
+                state = state,
+                store = store,
+                names = names,
+                onDismiss = { if (toast?.batchID == state.batchID) toast = null },
+                onUndoFailed = {
+                    if (toast?.batchID == state.batchID) toast = null
+                    route = MemoRoute.History
+                },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = if (route == MemoRoute.Dashboard) 74.dp else 16.dp),
+            )
+        }
+
+        store.storageProblem?.let { problem ->
+            MemorizationStorageProblemOverlay(problem)
+        }
+    }
 
     when (val request = dialog) {
-        is MemoDialog.Update -> MemorizationParityUpdateDialog(store, surahs, request.initial, { dialog = null }) {
+        is MemoDialog.Update -> MemorizationParityUpdateDialog(store, surahs, request.initial, { dialog = null }) { result ->
             dialog = null
-            milestones = it.milestones
+            toast = MemoToastState.from(result)
         }
-        is MemoDialog.Review -> MemorizationReviewDialog(request.selection, request.title, store, { dialog = null }) {
+        is MemoDialog.Review -> MemorizationReviewDialog(request.selection, request.title, store, { dialog = null }) { result ->
             dialog = null
-            milestones = it.milestones
+            toast = MemoToastState.from(result)
         }
         null -> Unit
     }
+}
 
-    if (milestones.isNotEmpty()) {
-        val names = surahNames(surahs)
-        AlertDialog(
-            onDismissRequest = { milestones = emptyList() },
-            title = { Text("إنجاز جديد! 🎉") },
-            text = { Text(milestones.joinToString("\n") { memoMilestone(it, names) }) },
-            confirmButton = { TextButton(onClick = { milestones = emptyList() }) { Text("تم") } },
-        )
+@Composable
+private fun MemorizationDashboardUndoToast(
+    state: MemoToastState,
+    store: MemorizationStore,
+    names: Map<Int, String>,
+    onDismiss: () -> Unit,
+    onUndoFailed: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val view = LocalView.current
+    LaunchedEffect(state.batchID) {
+        if (shouldTriggerMilestoneHaptic(state.milestones)) {
+            val code = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                HapticFeedbackConstants.CONFIRM
+            } else {
+                HapticFeedbackConstants.VIRTUAL_KEY
+            }
+            view.performHapticFeedback(code)
+        }
+        val am = context.getSystemService(AccessibilityManager::class.java)
+        val assistive = am?.isTouchExplorationEnabled == true ||
+            am?.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_SPOKEN)?.isNotEmpty() == true
+        delay(memoToastDurationMs(assistive))
+        onDismiss()
+    }
+    Surface(
+        modifier = modifier
+            .padding(horizontal = 16.dp)
+            .semantics { liveRegion = LiveRegionMode.Polite },
+        shape = RoundedCornerShape(14.dp),
+        shadowElevation = 6.dp,
+        color = MaterialTheme.colorScheme.surface,
+    ) {
+        Column(
+            Modifier
+                .clickable(onClick = onDismiss)
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "تم تحديث ${memoNumber(state.changed)} آية",
+                    Modifier.weight(1f).testTag("memo-undo-toast"),
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                TextButton(
+                    onClick = {
+                        runCatching { store.undo(state.batchID) }
+                            .onSuccess { onDismiss() }
+                            .onFailure { onUndoFailed() }
+                    },
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("memo-undo-button"),
+                ) {
+                    Text("تراجع", fontWeight = FontWeight.Bold)
+                }
+            }
+            state.milestones.forEach { milestone ->
+                Text(
+                    memoMilestone(milestone, names),
+                    fontSize = 12.sp,
+                    color = memoColor(MemorizationStatus.MASTERED),
+                    modifier = Modifier.testTag("memo-milestone"),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MemorizationStorageProblemOverlay(problem: String) {
+    Surface(
+        modifier = Modifier.fillMaxSize().testTag("memo-storage-problem"),
+        color = MaterialTheme.colorScheme.background,
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize().padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Warning,
+                contentDescription = null,
+                tint = memoCaution(),
+                modifier = Modifier.size(44.dp),
+            )
+            Spacer(Modifier.height(12.dp))
+            Text(
+                "تعذّر فتح بيانات الحفظ",
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "لن تُحفظ أي تغييرات حتى تُحل المشكلة. أعد تشغيل التطبيق، وإن استمرت فاستعد نسخة احتياطية من الإعدادات.",
+                fontSize = 14.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                problem,
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+        }
     }
 }
 
@@ -228,7 +389,7 @@ private fun MemorizationParityDashboard(
                     if (recent.isNotEmpty()) TextButton(onClick = { navigate(MemoRoute.History) }) { Text("عرض الكل") }
                 }
             }
-            item { MemorizationGoalsCard(store, names) }
+            item { MemorizationGoalsCard(store, surahs, names) }
             item {
                 MemoCard("النسخ الاحتياطي") {
                     TextButton(onClick = openBackup) { Text("إعدادات النسخ الاحتياطي والاستعادة") }
