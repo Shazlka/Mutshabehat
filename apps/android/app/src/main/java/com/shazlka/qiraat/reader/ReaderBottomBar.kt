@@ -27,12 +27,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -143,6 +145,7 @@ fun ReaderBottomBar(
     }
 
     val isDark = isSystemInDarkTheme()
+    val sourceDensity = LocalDensity.current
     val barBg = if (isDark) {
         Brush.verticalGradient(
             listOf(
@@ -180,7 +183,10 @@ fun ReaderBottomBar(
         )
     }
 
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+    CompositionLocalProvider(
+        LocalLayoutDirection provides LayoutDirection.Rtl,
+        LocalDensity provides Density(sourceDensity.density, cappedReaderFontScale(sourceDensity.fontScale)),
+    ) {
         Box(
             modifier = modifier.fillMaxWidth(),
             contentAlignment = Alignment.BottomCenter
