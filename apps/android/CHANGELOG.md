@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-05 — Android المتشابهات screen follows iOS
+
+- List: iOS top bar (إغلاق / إضافة, replacing the second title bar), search field with clear, surah filter menu, favourites-only star, colour legend, magazine feed (hero then pairs) with group-colour cards, coloured Uthmani verse preview, favourite star and long-press menu. The «عرض مجلّاتي» capsule still switches to the plain list.
+- Detail: summary card (surahs, count, star, note), «المواضع والآيات المتشابهة», verse cards headed «السورة - آية ٣٥» in KFGQPC HAFS with iOS part colours, washes and solid/dashed/dotted underlines. Tapping a verse still opens it in the Mushaf; system back returns to the list.
+- Fixed: an empty stored verse label hid the heading; the editor overwrote labels with «السورة رقم»; detail kept stale data after editing.
+- Files: `reader/MutshabehatUi.kt` (new, moved from `Phase3Ui.kt`), `mutshabehat/MutshabehatPresentation.kt` (new), `MutshabehatStore.surahNames`, `reader/ReaderScreen.kt` (wiring). No version bump, no database change.
+- Verified: 169/169 Android JVM tests. Not yet compared on an emulator or phone. Not ported: the debug-only «الآلية» tab, and the iOS editor tools.
+
 ## 2026-12-05 — Android: open items closed; build 0.4.9-parity (10) on the Samsung
 
 - الأصول first open: the 604 page files were parsed twice, one by one, and الأصول appeared only after search. Now read once, in parallel, and الأصول is published first (`core/QiraatStore.allPages`, `core/QiraatIndexes.kt`, `reader/ReaderViewModel.prepareHub`). Emulator: about 1.25 s to 0.62 s; on the Galaxy A24 the list is there within 2 s (spinner before).

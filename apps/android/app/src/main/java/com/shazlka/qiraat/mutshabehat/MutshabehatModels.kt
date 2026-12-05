@@ -34,14 +34,3 @@ data class PersonalGroup(
     val updatedAt: String? = null,
     val verses: List<PersonalVerse> = emptyList(),
 )
-
-val partColors = mapOf(
-    "shared" to 0xFF1D6835,
-    "diff" to 0xFF8A6000,
-    "diff2" to 0xFF6549A3,
-    "diff3" to 0xFF157171,
-    "addition" to 0xFF0C60A3,
-    "unique" to 0xFFAB413E,
-    "blank" to 0xFF173485,
-    "normal" to 0xFF222222,
-)

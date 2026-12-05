@@ -370,8 +370,8 @@ private fun ReadyReader(model: ReaderViewModel, initialPage: Int) {
                     .statusBarsPadding()
                     .navigationBarsPadding()
             ) {
-                // Statistics and settings (with its sub-screens) have their own title bars.
-                if (tab != AppTab.READING_STATS && tab != AppTab.SETTINGS) {
+                // Statistics, settings (with its sub-screens) and المتشابهات have their own title bars.
+                if (tab != AppTab.READING_STATS && tab != AppTab.SETTINGS && tab != AppTab.MUTSHABEHAT) {
                     Surface(
                         modifier = Modifier.fillMaxWidth().height(48.dp),
                         color = MaterialTheme.colorScheme.surface,
@@ -390,7 +390,6 @@ private fun ReadyReader(model: ReaderViewModel, initialPage: Int) {
                             }
                             Text(
                                 text = when (tab) {
-                                    AppTab.MUTSHABEHAT -> "المتشابهات"
                                     AppTab.MEMORIZATION -> "الحفظ"
                                     AppTab.SEARCH -> "البحث"
                                     else -> ""
@@ -408,7 +407,7 @@ private fun ReadyReader(model: ReaderViewModel, initialPage: Int) {
 
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     when (tab) {
-                        AppTab.MUTSHABEHAT -> MutshabehatLibraryScreen(model) { page, ids ->
+                        AppTab.MUTSHABEHAT -> MutshabehatLibraryScreen(model, onClose = { tab = AppTab.READER }) { page, ids ->
                             highlightedWordIDs = ids
                             tab = AppTab.READER
                             scope.launch { pagerState.animateScrollToPage(page - 1) }

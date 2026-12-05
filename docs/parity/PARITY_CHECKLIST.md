@@ -158,24 +158,24 @@ SAME means identical layout, colours, text, spacing within 2 dp, and identical t
 | QRT-055 | Search across books (debounced; `mutoon-search-field`, `-search-clear`, `-search-result`) | Mutoon |  | VERIFY |  |  |  |
 | QRT-056 | Pull-to-refresh runs `syncMutoon` (snapshot + delta, 10 s loop, 32 MB cap; `.mutoonDidChange`) | Mutoon |  | VERIFY |  |  |  |
 | QRT-057 | Empty state `mutoon-empty`; close `mutoon-close` | Mutoon |  | VERIFY |  |  |  |
-| MUT-001 | Full-screen cover with NavigationStack | More > المتشابهات (`mutshabehat-button`) |  | VERIFY |  |  |  |
+| MUT-001 | Full-screen cover with NavigationStack | More > المتشابهات (`mutshabehat-button`) |  | VERIFY |  |  | Android: own top bar, system back from detail/editor returns to the list. JVM tests only; not yet compared on screen. |
 | MUT-002 | Personal / automated picker (automated shown in DEBUG only) | top |  | VERIFY |  |  |  |
-| MUT-003 | Search groups | search field |  | VERIFY |  |  |  |
-| MUT-004 | Surah filter menu | toolbar |  | DIFF | 2026-12-05 | apps/android/verification/parity/close-1205/mutshabehat-library-light-{ios,android}.png | No surah filter on Android. |
-| MUT-005 | Favourites-only star filter | toolbar |  | DIFF | 2026-12-05 | apps/android/verification/parity/close-1205/mutshabehat-library-light-{ios,android}.png | No favourites-only filter on Android. |
-| MUT-006 | Colour legend | toolbar |  | DIFF | 2026-12-05 | apps/android/verification/parity/close-1205/mutshabehat-library-light-{ios,android}.png | No colour legend on Android. |
-| MUT-007 | Magazine feed (hero / pair / single), MagazineCard | list |  | DIFF | 2026-12-05 | apps/android/verification/parity/close-1205/mutshabehat-library-light-{ios,android}.png | iPhone magazine feed with coloured verse text; Android plain two-column grid. |
-| MUT-008 | Card context menu "عرض كامل التفاصيل"; favourite toggle; edit; copy automated to personal | long press card |  | VERIFY |  |  |  |
-| MUT-009 | Add group (`add-mutshabehat-group-button`) | toolbar |  | VERIFY |  |  |  |
-| MUT-010 | Close (`close-mutshabehat-button`) | toolbar |  | VERIFY |  |  |  |
+| MUT-003 | Search groups | search field |  | VERIFY |  |  | Android: iOS search field with clear button. JVM tests only; not yet compared on screen. |
+| MUT-004 | Surah filter menu | toolbar |  | VERIFY |  | apps/android/verification/parity/close-1205/mutshabehat-library-light-{ios,android}.png | Added: «السورة» menu with «كل السور». JVM tests only; not yet compared on screen. |
+| MUT-005 | Favourites-only star filter | toolbar |  | VERIFY |  | apps/android/verification/parity/close-1205/mutshabehat-library-light-{ios,android}.png | Added: favourites-only star. JVM tests only; not yet compared on screen. |
+| MUT-006 | Colour legend | toolbar |  | VERIFY |  | apps/android/verification/parity/close-1205/mutshabehat-library-light-{ios,android}.png | Added: «الألوان:» legend with underlines. JVM tests only; not yet compared on screen. |
+| MUT-007 | Magazine feed (hero / pair / single), MagazineCard | list |  | VERIFY |  | apps/android/verification/parity/close-1205/mutshabehat-library-light-{ios,android}.png | Added: magazine feed and cards with coloured verse text. JVM tests only; not yet compared on screen. |
+| MUT-008 | Card context menu "عرض كامل التفاصيل"; favourite toggle; edit; copy automated to personal | long press card |  | VERIFY |  |  | Added long-press menu (details, edit, favourite); no automated copy (tab not on Android). JVM tests only; not yet compared on screen. |
+| MUT-009 | Add group (`add-mutshabehat-group-button`) | toolbar |  | VERIFY |  |  | Android: «إضافة» in the top bar. JVM tests only; not yet compared on screen. |
+| MUT-010 | Close (`close-mutshabehat-button`) | toolbar |  | VERIFY |  |  | Android: «إغلاق» in the top bar. JVM tests only; not yet compared on screen. |
 | MUT-011 | Group editor: title (`mutshabehat-group-title-input`), suggested colours + custom ColorPicker (default #55b94f), favourite, completed, status (draft/published/locked) | editor |  | VERIFY |  |  |  |
 | MUT-012 | Verses: add from Quran (MutshabehatQuranSearchView: modes picker, multi-select), add blank, move up/down, delete, expand | editor |  | VERIFY |  |  |  |
 | MUT-013 | Auto-colour menu (`AutoColorPickerView`) and word linker (`WordLinkerView`), shown with 2+ verses | editor menu |  | VERIFY |  |  |  |
 | MUT-014 | Notes and unote TextEditors | editor |  | VERIFY |  |  |  |
 | MUT-015 | Delete with confirmation alert | editor |  | VERIFY |  |  |  |
 | MUT-016 | Cancel / Save (`mutshabehat-group-cancel-button`, `-save-button`) | editor |  | VERIFY |  |  |  |
-| MUT-017 | Group detail (Personal and Automated) with `VerseDetailCard` | tap card |  | DIFF | 2026-12-05 | apps/android/verification/parity/close-1205/mutshabehat-detail-light-{ios,android}.png | Android lacks the summary card (surahs, count, star) and the surah/ayah heading on each verse; verse font differs. |
-| MUT-018 | Arabic diff view: parts shared/diff/diff2/diff3/addition/unique, non-colour underline, VoiceOver label | detail |  | VERIFY |  |  |  |
+| MUT-017 | Group detail (Personal and Automated) with `VerseDetailCard` | tap card |  | VERIFY |  | apps/android/verification/parity/close-1205/mutshabehat-detail-light-{ios,android}.png | Added summary card, verse headings, HAFS font (personal groups only). JVM tests only; not yet compared on screen. |
+| MUT-018 | Arabic diff view: parts shared/diff/diff2/diff3/addition/unique, non-colour underline, VoiceOver label | detail |  | VERIFY |  |  | Added iOS part colours, washes, underlines, spoken label. JVM tests only; not yet compared on screen. |
 | MUT-019 | SQLite store seeded from bundle, WAL, foreign keys | first use |  | VERIFY |  |  |  |
 | MUT-020 | Import/export/merge DB | Settings DEBUG / sync |  | VERIFY |  |  |  |
 | MUT-021 | Automated tab JSON import (fileImporter) | DEBUG tab |  | VERIFY |  |  |  |

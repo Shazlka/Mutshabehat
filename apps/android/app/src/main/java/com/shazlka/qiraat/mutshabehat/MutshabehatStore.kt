@@ -10,6 +10,7 @@ import java.time.Instant
 interface MutshabehatStore {
     fun groups(query: String = "", surah: String? = null): List<PersonalGroup>
     fun group(id: String): PersonalGroup?
+    fun surahNames(): List<String>
     fun save(group: PersonalGroup)
     fun delete(id: String)
     fun toggleFavorite(id: String)
@@ -62,6 +63,10 @@ class SQLiteMutshabehatStore private constructor(private val db: SQLiteDatabase)
     @Synchronized override fun group(id: String): PersonalGroup? = attach(readGroups(
         "SELECT id,title,color,status,favorite,completed,note,unote,created_at,updated_at FROM groups WHERE id=? LIMIT 1", arrayOf(id),
     )).firstOrNull()
+
+    @Synchronized override fun surahNames(): List<String> = db.rawQuery(
+        "SELECT DISTINCT surah FROM verses WHERE surah IS NOT NULL AND surah != '' ORDER BY surah", null,
+    ).use { cursor -> buildList { while (cursor.moveToNext()) add(cursor.getString(0)) } }
 
     private fun readGroups(sql: String, args: Array<String>) = db.rawQuery(sql, args).use { cursor -> buildList {
         while (cursor.moveToNext()) add(PersonalGroup(

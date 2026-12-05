@@ -25,4 +25,15 @@ class MutshabehatStoreTest {
         assertNull(store.group(group.id))
         store.close(); file.delete()
     }
+
+    @Test fun surahNamesAreDistinctSortedAndFilterTheGroups() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val file = File(context.cacheDir, "mut-${System.nanoTime()}.sqlite")
+        val store = SQLiteMutshabehatStore.open(file)
+        store.save(PersonalGroup(title = "أ", verses = listOf(PersonalVerse(surah = "محمد"), PersonalVerse(surah = "الرعد"))))
+        store.save(PersonalGroup(title = "ب", verses = listOf(PersonalVerse(surah = "الرعد"), PersonalVerse(surah = ""))))
+        assertEquals(listOf("الرعد", "محمد"), store.surahNames())
+        assertEquals(listOf("أ"), store.groups(surah = "محمد").map { it.title })
+        store.close(); file.delete()
+    }
 }
