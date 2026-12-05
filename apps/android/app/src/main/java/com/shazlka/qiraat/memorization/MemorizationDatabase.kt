@@ -31,6 +31,8 @@ interface MemorizationStoreDatabase : Closeable {
     fun batches(limit: Int = 100, offset: Int = 0): List<BatchRecord>
     fun batch(id: UUID): BatchRecord?
     fun events(batchID: UUID): List<ChangeEvent>
+    /** Adds complete backup history without changing any memorization row or existing history event. */
+    fun importHistory(batches: List<BatchRecord>, events: List<ChangeEvent>)
     /** Read only: the status changes at or after [since] (all of them when null), in the order written. */
     fun statusEventsSince(since: Instant?): List<ChangeEvent>
     /** Read only: the stored JSON of every goal. */
@@ -46,6 +48,10 @@ interface MemorizationStoreDatabase : Closeable {
     fun exportDatabase(): ByteArray
     fun importDatabase(bytes: ByteArray)
 }
+
+/** iOS writes ids in capitals. Older Android builds wrote them in small letters, so lookups try both. */
+private fun UUID.stored(): String = toString().uppercase()
+private fun UUID.spellings(): Array<String> = arrayOf(stored(), toString())
 
 class SQLiteMemorizationDatabase private constructor(
     private var db: SQLiteDatabase,
@@ -281,7 +287,7 @@ class SQLiteMemorizationDatabase private constructor(
 
     private fun insertBatch(batch: BatchRecord) {
         val values = ContentValues().apply {
-            put("id", batch.id.toString())
+            put("id", batch.id.stored())
             put("created_at", batch.createdAt.toEpochMilli())
             put("kind", batch.kind.value)
             put("label", batch.label)
@@ -291,7 +297,7 @@ class SQLiteMemorizationDatabase private constructor(
             put("counts_for_streak", if (batch.countsForStreak) 1 else 0)
             put("gain_ayahs", batch.gainAyahs)
             put("undone_at", batch.undoneAt?.toEpochMilli())
-            put("undoes_batch_id", batch.undoesBatchID?.toString())
+            put("undoes_batch_id", batch.undoesBatchID?.stored())
         }
         db.insertOrThrow("memorization_batches", null, values)
     }
@@ -347,7 +353,7 @@ class SQLiteMemorizationDatabase private constructor(
         after: AyahMemorizationRecord,
     ) {
         val values = ContentValues().apply {
-            put("batch_id", batchID.toString())
+            put("batch_id", batchID.stored())
             put("surah", key.surah)
             put("ayah", key.ayah)
             put("at", at.toEpochMilli())
@@ -359,6 +365,38 @@ class SQLiteMemorizationDatabase private constructor(
             put("after_json", MemorizationJson.record(after).toString())
         }
         db.insertOrThrow("memorization_events", null, values)
+    }
+
+    @Synchronized
+    override fun importHistory(batches: List<BatchRecord>, events: List<ChangeEvent>) {
+        val eventsByBatch = events.groupBy { it.batchID }
+        inTransaction {
+            for (batch in batches) {
+                val batchEvents = eventsByBatch[batch.id].orEmpty()
+                if (batchEvents.size != batch.ayahCount) continue
+
+                val existing = db.rawQuery(
+                    "SELECT id, undone_at FROM memorization_batches WHERE lower(id) = lower(?) LIMIT 1;",
+                    arrayOf(batch.id.toString()),
+                ).use { cursor ->
+                    if (cursor.moveToFirst()) cursor.getString(0) to !cursor.isNull(1) else null
+                }
+                if (existing != null) {
+                    if (!existing.second && batch.undoneAt != null) {
+                        db.execSQL(
+                            "UPDATE memorization_batches SET undone_at = ? WHERE id = ? AND undone_at IS NULL;",
+                            arrayOf(batch.undoneAt.toEpochMilli(), existing.first),
+                        )
+                    }
+                    continue
+                }
+
+                insertBatch(batch)
+                for (event in batchEvents) {
+                    insertEvent(batch.id, event.key, event.at, event.before, event.after)
+                }
+            }
+        }
     }
 
     @Synchronized
@@ -411,8 +449,8 @@ class SQLiteMemorizationDatabase private constructor(
                     insertEvent(undoBatch.id, event.key, normalizedNow, current ?: event.after, restored)
                 }
             }
-            val updateSql = "UPDATE memorization_batches SET undone_at = ? WHERE id = ?;"
-            db.execSQL(updateSql, arrayOf(normalizedNow.toEpochMilli(), original.id.toString()))
+            val updateSql = "UPDATE memorization_batches SET undone_at = ? WHERE id IN (?, ?);"
+            db.execSQL(updateSql, arrayOf(normalizedNow.toEpochMilli(), *original.id.spellings()))
         }
 
         return undoBatch
@@ -432,8 +470,8 @@ class SQLiteMemorizationDatabase private constructor(
 
     @Synchronized
     override fun batch(id: UUID): BatchRecord? {
-        val sql = "SELECT id, created_at, kind, label, scope_json, ayah_count, device_id, counts_for_streak, gain_ayahs, undone_at, undoes_batch_id FROM memorization_batches WHERE id = ? LIMIT 1;"
-        return db.rawQuery(sql, arrayOf(id.toString())).use { cursor ->
+        val sql = "SELECT id, created_at, kind, label, scope_json, ayah_count, device_id, counts_for_streak, gain_ayahs, undone_at, undoes_batch_id FROM memorization_batches WHERE id IN (?, ?) LIMIT 1;"
+        return db.rawQuery(sql, id.spellings()).use { cursor ->
             if (cursor.moveToFirst()) parseBatch(cursor) else null
         }
     }
@@ -459,8 +497,8 @@ class SQLiteMemorizationDatabase private constructor(
     /** Each event with whether its old row was stored whole. */
     private fun storedEvents(batchID: UUID): List<Pair<ChangeEvent, Boolean>> {
         val sql = "SELECT batch_id, surah, ayah, at, old_status, new_status, old_strength, new_strength, before_json, after_json " +
-            "FROM memorization_events WHERE batch_id = ? ORDER BY id ASC;"
-        return db.rawQuery(sql, arrayOf(batchID.toString())).use { cursor ->
+            "FROM memorization_events WHERE batch_id IN (?, ?) ORDER BY id ASC;"
+        return db.rawQuery(sql, batchID.spellings()).use { cursor ->
             buildList {
                 while (cursor.moveToNext()) {
                     val key = AyahKey(cursor.getInt(1), cursor.getInt(2))
@@ -513,10 +551,10 @@ class SQLiteMemorizationDatabase private constructor(
             WHERE b.created_at > ?
               AND b.undone_at IS NULL
               AND b.kind != 'undo'
-              AND EXISTS (SELECT 1 FROM memorization_events e2 WHERE e2.batch_id = ? AND e2.surah = e.surah AND e2.ayah = e.ayah)
+              AND EXISTS (SELECT 1 FROM memorization_events e2 WHERE e2.batch_id IN (?, ?) AND e2.surah = e.surah AND e2.ayah = e.ayah)
             ORDER BY b.created_at ASC;
         """
-        return db.rawQuery(sql, arrayOf(original.createdAt.toEpochMilli().toString(), batchID.toString())).use { cursor ->
+        return db.rawQuery(sql, arrayOf(original.createdAt.toEpochMilli().toString(), *batchID.spellings())).use { cursor ->
             buildList {
                 while (cursor.moveToNext()) {
                     add(parseBatch(cursor))

@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-05 — Android: iPhone-written memorization history is readable; import brings history; build 0.4.14-parity (15)
+
+- Android looked up history ids in small letters while iOS writes them in capitals, so on a synced phone it could not read any iOS-written entry: those could not be undone and were missing from the export (this also applied to build 14). Lookups now accept both spellings and new entries use capitals. No stored row is rewritten.
+- Import now adds the history list from the file. It only adds: nothing local is deleted or overwritten, and batches whose rows are incomplete (older Android files) are skipped.
+- Checked on a copy of the real database: 70 of 70 batches and 1426 of 1426 changes readable. 258 unit tests pass.
+- History import written by Codex; id bug found and fixed, review and checks by Claude.
+
 ## 2026-12-05 — Android: memorization undo and backup keep everything; build 0.4.13-parity (14)
 
 - Undo now gives back the whole old row (review counts, dates, errors, learning mark), not only status and strength. History is written in the same JSON shape iOS uses; short entries written by earlier Android builds restore status and strength and leave the rest of the row alone.

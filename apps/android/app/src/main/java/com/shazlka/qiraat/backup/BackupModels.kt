@@ -8,6 +8,7 @@ import com.shazlka.qiraat.memorization.GoalDefinition
 import kotlinx.serialization.Serializable
 import java.security.MessageDigest
 import java.time.Instant
+import java.util.UUID
 
 data class BackupFileEntry(
     val name: String,
@@ -33,6 +34,7 @@ data class MemorizationExport(
     val events: List<ChangeEvent>,
     val goals: List<GoalDefinition> = emptyList(),
     val meta: Map<String, String> = emptyMap(),
+    val wholeHistoryBatchIDs: Set<UUID> = batches.mapTo(linkedSetOf()) { it.id },
 )
 
 object BackupHash {
@@ -119,6 +121,7 @@ object MemorizationMerge {
             events = events.values.sortedWith(compareBy({ it.at }, { it.batchID.toString() }, { it.surah }, { it.ayah })),
             goals = goals.values.sortedWith(compareBy({ it.createdAt }, { it.id.toString() })),
             meta = meta,
+            wholeHistoryBatchIDs = local.wholeHistoryBatchIDs + incoming.wholeHistoryBatchIDs,
         )
     }
 }

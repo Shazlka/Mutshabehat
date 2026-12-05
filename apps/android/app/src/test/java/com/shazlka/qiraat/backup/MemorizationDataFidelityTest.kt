@@ -84,8 +84,14 @@ class MemorizationDataFidelityTest {
         return target.db.apply(plan(rich, changed), t0.plusSeconds(10)).also { target.store.reloadFromDatabase() }
     }
 
-    private fun raw(sql: String, vararg args: Any) {
-        SQLiteDatabase.openDatabase(device.file.path, null, SQLiteDatabase.OPEN_READWRITE).use { it.execSQL(sql, args) }
+    private fun raw(sql: String, vararg args: Any, target: Device = device) {
+        SQLiteDatabase.openDatabase(target.file.path, null, SQLiteDatabase.OPEN_READWRITE).use { it.execSQL(sql, args) }
+    }
+
+    private fun count(target: Device, sql: String, vararg args: String): Int {
+        return SQLiteDatabase.openDatabase(target.file.path, null, SQLiteDatabase.OPEN_READONLY).use { db ->
+            db.rawQuery(sql, args).use { cursor -> cursor.moveToFirst(); cursor.getInt(0) }
+        }
     }
 
     private val goalJson =
@@ -107,7 +113,7 @@ class MemorizationDataFidelityTest {
     fun undoOfAnOldShortHistoryEntryKeepsTheOtherFields() {
         val batch = changeRichRow(device)
         val short = """{"ayah":1,"status":2,"surah":1}"""
-        raw("UPDATE memorization_events SET before_json = ? WHERE batch_id = ?", short, batch.id.toString())
+        raw("UPDATE memorization_events SET before_json = ? WHERE lower(batch_id) = ?", short, batch.id.toString())
         device.store.undo(batch.id)
         val restored = device.db.loadRecords().getValue(key)
         assertEquals(MemorizationStatus.MEMORIZED_WITH_ERRORS, restored.status)
@@ -121,7 +127,7 @@ class MemorizationDataFidelityTest {
     fun historyIsStoredInTheShapeIosDecodes() {
         val batch = changeRichRow(device)
         val stored = SQLiteDatabase.openDatabase(device.file.path, null, SQLiteDatabase.OPEN_READONLY).use { db ->
-            db.rawQuery("SELECT before_json FROM memorization_events WHERE batch_id = ?", arrayOf(batch.id.toString())).use {
+            db.rawQuery("SELECT before_json FROM memorization_events WHERE lower(batch_id) = ?", arrayOf(batch.id.toString())).use {
                 it.moveToFirst(); JSONObject(it.getString(0))
             }
         }
@@ -175,6 +181,116 @@ class MemorizationDataFidelityTest {
         other.store.undo(importBatch.id, force = true)
         assertEquals(mine, other.db.loadRecords()[key])
         other.db.close()
+    }
+
+    @Test
+    fun roundTripRestoresHistoryOnAFreshDevice() {
+        changeRichRow(device)
+        val sourceBatches = device.db.batches().associateBy { it.id }
+        val json = device.service.exportMemorizationToJson()
+
+        for (mode in MemorizationRestoreMode.entries) {
+            val other = newDevice()
+            other.service.importMemorizationJson(json, mode)
+            for ((id, batch) in sourceBatches) {
+                assertEquals(mode.name, batch, other.db.batch(id))
+                assertEquals(mode.name, device.db.events(id), other.db.events(id))
+            }
+            other.db.close()
+        }
+    }
+
+    @Test
+    fun undoOfAnImportedHistoryBatchRestoresItsBeforeRow() {
+        val changedBatch = changeRichRow(device)
+        val other = newDevice()
+        other.service.importMemorizationJson(device.service.exportMemorizationToJson(), MemorizationRestoreMode.REPLACE)
+
+        other.store.undo(changedBatch.id, force = true)
+
+        assertEquals(rich, other.db.loadRecords()[key])
+        other.db.close()
+    }
+
+    @Test
+    fun importingTheSameFileTwiceDoesNotDuplicateHistory() {
+        changeRichRow(device)
+        val sourceBatches = device.db.batches()
+        val json = device.service.exportMemorizationToJson()
+        val other = newDevice()
+
+        other.service.importMemorizationJson(json, MemorizationRestoreMode.MERGE)
+        val firstEvents = sourceBatches.associate { it.id to other.db.events(it.id) }
+        other.service.importMemorizationJson(json, MemorizationRestoreMode.MERGE)
+
+        for (batch in sourceBatches) {
+            assertEquals(1, count(other, "SELECT count(*) FROM memorization_batches WHERE lower(id) = lower(?)", batch.id.toString()))
+            assertEquals(firstEvents.getValue(batch.id), other.db.events(batch.id))
+        }
+        other.db.close()
+    }
+
+    @Test
+    fun oldFormatEventsWithoutRowsDoNotAddHistoryBatches() {
+        val batchID = "6F9619FF-8B86-D011-B42D-00C04FC964FF"
+        val old = """{"formatVersion":1,"exportedAt":"2026-09-01T08:00:00Z","deviceID":"d",
+            "records":[{"surah":1,"ayah":1,"status":1,"reviewStrength":5,"updatedAt":"2026-09-01T08:00:00Z"}],
+            "batches":[{"id":"$batchID","createdAt":"2026-09-01T08:00:00Z","kind":"update","label":"old","scopeJSON":"{}","ayahCount":1,"deviceID":"d","countsForStreak":false,"gainAyahs":0}],
+            "events":[{"batchID":"$batchID","surah":1,"ayah":1,"at":"2026-09-01T08:00:00Z"}],
+            "meta":{},"goals":[]}"""
+
+        device.service.importMemorizationJson(old, MemorizationRestoreMode.MERGE)
+
+        assertEquals(0, count(device, "SELECT count(*) FROM memorization_batches WHERE lower(id) = lower(?)", batchID))
+    }
+
+    @Test
+    fun uppercaseIosBatchIDDoesNotDuplicateAnExistingAndroidID() {
+        val sourceBatch = device.db.apply(plan(null, rich), t0)
+        device.store.reloadFromDatabase()
+        val root = JSONObject(device.service.exportMemorizationToJson())
+        root.getJSONArray("batches").getJSONObject(0).put("undoneAt", MemorizationJson.date(t0.plusSeconds(20)))
+        val other = newDevice()
+        raw(
+            """INSERT INTO memorization_batches
+                (id, created_at, kind, label, scope_json, ayah_count, device_id, counts_for_streak, gain_ayahs)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            sourceBatch.id.toString().uppercase(), sourceBatch.createdAt.toEpochMilli(), sourceBatch.kind.value,
+            sourceBatch.label, sourceBatch.scopeJSON, sourceBatch.ayahCount, sourceBatch.deviceID, 0, sourceBatch.gainAyahs,
+            target = other,
+        )
+
+        other.service.importMemorizationJson(root.toString(), MemorizationRestoreMode.REPLACE)
+
+        assertEquals(1, count(other, "SELECT count(*) FROM memorization_batches WHERE lower(id) = lower(?)", sourceBatch.id.toString()))
+        assertEquals(0, count(other, "SELECT count(*) FROM memorization_events WHERE lower(batch_id) = lower(?)", sourceBatch.id.toString()))
+        assertEquals(
+            1,
+            count(other, "SELECT count(*) FROM memorization_batches WHERE lower(id) = lower(?) AND undone_at = ?", sourceBatch.id.toString(), t0.plusSeconds(20).toEpochMilli().toString()),
+        )
+        other.db.close()
+    }
+
+    /** The batches already on the phone were written by iOS, which stores ids in capitals. */
+    @Test
+    fun historyWrittenByIosCanBeReadExportedAndUndone() {
+        val batch = changeRichRow(device)
+        raw("PRAGMA foreign_keys = OFF")
+        raw("UPDATE memorization_batches SET id = upper(id)")
+        raw("UPDATE memorization_events SET batch_id = upper(batch_id)")
+
+        assertEquals(1, device.db.events(batch.id).size)
+        assertEquals(2, JSONObject(device.service.exportMemorizationToJson()).getJSONArray("events").length())
+        device.store.undo(batch.id)
+        assertEquals(rich, device.db.loadRecords()[key])
+        assertNotNull(device.db.batch(batch.id)?.undoneAt)
+    }
+
+    @Test
+    fun newHistoryUsesTheSameIdSpellingAsIos() {
+        changeRichRow(device)
+        assertEquals(0, count(device, "SELECT count(*) FROM memorization_batches WHERE id != upper(id)"))
+        assertEquals(0, count(device, "SELECT count(*) FROM memorization_events WHERE batch_id != upper(batch_id)"))
     }
 
     @Test

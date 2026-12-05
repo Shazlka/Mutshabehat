@@ -18,8 +18,8 @@ android {
         applicationId = "com.shazlka.qiraat"
         minSdk = 26
         targetSdk = 35
-        versionCode = 14
-        versionName = "0.4.13-parity"
+        versionCode = 15
+        versionName = "0.4.14-parity"
 
         for (name in listOf("QIRAAT_CLOUD_ORIGIN", "QIRAAT_CLOUD_ISSUER", "QIRAAT_CLOUD_CLIENT_ID")) {
             buildConfigField("String", name, publicConfig(name))

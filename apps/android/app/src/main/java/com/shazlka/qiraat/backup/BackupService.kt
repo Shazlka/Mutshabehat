@@ -173,6 +173,7 @@ class BackupService(
         }
 
         val eventsList = mutableListOf<ChangeEvent>()
+        val invalidHistoryBatchIDs = mutableSetOf<UUID>()
         val eventsArr = root.optJSONArray("events")
         if (eventsArr != null) {
             for (i in 0 until eventsArr.length()) {
@@ -183,11 +184,19 @@ class BackupService(
                 val at = parseInstant(obj.getString("at")) ?: Instant.now()
                 // Backup files from older Android builds list events without their rows.
                 val before = obj.optJSONObject("before")?.let { MemorizationJson.parseRecord(it) }
-                val after = obj.optJSONObject("after")?.let { MemorizationJson.parseRecord(it) }
-                    ?: AyahMemorizationRecord.blank(AyahKey(surah, ayah), at)
+                val parsedAfter = obj.optJSONObject("after")?.let { MemorizationJson.parseRecord(it) }
+                if (parsedAfter == null || (obj.has("before") && before == null)) {
+                    invalidHistoryBatchIDs.add(bid)
+                }
+                val after = parsedAfter ?: AyahMemorizationRecord.blank(AyahKey(surah, ayah), at)
                 eventsList.add(ChangeEvent(bid, surah, ayah, at, before, after))
             }
         }
+
+        val eventCounts = eventsList.groupingBy { it.batchID }.eachCount()
+        val wholeHistoryBatchIDs = batchesList.asSequence()
+            .filter { it.id !in invalidHistoryBatchIDs && eventCounts.getOrDefault(it.id, 0) == it.ayahCount }
+            .mapTo(linkedSetOf()) { it.id }
 
         val metaMap = mutableMapOf<String, String>()
         val metaObj = root.optJSONObject("meta")
@@ -211,6 +220,7 @@ class BackupService(
             events = eventsList,
             goals = goalsList,
             meta = metaMap,
+            wholeHistoryBatchIDs = wholeHistoryBatchIDs,
         )
     }
 
@@ -237,6 +247,13 @@ class BackupService(
         val restoresSettings = finalExport.goals.isNotEmpty() || meta.isNotEmpty()
         if (restoresSettings) memorizationStore.restoreGoalsAndMeta(finalExport.goals, meta)
         if (plan.changes.isNotEmpty() || !restoresSettings) memorizationStore.apply(plan)
+
+        val historyBatches = incoming.batches.filter { it.id in incoming.wholeHistoryBatchIDs }
+        val historyBatchIDs = historyBatches.mapTo(hashSetOf()) { it.id }
+        memorizationStore.database.importHistory(
+            historyBatches,
+            incoming.events.filter { it.batchID in historyBatchIDs },
+        )
     }
 
     fun buildBackupManifest(folder: File): BackupManifest {
