@@ -77,14 +77,14 @@ import com.shazlka.qiraat.core.UsulCategory
 import com.shazlka.qiraat.memorization.MemorizationHistoryScreen
 import com.shazlka.qiraat.reader.QiraatPickerDialog
 import com.shazlka.qiraat.reader.ReaderViewModel
-import com.shazlka.qiraat.reading.BookmarksScreen
+import com.shazlka.qiraat.reading.BookmarksDialog
 import com.shazlka.qiraat.reading.KhatmaStatsScreen
 import com.shazlka.qiraat.reading.KhatmaSyncScreen
+import com.shazlka.qiraat.reading.QuranBookmark
 
 private enum class SettingsSubScreen {
     NONE,
     READING_STATS,
-    BOOKMARKS,
     KHATMA_SYNC,
     MEMORIZATION_HISTORY,
     BACKUP,
@@ -96,13 +96,25 @@ private enum class SettingsSubScreen {
 fun SettingsScreen(
     model: ReaderViewModel,
     onBack: () -> Unit,
+    onSelectBookmark: (QuranBookmark) -> Unit,
     onNavigateToPage: (Int) -> Unit,
 ) {
     var subScreen by remember { mutableStateOf(SettingsSubScreen.NONE) }
+    var showBookmarks by remember { mutableStateOf(false) }
     var showAppearanceDialog by remember { mutableStateOf(false) }
     var showLanguageDialog by remember { mutableStateOf(false) }
     var showQiraatPicker by remember { mutableStateOf(false) }
     var showUsulCategoriesDialog by remember { mutableStateOf(false) }
+
+    if (showBookmarks) {
+        BookmarksDialog(
+            tracker = model.readingTracker,
+            surahNames = model.surahNames,
+            loadPage = model::page,
+            onSelectBookmark = onSelectBookmark,
+            onDismiss = { showBookmarks = false },
+        )
+    }
 
     when (subScreen) {
         SettingsSubScreen.READING_STATS -> {
@@ -117,18 +129,6 @@ fun SettingsScreen(
                 },
                 onBack = { subScreen = SettingsSubScreen.NONE },
                 quranIndex = model.quranIndex,
-            )
-            return
-        }
-        SettingsSubScreen.BOOKMARKS -> {
-            BookmarksScreen(
-                tracker = model.readingTracker,
-                surahNames = model.surahNames,
-                onSelectBookmark = { bookmark ->
-                    subScreen = SettingsSubScreen.NONE
-                    onNavigateToPage(bookmark.page)
-                },
-                onBack = { subScreen = SettingsSubScreen.NONE },
             )
             return
         }
@@ -244,7 +244,7 @@ fun SettingsScreen(
                             icon = Icons.Default.Bookmark,
                             iconColor = Color(0xFFF57C00),
                             badgeColor = Color(0xFFFFF3E0),
-                            onClick = { subScreen = SettingsSubScreen.BOOKMARKS },
+                            onClick = { showBookmarks = true },
                         )
                         SettingsRowDivider()
                         SettingsSwitchRow(
