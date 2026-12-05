@@ -1,5 +1,8 @@
 package com.shazlka.qiraat.settings
 
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.IconButton
+import com.shazlka.qiraat.BuildConfig
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -92,6 +95,7 @@ private enum class SettingsSubScreen {
 @Composable
 fun SettingsScreen(
     model: ReaderViewModel,
+    onBack: () -> Unit,
     onNavigateToPage: (Int) -> Unit,
 ) {
     var subScreen by remember { mutableStateOf(SettingsSubScreen.NONE) }
@@ -162,6 +166,18 @@ fun SettingsScreen(
                         fontWeight = FontWeight.Bold,
                         style = MaterialTheme.typography.titleLarge,
                     )
+                },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "عودة للمصحف",
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                },
+                actions = {
+                    TextButton(onClick = onBack) { Text("المصحف", fontWeight = FontWeight.Bold) }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.surface,
@@ -460,7 +476,7 @@ fun SettingsScreen(
                                 )
                             }
                             Text(
-                                text = "0.5.0",
+                                text = "\u2066${BuildConfig.VERSION_NAME}\u2069",
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 13.sp,
                                 color = MaterialTheme.colorScheme.primary,

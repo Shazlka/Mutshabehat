@@ -1,5 +1,6 @@
 package com.shazlka.qiraat.reader
 
+import kotlinx.coroutines.Job
 import android.app.Application
 import android.util.Log
 import com.shazlka.qiraat.cloud.CloudAccount
@@ -574,14 +575,19 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
         qiraatStore.hiddenUsulCategories = hiddenUsulCategories
     }
 
+    private var hubJob: Job? = null
+
     fun prepareHub() {
-        if (searchIndex != null && usulCategories.isNotEmpty()) return
-        viewModelScope.launch(Dispatchers.IO) {
+        if (hubJob?.isActive == true || (searchIndex != null && usulCategories.isNotEmpty())) return
+        hubJob = viewModelScope.launch(Dispatchers.IO) {
             val db = database ?: return@launch
             val words = db.wordPageIndex()
-            val search = QiraatSearchIndex(qiraatStore, words)
-            val usul = UsulIndex.build(qiraatStore, words)
-            withContext(Dispatchers.Main) { searchIndex = search; usulCategories = usul }
+            val pages = qiraatStore.allPages()
+            // The الأصول list is what the hub shows first, so it is published before the search index is built.
+            val usul = UsulIndex.build(qiraatStore, words, pages)
+            withContext(Dispatchers.Main) { usulCategories = usul }
+            val search = QiraatSearchIndex(qiraatStore, words, pages)
+            withContext(Dispatchers.Main) { searchIndex = search }
         }
     }
 

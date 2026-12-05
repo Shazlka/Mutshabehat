@@ -1,3 +1,12 @@
+## 2026-12-05 — Android: open items closed; build 0.4.9-parity (10) on the Samsung
+
+- الأصول first open: the 604 page files were parsed twice, one by one, and الأصول appeared only after search. Now read once, in parallel, and الأصول is published first (`core/QiraatStore.allPages`, `core/QiraatIndexes.kt`, `reader/ReaderViewModel.prepareHub`). Emulator: about 1.25 s to 0.62 s; on the Galaxy A24 the list is there within 2 s (spinner before).
+- Footer popup menus are nearly opaque (`reader/ReaderBottomBar.kt`); the footer bar is unchanged.
+- Settings: one title bar with back and المصحف on every screen, sync time in Arabic (new `cloud/ArabicTimeAgo.kt`), real version number instead of a fixed 0.5.0 (`settings/SettingsUi.kt`, `reader/ReaderScreen.kt`).
+- Sub-screens (e.g. تحديث الحفظ) now stay above the system navigation bar.
+- Verified: Android unit tests pass (new `QiraatAllPagesTest`, `ArabicTimeAgoTest`, failing before the fix; menus, title bars and padding have no unit test, checked on screen), release + debug builds, emulator and Galaxy A24. Installed as an update; backup first at `~/Backups/qiraat-samsung-20261205-0509-pre-v10` (databases pass SQLite integrity check). Done by Claude (no Codex/agy: small changes).
+- Still open: iPhone/Android side-by-side checks; checklist rows in `docs/parity/PARITY_CHECKLIST.md`.
+
 ## 2026-12-04 — Qiraat Base: one baseline branch for iOS and Android
 
 - `qiraat/base` (tag `qiraat-baseline-2026-12-04`) merges the Android v14-parity work and the iOS speed work on top of `ios/firebase-delta-sync`. It is the starting point for all future mobile work.

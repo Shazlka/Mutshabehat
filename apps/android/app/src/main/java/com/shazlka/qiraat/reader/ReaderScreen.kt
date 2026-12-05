@@ -368,9 +368,10 @@ private fun ReadyReader(model: ReaderViewModel, initialPage: Int) {
                     .fillMaxSize()
                     .background(MaterialTheme.colorScheme.background)
                     .statusBarsPadding()
+                    .navigationBarsPadding()
             ) {
-                // The statistics screen has its own title bar.
-                if (tab != AppTab.READING_STATS) {
+                // Statistics and settings (with its sub-screens) have their own title bars.
+                if (tab != AppTab.READING_STATS && tab != AppTab.SETTINGS) {
                     Surface(
                         modifier = Modifier.fillMaxWidth().height(48.dp),
                         color = MaterialTheme.colorScheme.surface,
@@ -392,7 +393,6 @@ private fun ReadyReader(model: ReaderViewModel, initialPage: Int) {
                                     AppTab.MUTSHABEHAT -> "المتشابهات"
                                     AppTab.MEMORIZATION -> "الحفظ"
                                     AppTab.SEARCH -> "البحث"
-                                    AppTab.SETTINGS -> "الإعدادات"
                                     else -> ""
                                 },
                                 style = MaterialTheme.typography.titleMedium,
@@ -431,7 +431,7 @@ private fun ReadyReader(model: ReaderViewModel, initialPage: Int) {
                             tab = AppTab.READER
                             scope.launch { pagerState.animateScrollToPage(result.page - 1) }
                         }
-                        AppTab.SETTINGS -> SettingsScreen(model) { page ->
+                        AppTab.SETTINGS -> SettingsScreen(model, onBack = { tab = AppTab.READER }) { page ->
                             tab = AppTab.READER
                             scope.launch { pagerState.animateScrollToPage(page - 1) }
                         }

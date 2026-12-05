@@ -18,10 +18,14 @@ data class UsulPlace(val id: String, val page: Int, val surah: Int, val ayah: In
 data class UsulCategory(val code: String, val categoryAr: String, val color: String, val places: List<UsulPlace>) { val count get() = places.size }
 object UsulIndex {
     private data class Locus(val surah: Int, val ayah: Int, val start: Int, val endAyah: Int, val end: Int)
-    fun build(store: QiraatStore, wordPages: Map<MushafWordCoordinate, Int>): List<UsulCategory> {
+    fun build(
+        store: QiraatStore,
+        wordPages: Map<MushafWordCoordinate, Int>,
+        pages: List<QiraatPageData> = store.allPages(),
+    ): List<UsulCategory> {
         data class Acc(var name: String, var color: String, val loci: LinkedHashMap<Locus, MutableList<QiraatRuling>> = linkedMapOf())
         val categories = linkedMapOf<String, Acc>()
-        for (number in 1..MUSHAF_PAGE_COUNT) store.page(number)?.rulings?.forEach { ruling ->
+        for (page in pages) page.rulings.forEach { ruling ->
             val coordinate = MushafWordCoordinate(ruling.surah, ruling.ayah, ruling.startToken)
             if (coordinate !in wordPages) return@forEach
             val acc = categories.getOrPut(ruling.category) { Acc(ruling.categoryAr, ruling.color) }
@@ -41,10 +45,14 @@ object UsulIndex {
 
 enum class QiraatSearchKind { FARSH, USUL }
 data class QiraatSearchResult(val page: Int, val surah: Int, val ayah: Int, val token: Int, val displayText: String, val kinds: Set<QiraatSearchKind>, val recordCount: Int)
-class QiraatSearchIndex(store: QiraatStore, wordPages: Map<MushafWordCoordinate, Int>) {
+class QiraatSearchIndex(
+    store: QiraatStore,
+    wordPages: Map<MushafWordCoordinate, Int>,
+    pages: List<QiraatPageData> = store.allPages(),
+) {
     private data class Entry(val page: Int, val surah: Int, val ayah: Int, val token: Int, val text: String, val alternatives: List<String>, val kind: QiraatSearchKind, val authorities: Set<String>, val category: String?)
     private val entries = buildList {
-        for (number in 1..MUSHAF_PAGE_COUNT) store.page(number)?.let { page ->
+        for (page in pages) {
             page.variants.forEach { v ->
                 val coordinate = MushafWordCoordinate(v.surah, v.ayah, v.startToken)
                 val p = wordPages[coordinate] ?: return@forEach

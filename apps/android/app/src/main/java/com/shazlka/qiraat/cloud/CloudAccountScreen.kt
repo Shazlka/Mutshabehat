@@ -1,6 +1,5 @@
 package com.shazlka.qiraat.cloud
 
-import android.text.format.DateUtils
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -456,11 +455,7 @@ fun CloudAccountScreen(
                                                 tint = Color(0xFF2E7D32),
                                             )
                                             val timeText = lastSync?.let {
-                                                DateUtils.getRelativeTimeSpanString(
-                                                    it,
-                                                    System.currentTimeMillis(),
-                                                    DateUtils.MINUTE_IN_MILLIS,
-                                                ).toString()
+                                                arabicTimeAgo(it, System.currentTimeMillis())
                                             } ?: "الآن"
                                             Text(
                                                 text = "متزامن ($timeText)",

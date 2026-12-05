@@ -324,15 +324,15 @@ fun QiraatGlassMenu(
     val glassBg = if (isDark) {
         Brush.verticalGradient(
             listOf(
-                Color(0xFF28282D).copy(alpha = 0.90f),
-                Color(0xFF1B1B1E).copy(alpha = 0.82f),
+                Color(0xFF28282D).copy(alpha = 0.99f),
+                Color(0xFF1B1B1E).copy(alpha = 0.98f),
             )
         )
     } else {
         Brush.verticalGradient(
             listOf(
-                Color(0xFFFCFCFE).copy(alpha = 0.90f),
-                Color(0xFFF2F2F6).copy(alpha = 0.82f),
+                Color(0xFFFCFCFE).copy(alpha = 0.99f),
+                Color(0xFFF2F2F6).copy(alpha = 0.98f),
             )
         )
     }
@@ -482,15 +482,15 @@ fun MoreGlassMenu(
     val glassBg = if (isDark) {
         Brush.verticalGradient(
             listOf(
-                Color(0xFF28282D).copy(alpha = 0.90f),
-                Color(0xFF1B1B1E).copy(alpha = 0.82f),
+                Color(0xFF28282D).copy(alpha = 0.99f),
+                Color(0xFF1B1B1E).copy(alpha = 0.98f),
             )
         )
     } else {
         Brush.verticalGradient(
             listOf(
-                Color(0xFFFCFCFE).copy(alpha = 0.90f),
-                Color(0xFFF2F2F6).copy(alpha = 0.82f),
+                Color(0xFFFCFCFE).copy(alpha = 0.99f),
+                Color(0xFFF2F2F6).copy(alpha = 0.98f),
             )
         )
     }

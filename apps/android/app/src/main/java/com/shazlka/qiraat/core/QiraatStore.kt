@@ -1,5 +1,6 @@
 package com.shazlka.qiraat.core
 
+import java.util.stream.IntStream
 import android.content.res.AssetManager
 import kotlinx.serialization.json.Json
 import java.io.Closeable
@@ -23,9 +24,22 @@ class QiraatStore private constructor(
     @Synchronized
     fun page(number: Int): QiraatPageData? {
         if (number !in 1..MUSHAF_PAGE_COUNT) return null
-        val raw = pages[number] ?: runCatching {
-            json.decodeFromString<QiraatPageData>(readText("page-%03d.json".format(number)))
-        }.getOrNull()?.also { if (it.pageNumber == number) pages[number] = it } ?: return null
+        val raw = pages[number] ?: decode(number)?.also { if (it.pageNumber == number) pages[number] = it } ?: return null
+        return visible(raw)
+    }
+
+    /** Every page, decoded once and in parallel without going through the small page cache; for whole-Mushaf indexes. */
+    fun allPages(): List<QiraatPageData> {
+        val loaded = arrayOfNulls<QiraatPageData>(MUSHAF_PAGE_COUNT)
+        IntStream.rangeClosed(1, MUSHAF_PAGE_COUNT).parallel().forEach { loaded[it - 1] = decode(it)?.let(::visible) }
+        return loaded.filterNotNull()
+    }
+
+    private fun decode(number: Int): QiraatPageData? = runCatching {
+        json.decodeFromString<QiraatPageData>(readText("page-%03d.json".format(number)))
+    }.getOrNull()
+
+    private fun visible(raw: QiraatPageData): QiraatPageData {
         val hidden = hiddenUsulCategories
         if (!hidesUsul && hidden.isEmpty()) return raw
         return raw.copy(rulings = if (hidesUsul) emptyList() else raw.rulings.filterNot { it.category in hidden })
