@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-05 — Android reader header parity
+
+- The 52 dp header keeps juz, hizb and the quarter disc visible in Arabic and English. It stacks the section labels and scales the surah title on narrow screens, including page 604 (الإخلاص، الفلق، الناس).
+- The surah title opens the index and the header background toggles the footer. The khatma ring and Qiraat chip retain their actions. The memorization mark opens the current page’s status editor, and the Android bookmark shortcut remains available.
+- All 166 JVM tests passed through JUnit/Robolectric, including six new header tests. Gradle startup was blocked by the sandbox. Side-by-side verification remains pending.
+
 ## 2026-12-05 — Android: open items closed; build 0.4.9-parity (10) on the Samsung
 
 - الأصول first open: the 604 page files were parsed twice, one by one, and الأصول appeared only after search. Now read once, in parallel, and الأصول is published first (`core/QiraatStore.allPages`, `core/QiraatIndexes.kt`, `reader/ReaderViewModel.prepareHub`). Emulator: about 1.25 s to 0.62 s; on the Galaxy A24 the list is there within 2 s (spinner before).

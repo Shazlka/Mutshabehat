@@ -53,12 +53,12 @@ SAME means identical layout, colours, text, spacing within 2 dp, and identical t
 | RDR-022 | Auto-hide footer/rail after 10 s | Settings toggle `auto-hide-footer-toggle` |  | VERIFY |  |  |  |
 | RDR-023 | Last page restored on launch | launch |  | VERIFY |  |  |  |
 | RDR-024 | Scene-phase handling: backup, Qiraat bulk sync start, awake config, dwell flush, cloud loop (`account.liveSyncInterval`), iCloud auto-sync when `autoSyncEnabled` | foreground/background |  | VERIFY |  |  |  |
-| RDR-030 | Header: surah title, page numbers (`reading-page-number`), juz/hizb with rub disc (`reading-section-text`), Arabic or English | tap page to show |  | DIFF | 2026-12-05 | apps/android/verification/parity/close-1205/reader-chrome-light-{ios,android}.png | Header layout, ring colour and mark differ. Android header clips on a page with 3 surahs (604, reader-b-light-android.png). Pages differ between captures (2 vs 604). |
-| RDR-031 | Surah title tap opens index; VoiceOver action "فتح الفهرس" | header > title (`reading-surah-title`) |  | VERIFY |  |  |  |
-| RDR-032 | Khatma progress ring + percent (`khatma-progress`), opens statistics | header > ring |  | VERIFY |  |  |  |
-| RDR-033 | Memorization page-status mark; tap opens PageSheet | header |  | VERIFY |  |  |  |
-| RDR-034 | Qiraat filter chip (`qiraat-filter-chip`), opens filter grid | header |  | VERIFY |  |  |  |
-| RDR-035 | Header adaptive layouts (ViewThatFits ladder of 7 variants; Dynamic Type capped at xxxLarge, 52 pt) | large text |  | VERIFY |  |  |  |
+| RDR-030 | Header: surah title, page numbers (`reading-page-number`), juz/hizb with rub disc (`reading-section-text`), Arabic or English | tap page to show | Localized page title, juz and hizb with quarter disc in `ReaderHeader.kt` | VERIFY |  | `ReaderHeaderTest` (page 604 labels) | Previous capture showed clipping on page 604. Verify both languages at narrow widths. |
+| RDR-031 | Surah title tap opens index; VoiceOver action "فتح الفهرس" | header > title (`reading-surah-title`) | Surah title opens index and exposes a named TalkBack action | VERIFY |  | `ReaderHeader.kt`, `ReaderScreen.kt` | Verify the title action and the separate header tap that toggles the footer. |
+| RDR-032 | Khatma progress ring + percent (`khatma-progress`), opens statistics | header > ring | 28 dp khatma ring with adaptive percentage opens statistics | VERIFY |  | `ReaderHeader.kt`, `ReaderScreen.kt` | Verify the compact ring, percentage contrast and tap on screen. |
+| RDR-033 | Memorization page-status mark; tap opens PageSheet | header | Adaptive mark opens current-page memorization sheet | VERIFY |  | `ReaderHeader.kt`, `ReaderPageMemorizationSheet.kt` | Verify full, labeled and minimal marks and their tap. |
+| RDR-034 | Qiraat filter chip (`qiraat-filter-chip`), opens filter grid | header | Catalog-tinted short reader/narrator chip opens the Qiraat picker | VERIFY |  | `ReaderHeaderTest` (filter copy) | Verify chip sizing, tint and tap on screen. |
+| RDR-035 | Header adaptive layouts (ViewThatFits ladder of 7 variants; Dynamic Type capped at xxxLarge, 52 pt) | large text | Seven width-based layouts with stacked section and 75% minimum title scale | VERIFY |  | `ReaderHeaderTest` (width and fallback order) | Verify page 604 with all chips enabled and large system text. |
 | RDR-036 | Vertical header variant for iPad left rail | iPad landscape |  | VERIFY |  |  |  |
 | RDR-037 | Footer UITabBar (Liquid Glass) with six slots | tap page |  | VERIFY |  |  |  |
 | RDR-038 | Footer slot: Index (`open-index`) | footer |  | VERIFY |  |  |  |
