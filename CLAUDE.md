@@ -38,6 +38,12 @@ React 19, Supabase (SSR + RLS), Tailwind v4, D3 (network graph only).
 
 # Changelog
 
+## 2026-12-06 -- QUL T7: page metadata corrected to match the page-word fixtures (data fix only)
+
+- Fixed the app's page metadata, which came from quran.com `verses/by_page` and placed 56 ayahs on a different page than the app's own word fixtures (which agree with QUL V2): `ayahToPage` (56 ayahs), `page-ayahs.json` (the 56 ayah records moved to their word page), first/last ayah and surah list of 36 pages, and first/last page of surahs 80, 84, 88, 90, 94, 96. Derived by `scripts/qul/fix_page_metadata.py` (`--check` / `--apply`, idempotent; word fixtures are the source of truth). Not changed: juz/hizb/rub values (page 600 rub stays 240/8, the app's header value by design), line data, word fixtures, UI, schema.
+- Files: `packages/quran-data/mushaf1441/fixtures/{page-metadata,page-ayahs}.json`, `scripts/qul/fix_page_metadata.py`, `scripts/qul/tests/test_page_metadata.py`. Rollback: `git revert <this commit>`. **DB migration:** none.
+- Tests: `python3 -I scripts/qul/tests/test_page_metadata.py` fails 5/6 before the fix, passes 6/6 after; `npm run mushaf:validate` all 7 validators pass. `npm run typecheck` could not run meaningfully here (node_modules not installed: 6,430 module/type errors, none from this change).
+
 ## 2026-12-06 -- QUL reports: word line diffs, Qiraat anchors, structural metadata (read-only)
 
 - Added `docs/reference/qul-reports/` (T3 line diffs by glyph-width evidence, T4 Qiraat anchors at the three split ayahs plus a `core_word_alias` design, T6 juz/hizb/rub/ruku/manzil/sajdah and page-boundary comparison) and three read-only scripts in `scripts/qul/`. Finding: the app's page metadata (`page-metadata.json`, `page-ayahs.json`) puts 56 ayahs on a different page than the app's own word fixtures and QUL. No app data, UI or schema changed. **DB migration:** none.
