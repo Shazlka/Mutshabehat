@@ -1,0 +1,69 @@
+{
+ "_notes": {
+  "presence_only_qul": "QUL keys with no app key: the app merges two QUL words into one glyph-word at 2:181 (QUL 15), 8:6 (QUL 13), 13:37 (QUL 21); app indexes after the merge are lower by one than QUL.",
+  "qul_splits": "ayah#app_word: one app glyph-word equals two consecutive QUL words.",
+  "index_shift_ayahs": "ayahs whose word counts differ (same three).",
+  "line_diffs": "glyph-aligned, app keys: all five are real one-line differences between the app's line and the QUL V2 line for the same word. 2:181:5 and 8:6:10 sit after a merged word and are only visible when words are aligned by glyphs (the plain key comparison compares the wrong word there); 13:37:8, 29:33:11, 36:52:10 are visible both ways.",
+  "index_line_diffs": "plain S:A:W key comparison: 13:37:9 is listed only because, after the 13:37 merge, key 13:37:9 is a different word on each side.",
+  "v4": "V4 (KFGQPC 1441H print) differs from the V2 print in line breaks only, never in page."
+ },
+ "v2": {
+  "presence_only_app": [],
+  "presence_only_qul": [
+   "13:37:21",
+   "2:181:15",
+   "8:6:13"
+  ],
+  "qul_splits": [
+   "2:181#3",
+   "8:6#4",
+   "13:37#8"
+  ],
+  "qul_merges": [],
+  "index_shift_ayahs": {
+   "2:181": {
+    "app_words": 14,
+    "qul_words": 15
+   },
+   "8:6": {
+    "app_words": 12,
+    "qul_words": 13
+   },
+   "13:37": {
+    "app_words": 20,
+    "qul_words": 21
+   }
+  },
+  "page_diffs": [],
+  "line_diffs": [
+   "2:181:5",
+   "8:6:10",
+   "13:37:8",
+   "29:33:11",
+   "36:52:10"
+  ],
+  "index_page_diffs": [],
+  "index_line_diffs": [
+   "13:37:8",
+   "13:37:9",
+   "29:33:11",
+   "36:52:10"
+  ]
+ },
+ "v4": {
+  "aligned": {
+   "words": 3583,
+   "pages": 377,
+   "page_diff_words": 0,
+   "line_diff_words": 3583,
+   "fingerprint": "ee70a845d978d70295c816772e8b50681ee0ccab078e55b0fb61d9128ffc52a9"
+  },
+  "index_based": {
+   "words": 3582,
+   "pages": 375,
+   "page_diff_words": 0,
+   "line_diff_words": 3582,
+   "fingerprint": "cdbd065a0b295fada7af8f0da2c517d8eef98adf6fc2229b4055ea5c30d2ca90"
+  }
+ }
+}
