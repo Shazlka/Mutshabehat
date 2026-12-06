@@ -8,6 +8,8 @@ The repository-root `HANDOFF.md` describes the web application and production ba
 
 ## 🎯 Qiraat Base — current baseline for iOS and Android (2026-12-04) — START HERE
 
+**Core Quran reference (2026-12-06):** QUL (Tarteel) is the trusted reference for the core Quran layer (layout, words, fonts, metadata); see `docs/reference/QUL.md` (resources, checksums, licence status NOT yet confirmed, how to re-verify with `scripts/qul/verify_core.py`). Qiraat stays a separate layer.
+
 **Branch `qiraat/base` on GitHub is the single source for both mobile apps.** Tag `qiraat-baseline-2026-12-04` marks this baseline. Start all future work from it, on short-lived `claude/<topic>` or `qiraat/<topic>` branches off `qiraat/base`. `main` stays the web app (Vercel) and is never merged with this branch.
 
 **What it contains**

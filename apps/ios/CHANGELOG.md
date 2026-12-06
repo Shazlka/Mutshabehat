@@ -1,5 +1,11 @@
 # Qiraat iOS app — changelog
 
+## 2026-12-06 -- QUL core Quran reference (docs only for the app)
+
+- Added `docs/reference/QUL.md`: what QUL (Tarteel) is, the exact resources used with sizes and MD5/SHA-256 we computed, licence status "Not yet confirmed" (store-release risk: no QUL-derived data in an app build until confirmed), QUL as the trusted reference for the core Quran layer (layout, font, words, ruku/manzil/sajdah), Qiraat as a separate layer, tafsir excluded, how to re-verify.
+- Added `scripts/qul/verify_core.py`, `scripts/qul/allowlist.json`, `scripts/qul/tests/` (17 unit tests). The verifier compares the app word fixtures with QUL V2 (Amr's layout DB) and V4: presence, page, line, split/merged words. Result: 0 page diffs; 3 split ayahs (2:181, 8:6, 13:37); V2 line diffs 4 by plain key comparison and 5 when aligned by glyph; V4 line-only diffs 3,582 words / 375 pages (plain) and 3,583 / 377 (aligned). The bundle's V2 and V4 word databases are byte-identical.
+- No app data, UI or source changed. **DB migration:** none.
+
 ## 2026-12-05 — Build 3: an old unfinished khatma never becomes current again
 
 - `getOrCreateActiveKhatma` returns an unfinished khatma only when its number is above every completed one; otherwise it creates the next number. The older one stays stored, untouched. The file merge uses the same rule. Files: `QuranReadingDatabase+Khatma.swift`, `+Merge.swift`. Tests: two new cases in `ReadingDatabaseTransferTests` (failed before the fix); 538 iOS unit tests pass with `-testLanguage ar`. Read-only second review (Codex) on the diff: no blocking issue.

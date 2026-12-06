@@ -1,3 +1,9 @@
+## 2026-12-06 -- QUL core Quran reference (docs and read-only verifier)
+
+- Added `docs/reference/QUL.md`: what QUL (Tarteel) is, the exact resources used with sizes and MD5/SHA-256 we computed, licence status "Not yet confirmed" (store-release risk: no QUL-derived data in an app build until confirmed), QUL as the trusted reference for the core Quran layer (layout, font, words, ruku/manzil/sajdah), Qiraat as a separate layer, tafsir excluded, how to re-verify.
+- Added `scripts/qul/verify_core.py`, `scripts/qul/allowlist.json`, `scripts/qul/tests/` (17 unit tests). The verifier compares the app word fixtures with QUL V2 (Amr's layout DB) and V4: presence, page, line, split/merged words. Result: 0 page diffs; 3 split ayahs (2:181, 8:6, 13:37); V2 line diffs 4 by plain key comparison and 5 when aligned by glyph; V4 line-only diffs 3,582 words / 375 pages (plain) and 3,583 / 377 (aligned). The bundle's V2 and V4 word databases are byte-identical.
+- No app data, UI or source changed. **DB migration:** none.
+
 ## 2026-12-05 — Qiraat Android: khatma sync failing (0.4.18-parity (19))
 
 - Cause: uploads from a phone with the older deletion-records table (Amr's Samsung) computed the change from its own copy, without the deletion records and with percentages written «100» instead of «100.0». Other devices could not verify such a change and reported «تغيّرت البيانات أثناء المزامنة» until the cloud made a new full copy.

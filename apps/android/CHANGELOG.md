@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-06 -- QUL core Quran reference (docs only)
+
+- Shared reference and verifier added in the repository root (`docs/reference/QUL.md`, `scripts/qul/`). Nothing in the Android app changed; the verifier reads the shared word fixtures that the mobile apps are built from. Licence of QUL data is not yet confirmed: ship none of it in a build.
+
 ## 2026-12-05 — 0.4.18-parity (19): khatma sync failing on Android
 
 - Cause: uploads from a phone with the older deletion-records table (Amr's Samsung) computed the change from its own copy, without the deletion records and with percentages written «100» instead of «100.0». Other devices could not verify such a change and reported «تغيّرت البيانات أثناء المزامنة» until the cloud made a new full copy.
