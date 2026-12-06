@@ -38,6 +38,10 @@ React 19, Supabase (SSR + RLS), Tailwind v4, D3 (network graph only).
 
 # Changelog
 
+## 2026-12-06 -- QUL reports: word line diffs, Qiraat anchors, structural metadata (read-only)
+
+- Added `docs/reference/qul-reports/` (T3 line diffs by glyph-width evidence, T4 Qiraat anchors at the three split ayahs plus a `core_word_alias` design, T6 juz/hizb/rub/ruku/manzil/sajdah and page-boundary comparison) and three read-only scripts in `scripts/qul/`. Finding: the app's page metadata (`page-metadata.json`, `page-ayahs.json`) puts 56 ayahs on a different page than the app's own word fixtures and QUL. No app data, UI or schema changed. **DB migration:** none.
+
 ## 2026-11-24 — Android reader: header always shown, footer shows and hides from the empty strip
 
 - Only the footer hides now; the header stays. A tap on the empty area under the page shows the footer (it was not tappable). Files: `apps/android/app/src/main/java/com/shazlka/qiraat/reader/{ReaderScreen,ReaderChromeTap}.kt`, `apps/android/scripts/patch_approved_apk.py`. Details in `apps/android/CHANGELOG.md`.

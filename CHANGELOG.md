@@ -1,3 +1,7 @@
+## 2026-12-06 -- QUL reports: word line diffs, Qiraat anchors, structural metadata (read-only)
+
+- Added `docs/reference/qul-reports/` (T3 line diffs by glyph-width evidence, T4 Qiraat anchors at the three split ayahs plus a `core_word_alias` design, T6 juz/hizb/rub/ruku/manzil/sajdah and page-boundary comparison) and three read-only scripts in `scripts/qul/`. Finding: the app's page metadata (`page-metadata.json`, `page-ayahs.json`) puts 56 ayahs on a different page than the app's own word fixtures and QUL. No app data, UI or schema changed. **DB migration:** none.
+
 ## 2026-12-06 -- QUL core Quran reference (docs and read-only verifier)
 
 - Added `docs/reference/QUL.md`: what QUL (Tarteel) is, the exact resources used with sizes and MD5/SHA-256 we computed, licence status "Not yet confirmed" (store-release risk: no QUL-derived data in an app build until confirmed), QUL as the trusted reference for the core Quran layer (layout, font, words, ruku/manzil/sajdah), Qiraat as a separate layer, tafsir excluded, how to re-verify.
