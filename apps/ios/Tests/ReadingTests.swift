@@ -689,6 +689,33 @@ final class ReadingTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(total, 25)
     }
 
+    /// The Statistics screen froze for 10-15 s when a sync or merge held the database lock, because its queries ran on
+    /// the main thread. The snapshot must be gathered off the main thread: while another thread holds the lock, the
+    /// main actor stays free, and the snapshot arrives once the lock is released.
+    @MainActor
+    func testStatisticsSnapshotDoesNotBlockMainActorWhileDatabaseLocked() async throws {
+        let tempURL = FileManager.default.temporaryDirectory.appendingPathComponent("test_stats_lock_\(UUID().uuidString).sqlite")
+        let db = QuranReadingDatabase(url: tempURL)
+        let tracker = ReadingTracker(database: db)
+        let library = try MushafLibrary()
+
+        db.lock.lock()
+        let started = Date()
+        let snapshotTask = Task { await tracker.loadStatisticsSnapshot(library: library) }
+        try await Task.sleep(nanoseconds: 300_000_000)
+        // Reaching this line proves the main actor was not parked on the lock.
+        XCTAssertLessThan(Date().timeIntervalSince(started), 2.0)
+        var finished = false
+        Task { _ = await snapshotTask.value; finished = true }
+        try await Task.sleep(nanoseconds: 200_000_000)
+        XCTAssertFalse(finished, "snapshot must wait for the lock, not read around it")
+
+        db.lock.unlock()
+        let snapshot = await snapshotTask.value
+        XCTAssertEqual(snapshot.surahsProgress.count, library.surahs.count)
+        XCTAssertEqual(snapshot.weeklyDays.count, 7)
+    }
+
     @MainActor
     func testFullSurahManualSessionRecording() throws {
         let tempURL = FileManager.default.temporaryDirectory.appendingPathComponent("test_full_surah_\(UUID().uuidString).sqlite")
