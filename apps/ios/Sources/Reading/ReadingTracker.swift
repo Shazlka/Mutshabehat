@@ -497,6 +497,10 @@ final class ReadingTracker: ObservableObject {
     }
 
     func currentWeekReadingDays() -> [WeeklyDayStatus] {
+        Self.weekReadingDays(db: db)
+    }
+
+    nonisolated static func weekReadingDays(db: QuranReadingDatabase) -> [WeeklyDayStatus] {
         let calendar = Calendar.autoupdatingCurrent
         let today = Date()
         let dayFormatter = DateFormatter()
@@ -654,34 +658,86 @@ final class ReadingTracker: ObservableObject {
     }
 
     func allSurahProgress(library: MushafLibrary) -> [SurahProgress] {
-        let counts = db.readAyahsCountsBySurah(khatmaId: activeKhatma.id)
-        return library.surahs.map { surah in
-            let readCount = counts[surah.number] ?? 0
-            return SurahProgress(
+        Self.surahProgress(db: db, khatmaId: activeKhatma.id, surahs: library.surahs)
+    }
+
+    func statsOverview(library: MushafLibrary) -> ReadingStatsOverview {
+        Self.overview(db: db, inputs: statsInputs(), surahs: library.surahs, surahAyahCounts: library.surahAyahCounts)
+    }
+
+    /// Everything the Statistics screen reads from the database. It is gathered off the main thread: each query waits
+    /// for the database lock, which a running sync or merge can hold for seconds, and waiting for it on the main
+    /// thread froze the screen. The values the tracker already publishes are captured here, on the main actor.
+    func loadStatisticsSnapshot(library: MushafLibrary) async -> StatisticsSnapshot {
+        let db = self.db
+        let inputs = statsInputs()
+        let surahs = library.surahs
+        let surahAyahCounts = library.surahAyahCounts
+        return await Task.detached(priority: .userInitiated) {
+            StatisticsSnapshot(
+                overview: Self.overview(db: db, inputs: inputs, surahs: surahs, surahAyahCounts: surahAyahCounts),
+                surahsProgress: Self.surahProgress(db: db, khatmaId: inputs.khatma.id, surahs: surahs),
+                weeklyDays: Self.weekReadingDays(db: db),
+                recentDays: db.allReadingDays()
+            )
+        }.value
+    }
+
+    struct StatisticsSnapshot: Sendable {
+        let overview: ReadingStatsOverview
+        let surahsProgress: [SurahProgress]
+        let weeklyDays: [WeeklyDayStatus]
+        let recentDays: [ReadingDayRecord]
+    }
+
+    struct StatsInputs: Sendable {
+        let khatma: KhatmaRecord
+        let currentStreak: Int
+        let longestStreak: Int
+        let totalReadingDays: Int
+        let completedKhatmasCount: Int
+        let totalAyahsRead: Int
+    }
+
+    private func statsInputs() -> StatsInputs {
+        StatsInputs(
+            khatma: activeKhatma,
+            currentStreak: currentStreak,
+            longestStreak: longestStreak,
+            totalReadingDays: totalReadingDays,
+            completedKhatmasCount: completedKhatmasCount,
+            totalAyahsRead: totalAyahsRead
+        )
+    }
+
+    nonisolated static func surahProgress(db: QuranReadingDatabase, khatmaId: String, surahs: [Surah]) -> [SurahProgress] {
+        let counts = db.readAyahsCountsBySurah(khatmaId: khatmaId)
+        return surahs.map { surah in
+            SurahProgress(
                 surahNumber: surah.number,
                 surahName: surah.name,
-                readAyahsCount: readCount,
+                readAyahsCount: counts[surah.number] ?? 0,
                 totalAyahsCount: surah.ayahCount,
                 firstPage: surah.firstPage
             )
         }
     }
 
-    func statsOverview(library: MushafLibrary) -> ReadingStatsOverview {
-        let totalQuranAyahs = library.surahs.map(\.ayahCount).reduce(0, +)
-        let pagesRead = db.readPagesCount(khatmaId: activeKhatma.id)
-        let completedSurahs = db.completedSurahsCount(khatmaId: activeKhatma.id, surahAyahCounts: library.surahAyahCounts)
-
-        let lifetimeAyahs = max(totalAyahsRead, db.lifetimeReadAyahsCount())
+    nonisolated static func overview(db: QuranReadingDatabase, inputs: StatsInputs, surahs: [Surah],
+                                     surahAyahCounts: [Int: Int]) -> ReadingStatsOverview {
+        let totalQuranAyahs = surahs.map(\.ayahCount).reduce(0, +)
+        let pagesRead = db.readPagesCount(khatmaId: inputs.khatma.id)
+        let completedSurahs = db.completedSurahsCount(khatmaId: inputs.khatma.id, surahAyahCounts: surahAyahCounts)
+        let lifetimeAyahs = max(inputs.totalAyahsRead, db.lifetimeReadAyahsCount())
         let lifetimeSeconds = db.lifetimeReadingSeconds()
 
         return ReadingStatsOverview(
-            currentKhatma: activeKhatma,
-            currentStreak: currentStreak,
-            longestStreak: longestStreak,
-            totalReadingDays: totalReadingDays,
-            completedKhatmasCount: completedKhatmasCount,
-            totalAyahsReadInCurrentKhatma: totalAyahsRead,
+            currentKhatma: inputs.khatma,
+            currentStreak: inputs.currentStreak,
+            longestStreak: inputs.longestStreak,
+            totalReadingDays: inputs.totalReadingDays,
+            completedKhatmasCount: inputs.completedKhatmasCount,
+            totalAyahsReadInCurrentKhatma: inputs.totalAyahsRead,
             totalQuranAyahs: totalQuranAyahs > 0 ? totalQuranAyahs : 6236,
             totalPagesReadInCurrentKhatma: pagesRead,
             completedSurahsCount: completedSurahs,

@@ -23,6 +23,7 @@ struct ReadingStatisticsView: View {
     @State private var selectedFilter: SurahProgressFilter = .all
     @State private var searchText: String = ""
     @State private var selectedDayForDetail: SelectedReadingDay? = nil
+    @State private var loadTask: Task<Void, Never>?
 #if DEBUG
     // UI tests open the add-session sheet with a launch argument; Release builds never read launch arguments.
     @State private var showingAddSessionSheet: Bool = CommandLine.arguments.contains("-open-add-session")
@@ -272,20 +273,25 @@ struct ReadingStatisticsView: View {
         }
     }
 
+    /// Reads the database off the main thread and publishes the result. A newer call supersedes an older one.
     private func loadData() {
-        let newOverview = tracker.statsOverview(library: library)
-        let newSurahsProgress = tracker.allSurahProgress(library: library)
-        let newWeeklyDays = tracker.currentWeekReadingDays()
-        let newRecentDays = library.readingDatabase.allReadingDays()
-        let newCurrentPosition = makeCurrentReadingPosition()
-
-        if overview != newOverview { overview = newOverview }
-        if surahsProgress != newSurahsProgress {
-            surahsProgress = newSurahsProgress
-            refreshDerivedSurahData(from: newSurahsProgress)
+        loadTask?.cancel()
+        loadTask = Task {
+            let snapshot = await tracker.loadStatisticsSnapshot(library: library)
+            guard !Task.isCancelled else { return }
+            apply(snapshot)
         }
-        if weeklyDays != newWeeklyDays { weeklyDays = newWeeklyDays }
-        if recentDays != newRecentDays { recentDays = newRecentDays }
+    }
+
+    private func apply(_ snapshot: ReadingTracker.StatisticsSnapshot) {
+        let newCurrentPosition = makeCurrentReadingPosition()
+        if overview != snapshot.overview { overview = snapshot.overview }
+        if surahsProgress != snapshot.surahsProgress {
+            surahsProgress = snapshot.surahsProgress
+            refreshDerivedSurahData(from: snapshot.surahsProgress)
+        }
+        if weeklyDays != snapshot.weeklyDays { weeklyDays = snapshot.weeklyDays }
+        if recentDays != snapshot.recentDays { recentDays = snapshot.recentDays }
         if currentPosition != newCurrentPosition { currentPosition = newCurrentPosition }
     }
 

@@ -35,6 +35,11 @@ The repository-root `HANDOFF.md` describes the web application and production ba
 
 ---
 
+## 2026-12-07 — Khatma statistics freeze fix (branch `fix/khatma-freeze`, not merged, not installed)
+
+- Statistics screen now loads off the main thread (`ReadingTracker.loadStatisticsSnapshot`). Open: time it on the iPhone with real data (back up first, install as update). Android already loads off-main.
+- Roll back: `git revert` the `fix/khatma-freeze` commits. No database change.
+
 ## Android parity (2026-12-04)
 
 Android 0.4.18-parity (19), 2026-12-05: fixes khatma sync failing on Android after uploads from a phone with the older deletion-records table (details in `apps/android/CHANGELOG.md`). Installed on the Samsung as a release update (backup: newest `~/Backups/qiraat-samsung-*-pre-v19`; APK `~/Downloads/qiraat-0.4.18-parity-19.apk`). Not yet confirmed on the phone (Samsung should show 11 finished khatmas after the app is opened). Merged into `qiraat/base` on 2026-12-05 at Amr's request. Roll back: revert commit `606c2d69` and reinstall `installed-before.apk` from the backup.
