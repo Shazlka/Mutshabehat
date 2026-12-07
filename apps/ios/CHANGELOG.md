@@ -1,5 +1,14 @@
 # Qiraat iOS app — changelog
 
+## 2026-12-07 -- khatma: statistics load off the main thread (iOS)
+
+- Cause: the Statistics screen read the reading database on the main thread. Each query waits for the database lock, which a running sync or merge can hold for seconds, so the screen froze (10-15 s reported).
+- Fix: `ReadingTracker.loadStatisticsSnapshot` gathers overview, surah progress, week days and recent days on a background task; `ReadingStatisticsView.loadData` applies the result on the main actor, and a newer load cancels an older one. Same values, same screen. **DB migration:** none.
+- Files: `apps/ios/Sources/Reading/ReadingTracker.swift`, `ReadingStatisticsView.swift`, `apps/ios/Tests/ReadingTests.swift`.
+- Tests: new `testStatisticsSnapshotDoesNotBlockMainActorWhileDatabaseLocked` holds the lock on another thread: main actor stays free and the snapshot arrives after release. With the work forced back onto the main actor (old behaviour) the test never finishes (stopped after 10 min); with the fix it passes. `ReadingTests`: 44 tests, 0 failures (Debug, iPhone 18 Pro simulator).
+- Android checked, no change needed: `KhatmaStatsUi.kt` already loads statistics under `Dispatchers.IO` (since 2026-12-04, T1-5); only in-memory tracker fields are read on the main thread.
+- Not done: timing before/after on a large seeded database (needs the phone or a seeded copy); not installed on any phone. Written and verified by Claude (no Codex/agy used).
+
 ## 2026-12-06 -- QUL core Quran reference (docs only for the app)
 
 - Added `docs/reference/QUL.md`: what QUL (Tarteel) is, the exact resources used with sizes and MD5/SHA-256 we computed, licence status "Not yet confirmed" (store-release risk: no QUL-derived data in an app build until confirmed), QUL as the trusted reference for the core Quran layer (layout, font, words, ruku/manzil/sajdah), Qiraat as a separate layer, tafsir excluded, how to re-verify.

@@ -1,3 +1,12 @@
+## 2026-12-07 -- khatma: statistics load off the main thread (iOS)
+
+- Cause: the Statistics screen read the reading database on the main thread. Each query waits for the database lock, which a running sync or merge can hold for seconds, so the screen froze (10-15 s reported).
+- Fix: `ReadingTracker.loadStatisticsSnapshot` gathers overview, surah progress, week days and recent days on a background task; `ReadingStatisticsView.loadData` applies the result on the main actor, and a newer load cancels an older one. Same values, same screen. **DB migration:** none.
+- Files: `apps/ios/Sources/Reading/ReadingTracker.swift`, `ReadingStatisticsView.swift`, `apps/ios/Tests/ReadingTests.swift`.
+- Tests: new `testStatisticsSnapshotDoesNotBlockMainActorWhileDatabaseLocked` holds the lock on another thread: main actor stays free and the snapshot arrives after release. With the work forced back onto the main actor (old behaviour) the test never finishes (stopped after 10 min); with the fix it passes. `ReadingTests`: 44 tests, 0 failures (Debug, iPhone 18 Pro simulator).
+- Android checked, no change needed: `KhatmaStatsUi.kt` already loads statistics under `Dispatchers.IO` (since 2026-12-04, T1-5); only in-memory tracker fields are read on the main thread.
+- Not done: timing before/after on a large seeded database (needs the phone or a seeded copy); not installed on any phone. Written and verified by Claude (no Codex/agy used).
+
 ## 2026-12-06 -- QUL T7: page metadata corrected to match the page-word fixtures (data fix only)
 
 - Fixed the app's page metadata, which came from quran.com `verses/by_page` and placed 56 ayahs on a different page than the app's own word fixtures (which agree with QUL V2): `ayahToPage` (56 ayahs), `page-ayahs.json` (the 56 ayah records moved to their word page), first/last ayah and surah list of 36 pages, and first/last page of surahs 80, 84, 88, 90, 94, 96. Derived by `scripts/qul/fix_page_metadata.py` (`--check` / `--apply`, idempotent; word fixtures are the source of truth). Not changed: juz/hizb/rub values (page 600 rub stays 240/8, the app's header value by design), line data, word fixtures, UI, schema.

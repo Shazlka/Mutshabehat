@@ -699,7 +699,7 @@ final class ReadingTests: XCTestCase {
         let tracker = ReadingTracker(database: db)
         let library = try MushafLibrary()
 
-        db.lock.lock()
+        let release = Self.holdLock(of: db)
         let started = Date()
         let snapshotTask = Task { await tracker.loadStatisticsSnapshot(library: library) }
         try await Task.sleep(nanoseconds: 300_000_000)
@@ -710,10 +710,24 @@ final class ReadingTests: XCTestCase {
         try await Task.sleep(nanoseconds: 200_000_000)
         XCTAssertFalse(finished, "snapshot must wait for the lock, not read around it")
 
-        db.lock.unlock()
+        release()
         let snapshot = await snapshotTask.value
         XCTAssertEqual(snapshot.surahsProgress.count, library.surahs.count)
         XCTAssertEqual(snapshot.weeklyDays.count, 7)
+    }
+
+    /// Takes the database lock on a background thread (NSLock cannot be used from async code) and returns the release call.
+    private static func holdLock(of db: QuranReadingDatabase) -> () -> Void {
+        let acquired = DispatchSemaphore(value: 0)
+        let release = DispatchSemaphore(value: 0)
+        DispatchQueue.global(qos: .userInitiated).async {
+            db.lock.lock()
+            acquired.signal()
+            release.wait()
+            db.lock.unlock()
+        }
+        acquired.wait()
+        return { release.signal() }
     }
 
     @MainActor
