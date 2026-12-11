@@ -489,7 +489,7 @@ final class CloudAccount {
             ])
             let (bytes, latestToken) = try await requestWithRefresh(config, initialToken: token, url: lookup)
             token = latestToken
-            remote = try JSONDecoder().decode(Remote.self, from: bytes)
+            remote = try await offMain { try JSONDecoder().decode(Remote.self, from: bytes) }
         }
 
         // Fast no-op path: unchanged on cloud and untouched on disk since last sync.
@@ -534,9 +534,7 @@ final class CloudAccount {
                 }.value
             }
             guard item.hasProgress(guest) else { return false }
-            guard try snapshot(item, library: library) == local else { throw CloudError.changed }
-            finalSnapshot = try snapshot(item, library: library, replacing: guest, current: local)
-            syncedStamp = databaseStamp(item, library: library)
+            (finalSnapshot, syncedStamp) = try await apply(guest, to: item, library: library, expecting: local)
             revision = try await upload(
                 finalSnapshot, previousSnapshot: item.emptySnapshot(), item: item,
                 revision: revision, endpoint: endpoint, config: config, token: token, firebase: firebase
@@ -544,9 +542,7 @@ final class CloudAccount {
         } else if let incoming = remote.snapshot, incoming == local {
             // Another pass or prior request already saved identical state.
         } else if let incoming = remote.snapshot, choice == .cloud || !hasLocalChanges {
-            guard try snapshot(item, library: library) == local else { throw CloudError.changed }
-            finalSnapshot = try snapshot(item, library: library, replacing: incoming, current: local)
-            syncedStamp = databaseStamp(item, library: library)
+            (finalSnapshot, syncedStamp) = try await apply(incoming, to: item, library: library, expecting: local)
         } else if remote.revision == 0 || choice == .device || base?.revision == remote.revision {
             if !hasLocalChanges && remote.revision == 0 { return false }
             var previousForDelta = cachedBaseSnapshot
@@ -566,13 +562,12 @@ final class CloudAccount {
         } else if let incoming = remote.snapshot, choice == nil {
             // Concurrent edits on both devices: run 3-way semantic merge instead of dropping edits into a manual conflict.
             let commonBase = cachedBaseSnapshot ?? item.emptySnapshot()
-            let merged = try item.merge(base: commonBase, local: local, remote: incoming)
-            guard try snapshot(item, library: library) == local else { throw CloudError.changed }
+            let merged = try await offMain { try item.merge(base: commonBase, local: local, remote: incoming) }
             if merged == local {
+                guard try await captureLocal(item, library: library).snapshot == local else { throw CloudError.changed }
                 finalSnapshot = local
             } else {
-                finalSnapshot = try snapshot(item, library: library, replacing: merged, current: local)
-                syncedStamp = databaseStamp(item, library: library)
+                (finalSnapshot, syncedStamp) = try await apply(merged, to: item, library: library, expecting: local)
             }
             if merged != incoming {
                 revision = try await upload(
@@ -638,6 +633,10 @@ final class CloudAccount {
             baseURL = library.memorizationStore?.database.fileURL
         }
         guard let baseURL else { return nil }
+        return Self.fileStamp(baseURL)
+    }
+
+    nonisolated private static func fileStamp(_ baseURL: URL) -> UInt64? {
         let paths = [baseURL.path, baseURL.path + "-wal"]
         var hash: UInt64 = 14695981039346656037
         let fm = FileManager.default
@@ -653,21 +652,28 @@ final class CloudAccount {
         return hash
     }
 
-    private func snapshot(_ dataset: ProgressDataset, library: MushafLibrary,
-                          replacing value: ProgressSnapshot? = nil,
-                          current: ProgressSnapshot? = nil) throws -> ProgressSnapshot {
+    /// Writes a snapshot that came from the cloud (or a merge) off the main thread, then refreshes the screens.
+    /// Throws `.changed` without writing if the device's data moved on since `expected` was read.
+    private func apply(_ value: ProgressSnapshot, to dataset: ProgressDataset, library: MushafLibrary,
+                       expecting expected: ProgressSnapshot) async throws -> (ProgressSnapshot, UInt64?) {
         switch dataset {
         case .khatma:
-            let result = try library.readingDatabase.cloudSnapshot(replacing: value, current: current)
-            if value != nil {
-                library.readingTracker.reloadFromDatabase()
-                NotificationCenter.default.post(name: .readingDatabaseDidUpdate, object: nil)
+            let database = library.readingDatabase
+            let url = database.fileURL
+            let result = try await offMain {
+                try database.applyCloudSnapshot(value, expecting: expected) { Self.fileStamp(url) }
             }
+            library.readingTracker.reloadFromDatabase()
+            NotificationCenter.default.post(name: .readingDatabaseDidUpdate, object: nil)
             return result
         case .memorization:
             guard let store = library.memorizationStore else { throw CloudError.invalidData }
-            let result = try store.database.cloudSnapshot(replacing: value, current: current)
-            if value != nil { store.reloadFromDatabase() }
+            let database = store.database
+            let url = database.fileURL
+            let result = try await offMain {
+                try database.applyCloudSnapshot(value, expecting: expected) { Self.fileStamp(url) }
+            }
+            store.reloadFromDatabase()
             return result
         }
     }
@@ -723,7 +729,7 @@ final class CloudAccount {
             }
             return result.revision
         }
-        let update = try JSONEncoder().encode(Remote(revision: revision, snapshot: snapshot))
+        let update = try await offMain { try JSONEncoder().encode(Remote(revision: revision, snapshot: snapshot)) }
         let (data, _) = try await requestWithRefresh(config, initialToken: token, url: endpoint, method: "PUT", body: update)
         return try JSONDecoder().decode(Remote.self, from: data).revision
     }

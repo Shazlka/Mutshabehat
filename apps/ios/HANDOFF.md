@@ -35,6 +35,11 @@ The repository-root `HANDOFF.md` describes the web application and production ba
 
 ---
 
+## 2026-12-11 — Khatma freeze, part 2: cloud sync off the main thread (branch `fix/khatma-sync-freeze`, not merged, not installed)
+
+- The 2026-12-07 fix was not enough: the sync started by the screen did its heavy work on the main thread. Fixed. Open: merge, install on the iPhone Air (back up first, include `CloudAccounts/`), confirm on device. The phone currently has a Debug build, which is slower than Release.
+- Roll back: `git revert` the commit. No database change.
+
 ## 2026-12-07 — Khatma statistics freeze fix (branch `fix/khatma-freeze`, not merged, not installed)
 
 - Statistics screen now loads off the main thread (`ReadingTracker.loadStatisticsSnapshot`). Open: time it on the iPhone with real data (back up first, install as update). Android already loads off-main.

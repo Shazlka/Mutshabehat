@@ -234,10 +234,14 @@ struct FirebaseProgress {
                 }
                 data.append(bytes)
             }
-            guard FirebaseProgressManifest.hash(data) == manifest.sha256 else { throw CloudError.invalidData }
-            let rawJSON = try WireCompression.decompress(data)
-            snapshot = try JSONDecoder().decode(ProgressSnapshot.self, from: rawJSON)
-            try dataset.validate(snapshot)
+            let assembled = data
+            snapshot = try await offMain {
+                guard FirebaseProgressManifest.hash(assembled) == manifest.sha256 else { throw CloudError.invalidData }
+                let rawJSON = try WireCompression.decompress(assembled)
+                let decoded = try JSONDecoder().decode(ProgressSnapshot.self, from: rawJSON)
+                try dataset.validate(decoded)
+                return decoded
+            }
         } else {
             snapshot = dataset.emptySnapshot()
         }
@@ -263,23 +267,23 @@ struct FirebaseProgress {
         initial: ProgressSnapshot
     ) async throws -> ProgressSnapshot? {
         var current = initial
-        let decoder = JSONDecoder()
         for rev in (fromRevision + 1)...toRevision {
             let deltaLocation = deltaURL(url, rev)
             guard let doc = try await readDocument(deltaLocation) else {
                 return nil
             }
             let record = try doc.deltaRecord(expectedRevision: rev)
-            guard dataset.hashMatches(current, expected: record.baseHash) else {
-                return nil
+            let previous = current
+            let (baseHash, targetHash, payload) = record
+            let applied: ProgressSnapshot? = try await offMain {
+                guard dataset.hashMatches(previous, expected: baseHash) else { return nil }
+                let jsonData = try WireCompression.decompress(payload)
+                let delta = try JSONDecoder().decode(ProgressDelta.self, from: jsonData)
+                let next = try dataset.applying(delta, to: previous)
+                return dataset.hashMatches(next, expected: targetHash) ? next : nil
             }
-            let jsonData = try WireCompression.decompress(record.payload)
-            let delta = try decoder.decode(ProgressDelta.self, from: jsonData)
-            let next = try dataset.applying(delta, to: current)
-            guard dataset.hashMatches(next, expected: record.targetHash) else {
-                return nil
-            }
-            current = next
+            guard let applied else { return nil }
+            current = applied
         }
         return current
     }
@@ -293,7 +297,7 @@ struct FirebaseProgress {
         allowV2: Bool = true
     ) async throws -> FirebaseWriteResult {
         guard (0..<Int(Int32.max)).contains(revision) else { throw CloudError.changed }
-        try dataset.validate(snapshot)
+        try await offMain { try dataset.validate(snapshot) }
 
         let url = base.appending(path: dataset.rawValue)
         let existingDoc: Document?
@@ -362,16 +366,17 @@ struct FirebaseProgress {
         let deltaCount = existingManifest?.deltaCount ?? 0
 
         if let baseForDelta, deltaCount < FirebaseProgressManifest.compactionThreshold {
-            let delta = try dataset.diff(from: baseForDelta, to: snapshot)
-            let encoder = JSONEncoder()
-            encoder.outputFormatting = [.sortedKeys]
-            let deltaJSON = try encoder.encode(delta)
-            let compressedDelta = WireCompression.compress(deltaJSON)
+            let compressedDelta = try await offMain {
+                let encoder = JSONEncoder()
+                encoder.outputFormatting = [.sortedKeys]
+                return WireCompression.compress(try encoder.encode(dataset.diff(from: baseForDelta, to: snapshot)))
+            }
 
             if compressedDelta.count <= FirebaseProgressManifest.chunkSize {
                 let next = revision + 1
-                let baseHash = try ProgressDataset.fingerprint(baseForDelta)
-                let targetHash = try ProgressDataset.fingerprint(snapshot)
+                let (baseHash, targetHash) = try await offMain {
+                    (try ProgressDataset.fingerprint(baseForDelta), try ProgressDataset.fingerprint(snapshot))
+                }
 
                 try await stageDeltaDocument(
                     dataset: dataset, url: url, revision: next,
@@ -419,10 +424,11 @@ struct FirebaseProgress {
         existingUpdateTime: String?,
         revision: Int
     ) async throws -> FirebaseWriteResult {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys]
-        let rawBytes = try encoder.encode(snapshot)
-        let bytes = WireCompression.compress(rawBytes)
+        let bytes = try await offMain {
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.sortedKeys]
+            return WireCompression.compress(try encoder.encode(snapshot))
+        }
         let size = FirebaseProgressManifest.chunkSize
         guard !bytes.isEmpty, bytes.count <= size * FirebaseProgressManifest.maxChunks else { throw CloudError.invalidData }
         let hash = FirebaseProgressManifest.hash(bytes)
@@ -468,7 +474,11 @@ struct FirebaseProgress {
     ) async throws -> Int {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
-        let bytes = try encoder.encode(snapshot)
+        let bytes = try await offMain {
+            let snapshotEncoder = JSONEncoder()
+            snapshotEncoder.outputFormatting = [.sortedKeys]
+            return try snapshotEncoder.encode(snapshot)
+        }
         let size = FirebaseProgressManifest.chunkSize
         guard !bytes.isEmpty, bytes.count <= size * FirebaseProgressManifest.maxChunks else { throw CloudError.invalidData }
         let hash = FirebaseProgressManifest.hash(bytes)

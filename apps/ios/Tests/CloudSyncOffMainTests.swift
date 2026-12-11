@@ -44,6 +44,64 @@ final class CloudSyncOffMainTests: XCTestCase {
         XCTAssertLessThan(maximumLatency, 0.080, "main actor stalled for \(maximumLatency * 1_000) ms")
     }
 
+    /// Another device pushed a change: the download and apply must not stall the screen.
+    func testPullingARemoteChangeKeepsMainActorResponsive() async throws {
+        try await assertResponsiveSecondSync(editLocally: false)
+    }
+
+    /// Both devices changed: the three-way merge, apply and upload must not stall the screen.
+    func testMergingConcurrentChangesKeepsMainActorResponsive() async throws {
+        try await assertResponsiveSecondSync(editLocally: true)
+    }
+
+    private func assertResponsiveSecondSync(editLocally: Bool) async throws {
+        let harness = try makeHarness()
+        defer { cleanUp(harness) }
+        let database = harness.library.readingDatabase
+        seedHeavyReadingDatabase(database, library: harness.library)
+        await harness.account.sync(library: harness.library, dataset: .khatma)
+        var remote = try XCTUnwrap(CloudSyncOffMainServer.uploads(for: .khatma).last?.snapshot)
+        remote["reading_days_legacy", default: []].append(["2001-01-01", "1", "1", "30", "2001-01-01T00:00:00Z"])
+        CloudSyncOffMainServer.setRemote(remote, revision: 2, for: .khatma)
+        let eventsBefore = try database.cloudSnapshot()["reading_activity_events", default: []].count
+        if editLocally {
+            let khatma = database.getOrCreateActiveKhatma()
+            XCTAssertNotNil(database.recordReading(khatmaId: khatma.id, items: [(surah: 114, ayah: 6, page: 604)],
+                                                   at: Date(), pagesCount: 1, seconds: 30, activityAyahs: { _ in 1 }))
+        }
+        let sampler = MainQueueLatencySampler(interval: 0.010)
+
+        sampler.start()
+        await harness.account.sync(library: harness.library, dataset: .khatma)
+        let maximumLatency = sampler.stop()
+
+        XCTAssertNil(harness.account.error)
+        let after = try database.cloudSnapshot()
+        XCTAssertTrue(after["reading_days_legacy", default: []].contains { $0[0] == "2001-01-01" },
+                      "the other device's day must arrive")
+        XCTAssertEqual(after["reading_activity_events", default: []].count, eventsBefore + (editLocally ? 1 : 0),
+                       "this device's reading must not be lost")
+        XCTAssertLessThan(maximumLatency, 0.080, "main actor stalled for \(maximumLatency * 1_000) ms")
+    }
+
+    /// Reading recorded after the sync captured the database must never be overwritten by the cloud copy.
+    func testApplyingACloudSnapshotRefusesWhenTheDeviceChangedMeanwhile() throws {
+        let harness = try makeHarness()
+        defer { cleanUp(harness) }
+        let database = harness.library.readingDatabase
+        seedReadingDatabase(database)
+        let captured = try database.cloudSnapshot()
+        var incoming = captured
+        incoming["reading_days_legacy", default: []].append(["2001-01-01", "1", "1", "30", "2001-01-01T00:00:00Z"])
+        let khatma = database.getOrCreateActiveKhatma()
+        XCTAssertNotNil(database.recordReading(khatmaId: khatma.id, items: [(surah: 112, ayah: 3, page: 604)],
+                                               at: Date(), pagesCount: 1, seconds: 30, activityAyahs: { $0 }))
+        let afterReading = try database.cloudSnapshot()
+
+        XCTAssertThrowsError(try database.applyCloudSnapshot(incoming, expecting: captured) { nil })
+        XCTAssertEqual(try database.cloudSnapshot(), afterReading)
+    }
+
     func testWriteDuringBackgroundCaptureIsIncludedOrUploadedByTheNextSync() async throws {
         let harness = try makeHarness()
         defer { cleanUp(harness) }
@@ -287,6 +345,13 @@ private final class CloudSyncOffMainServer: URLProtocol {
             revisions = [:]
             snapshots = [:]
             putResponseDelay = 0
+        }
+    }
+
+    static func setRemote(_ snapshot: ProgressSnapshot, revision: Int, for dataset: ProgressDataset) {
+        lock.withLock {
+            snapshots[dataset] = snapshot
+            revisions[dataset] = revision
         }
     }
 

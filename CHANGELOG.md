@@ -1,3 +1,13 @@
+## 2026-12-11 -- khatma: cloud sync work moved off the main thread (iOS)
+
+- Report: the khatma window still froze after the 2026-12-07 fix.
+- Cause: opening the screen starts a khatma sync, and that sync hashed, decoded, diffed, merged and wrote the whole reading database on the main thread. On a copy of the owner's data (69,022 read ayahs, 17,021 activity events; simulator, Debug): hash 0.3 s, apply one cloud delta 1.1 s plus two hash checks, merge 2.5 s.
+- Fix: that work now runs in the background (`offMain`). Cloud data is written by `applyCloudSnapshot`, which checks and writes under one database lock, so reading recorded during a sync is not overwritten (the sync retries). Cloud format and database unchanged. **DB migration:** none.
+- Files: `apps/ios/Sources/Cloud/{CloudAccount,CloudProgress,FirebaseProgress}.swift`, `apps/ios/Tests/CloudSyncOffMainTests.swift`.
+- Tests: two new responsiveness tests failed before (main thread stalled 548 ms pulling, 1,173 ms merging, on a smaller seeded database) and pass after (< 80 ms); new test that applying refuses when the device changed. `MutshabehatTests`: 542 run; 9 tests fail only in `QiraatSyncStatusTests` / `QiraatFilterNameTests` (English text on an English simulator), and those classes fail the same way without this change.
+- Android: sync already runs on `Dispatchers.IO`/`Default`; no change.
+- Not done: Release build check, second-agent review, device timing. Written by Claude.
+
 ## 2026-12-07 -- khatma: statistics load off the main thread (iOS)
 
 - Cause: the Statistics screen read the reading database on the main thread. Each query waits for the database lock, which a running sync or merge can hold for seconds, so the screen froze (10-15 s reported).
