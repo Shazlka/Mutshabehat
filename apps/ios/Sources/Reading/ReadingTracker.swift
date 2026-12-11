@@ -321,7 +321,7 @@ final class ReadingTracker: ObservableObject {
         durationMinutes: Int,
         fromMemory: Bool,
         library: MushafLibrary
-    ) -> Int {
+    ) async -> Int {
         var items: [(surah: Int, ayah: Int, page: Int)] = []
 
         let startS = min(fromSurah, toSurah)
@@ -339,7 +339,7 @@ final class ReadingTracker: ObservableObject {
             }
         }
 
-        return commitManualSession(items: items, sessionDate: sessionDate, durationMinutes: durationMinutes,
+        return await commitManualSession(items: items, sessionDate: sessionDate, durationMinutes: durationMinutes,
                                    pageCount: Set(items.map(\.page)).count)
     }
 
@@ -351,7 +351,7 @@ final class ReadingTracker: ObservableObject {
         durationMinutes: Int,
         fromMemory: Bool,
         library: MushafLibrary
-    ) -> Int {
+    ) async -> Int {
         let p1 = max(1, min(fromPage, toPage))
         let p2 = min(604, max(fromPage, toPage))
 
@@ -371,23 +371,32 @@ final class ReadingTracker: ObservableObject {
             }
         }
 
-        return commitManualSession(items: items, sessionDate: sessionDate, durationMinutes: durationMinutes,
+        return await commitManualSession(items: items, sessionDate: sessionDate, durationMinutes: durationMinutes,
                                    pageCount: p2 - p1 + 1)
     }
 
     /// Records a logged session: the ayahs as read on its date, the day's activity, then completion or a cloud push.
     /// Returns how many ayahs the session covered (0 when it covered none).
     private func commitManualSession(items: [(surah: Int, ayah: Int, page: Int)], sessionDate: Date,
-                                     durationMinutes: Int, pageCount: Int) -> Int {
+                                     durationMinutes: Int, pageCount: Int) async -> Int {
         guard !items.isEmpty else { return 0 }
 
         let sessionSeconds = max(60, durationMinutes * 60)
         let itemCount = items.count
-        // The read ayahs and the day's activity are one transaction; a failure stores neither and reports 0.
-        guard db.recordReading(khatmaId: activeKhatma.id, items: items, at: sessionDate, pagesCount: pageCount,
-                               seconds: sessionSeconds,
-                               activityAyahs: { max(1, $0 > 0 ? $0 : itemCount) }) != nil else { return 0 }
-        refreshStats()
+        let db = self.db
+        let khatmaId = activeKhatma.id
+        let totalQuranAyahs = cachedTotalQuranAyahs
+        // The write and the statistics wait for the database lock, which a running sync can hold for seconds, so
+        // they run off the main thread. The read ayahs and the day's activity are one transaction; a failure
+        // stores neither and reports 0.
+        let stats = await Task.detached(priority: .userInitiated) { () -> TrackerStats? in
+            guard db.recordReading(khatmaId: khatmaId, items: items, at: sessionDate, pagesCount: pageCount,
+                                   seconds: sessionSeconds,
+                                   activityAyahs: { max(1, $0 > 0 ? $0 : itemCount) }) != nil else { return nil }
+            return Self.readStats(db: db, khatmaId: khatmaId, totalQuranAyahs: totalQuranAyahs)
+        }.value
+        guard let stats else { return 0 }
+        apply(stats)
 
         if totalAyahsRead >= cachedTotalQuranAyahs {
             triggerKhatmaCompletion()
@@ -641,20 +650,40 @@ final class ReadingTracker: ObservableObject {
     /// is set to the value it already has, and the reader observes this object as a whole, so each value is written only
     /// when it differs: crediting an ayah then redraws the reader once, not once per property.
     func refreshStats() {
-        let read = db.readAyahsCount(khatmaId: activeKhatma.id)
-        if totalAyahsRead != read { totalAyahsRead = read }
-        let percent = KhatmaProgress.percent(
-            pagesRead: db.readPagesCount(khatmaId: activeKhatma.id),
-            allAyahsRead: cachedTotalQuranAyahs > 0 && read >= cachedTotalQuranAyahs
-        )
-        if khatmaPercent != percent { khatmaPercent = percent }
+        apply(Self.readStats(db: db, khatmaId: activeKhatma.id, totalQuranAyahs: cachedTotalQuranAyahs))
+    }
 
+    /// The numbers the tracker publishes, read from the database. Each query waits for the database lock, so this
+    /// runs off the main thread wherever a running sync could be holding it.
+    struct TrackerStats: Sendable {
+        let totalAyahsRead: Int
+        let khatmaPercent: Double
+        let streaks: (currentStreak: Int, longestStreak: Int, totalReadingDays: Int)
+        let completedKhatmasCount: Int
+    }
+
+    nonisolated static func readStats(db: QuranReadingDatabase, khatmaId: String, totalQuranAyahs: Int) -> TrackerStats {
+        let read = db.readAyahsCount(khatmaId: khatmaId)
+        let percent = KhatmaProgress.percent(
+            pagesRead: db.readPagesCount(khatmaId: khatmaId),
+            allAyahsRead: totalQuranAyahs > 0 && read >= totalQuranAyahs
+        )
         let streaks = db.calculateStreaks(asOf: Date())
-        if currentStreak != streaks.currentStreak { currentStreak = streaks.currentStreak }
-        if longestStreak != streaks.longestStreak { longestStreak = streaks.longestStreak }
-        if totalReadingDays != streaks.totalReadingDays { totalReadingDays = streaks.totalReadingDays }
-        let completed = db.completedKhatmasCount()
-        if completedKhatmasCount != completed { completedKhatmasCount = completed }
+        return TrackerStats(
+            totalAyahsRead: read,
+            khatmaPercent: percent,
+            streaks: (streaks.currentStreak, streaks.longestStreak, streaks.totalReadingDays),
+            completedKhatmasCount: db.completedKhatmasCount()
+        )
+    }
+
+    private func apply(_ stats: TrackerStats) {
+        if totalAyahsRead != stats.totalAyahsRead { totalAyahsRead = stats.totalAyahsRead }
+        if khatmaPercent != stats.khatmaPercent { khatmaPercent = stats.khatmaPercent }
+        if currentStreak != stats.streaks.currentStreak { currentStreak = stats.streaks.currentStreak }
+        if longestStreak != stats.streaks.longestStreak { longestStreak = stats.streaks.longestStreak }
+        if totalReadingDays != stats.streaks.totalReadingDays { totalReadingDays = stats.streaks.totalReadingDays }
+        if completedKhatmasCount != stats.completedKhatmasCount { completedKhatmasCount = stats.completedKhatmasCount }
     }
 
     func allSurahProgress(library: MushafLibrary) -> [SurahProgress] {

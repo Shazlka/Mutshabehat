@@ -62,6 +62,8 @@ struct AddReadingSessionView: View {
 
     /// Shown under the save button when a session recorded nothing (an empty range, or a failed write).
     @State private var saveError: String?
+    /// True while a session is being written; the write runs off the main thread, so the screen stays responsive.
+    @State private var isSaving = false
 
     private let quickDurations = [5, 10, 15, 20, 30, 45, 60]
 
@@ -381,7 +383,7 @@ struct AddReadingSessionView: View {
                     }
                     .bold()
                     .tint(.progressFill)
-                    .disabled(isRangeInvalid)
+                    .disabled(isRangeInvalid || isSaving)
                 }
             }
         }
@@ -445,50 +447,56 @@ struct AddReadingSessionView: View {
             return
         }
 
-        let recorded: Int
-        switch mode {
-        case .bySurah:
-            recorded = tracker.recordManualSession(
-                fromSurah: selectedSurahNumber,
-                fromAyah: 1,
-                toSurah: selectedSurahNumber,
-                toAyah: selectedSurahMaxAyahs,
-                sessionDate: sessionDate,
-                durationMinutes: durationMinutes,
-                fromMemory: isFromMemory,
-                library: library
-            )
-        case .byAyah:
-            recorded = tracker.recordManualSession(
-                fromSurah: fromSurahNumber,
-                fromAyah: fromAyahNumber,
-                toSurah: toSurahNumber,
-                toAyah: toAyahNumber,
-                sessionDate: sessionDate,
-                durationMinutes: durationMinutes,
-                fromMemory: isFromMemory,
-                library: library
-            )
-        case .byPage:
-            recorded = tracker.recordManualPageRangeSession(
-                fromPage: fromPage,
-                toPage: toPage,
-                sessionDate: sessionDate,
-                durationMinutes: durationMinutes,
-                fromMemory: isFromMemory,
-                library: library
-            )
-        }
+        guard !isSaving else { return }
+        isSaving = true
+        Task {
+            defer { isSaving = false }
+            let recorded: Int
+            switch mode {
+            case .bySurah:
+                recorded = await tracker.recordManualSession(
+                    fromSurah: selectedSurahNumber,
+                    fromAyah: 1,
+                    toSurah: selectedSurahNumber,
+                    toAyah: selectedSurahMaxAyahs,
+                    sessionDate: sessionDate,
+                    durationMinutes: durationMinutes,
+                    fromMemory: isFromMemory,
+                    library: library
+                )
+            case .byAyah:
+                recorded = await tracker.recordManualSession(
+                    fromSurah: fromSurahNumber,
+                    fromAyah: fromAyahNumber,
+                    toSurah: toSurahNumber,
+                    toAyah: toAyahNumber,
+                    sessionDate: sessionDate,
+                    durationMinutes: durationMinutes,
+                    fromMemory: isFromMemory,
+                    library: library
+                )
+            case .byPage:
+                recorded = await tracker.recordManualPageRangeSession(
+                    fromPage: fromPage,
+                    toPage: toPage,
+                    sessionDate: sessionDate,
+                    durationMinutes: durationMinutes,
+                    fromMemory: isFromMemory,
+                    library: library
+                )
+            }
 
-        // Nothing recorded (an empty range or a failed write) must not look like a saved session.
-        guard recorded > 0 else {
-            UINotificationFeedbackGenerator().notificationOccurred(.error)
-            saveError = "لم تُسجَّل أي آية. تحقق من النطاق ثم حاول مرة أخرى."
-            return
-        }
+            // Nothing recorded (an empty range or a failed write) must not look like a saved session.
+            guard recorded > 0 else {
+                UINotificationFeedbackGenerator().notificationOccurred(.error)
+                saveError = "لم تُسجَّل أي آية. تحقق من النطاق ثم حاول مرة أخرى."
+                return
+            }
 
-        UINotificationFeedbackGenerator().notificationOccurred(.success)
-        onSave()
-        dismiss()
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
+            onSave()
+            dismiss()
+        }
     }
 }
+

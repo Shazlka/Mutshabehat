@@ -1,5 +1,14 @@
 # Qiraat iOS app — changelog
 
+## 2026-12-11 -- khatma: adding progress no longer freezes the screen (iOS)
+
+- Cause: saving a reading session ran on the main thread: the write and six statistics queries each wait for the database lock, which a running sync or merge can hold for seconds, and the iCloud folder lookup (`resolveSyncFolder`, which can wait on the system) ran on the main thread right after every save. The earlier fix (2026-12-07) covered only opening the Statistics screen.
+- Fix: `ReadingTracker.recordManualSession` / `recordManualPageRangeSession` are now `async`: the write and the statistics are read in one background task (`readStats`), then published on the main actor. The Add session screen disables Save while writing. `pushReadingToICloud` resolves the iCloud folder on a background task. Same values, same screen. **DB migration:** none.
+- Files: `apps/ios/Sources/Reading/ReadingTracker.swift`, `AddReadingSessionView.swift`, `apps/ios/Sources/Sync/ICloudDatabaseSyncService.swift`, `apps/ios/Tests/ReadingTests.swift`.
+- Tests: new `testManualSessionDoesNotBlockMainActorWhileDatabaseLocked` (main actor stays free while another thread holds the lock; the session is stored and published after release). **Not yet built or run: this sandbox has no Xcode; the Mac build and test run is pending.**
+- Android checked, no change needed: `saveEdit` in `KhatmaStatsUi.kt` already runs the add-session write under `Dispatchers.IO`.
+- Not done: timing before/after on the phone; not installed. Written by Claude (no Codex/agy used).
+
 ## 2026-12-07 -- khatma: statistics load off the main thread (iOS)
 
 - Cause: the Statistics screen read the reading database on the main thread. Each query waits for the database lock, which a running sync or merge can hold for seconds, so the screen froze (10-15 s reported).

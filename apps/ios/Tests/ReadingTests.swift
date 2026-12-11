@@ -716,6 +716,33 @@ final class ReadingTests: XCTestCase {
         XCTAssertEqual(snapshot.weeklyDays.count, 7)
     }
 
+    /// Adding progress waited for the database lock on the main thread, so a running sync froze the screen. The write
+    /// and the statistics must run off the main thread: while another thread holds the lock the main actor stays
+    /// free, and the session is stored (and the numbers published) once the lock is released.
+    @MainActor
+    func testManualSessionDoesNotBlockMainActorWhileDatabaseLocked() async throws {
+        let tempURL = FileManager.default.temporaryDirectory.appendingPathComponent("test_add_lock_\(UUID().uuidString).sqlite")
+        let db = QuranReadingDatabase(url: tempURL)
+        let tracker = ReadingTracker(database: db)
+        let library = try MushafLibrary()
+
+        let release = Self.holdLock(of: db)
+        let started = Date()
+        let recordTask = Task {
+            await tracker.recordManualSession(fromSurah: 1, fromAyah: 1, toSurah: 1, toAyah: 7, sessionDate: Date(),
+                                              durationMinutes: 5, fromMemory: false, library: library)
+        }
+        try await Task.sleep(nanoseconds: 300_000_000)
+        // Reaching this line proves the main actor was not parked on the lock.
+        XCTAssertLessThan(Date().timeIntervalSince(started), 2.0)
+        XCTAssertEqual(tracker.totalAyahsRead, 0, "nothing is published before the write finishes")
+
+        release()
+        let recorded = await recordTask.value
+        XCTAssertEqual(recorded, 7)
+        XCTAssertEqual(tracker.totalAyahsRead, 7)
+    }
+
     /// Takes the database lock on a background thread (NSLock cannot be used from async code) and returns the release call.
     private static func holdLock(of db: QuranReadingDatabase) -> () -> Void {
         let acquired = DispatchSemaphore(value: 0)
@@ -731,14 +758,14 @@ final class ReadingTests: XCTestCase {
     }
 
     @MainActor
-    func testFullSurahManualSessionRecording() throws {
+    func testFullSurahManualSessionRecording() async throws {
         let tempURL = FileManager.default.temporaryDirectory.appendingPathComponent("test_full_surah_\(UUID().uuidString).sqlite")
         let db = QuranReadingDatabase(url: tempURL)
         let tracker = ReadingTracker(database: db)
         let library = try MushafLibrary()
 
         // Record full Surah Al-Fatiha (7 ayahs)
-        let count = tracker.recordManualSession(
+        let count = await tracker.recordManualSession(
             fromSurah: 1,
             fromAyah: 1,
             toSurah: 1,

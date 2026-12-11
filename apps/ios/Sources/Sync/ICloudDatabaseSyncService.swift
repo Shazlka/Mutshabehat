@@ -496,10 +496,12 @@ final class ICloudDatabaseSyncService: ReadingSyncing, @unchecked Sendable {
     @MainActor
     func pushReadingToICloud() {
         guard iCloudSyncEnabled else { return }
-        guard let folder = resolveSyncFolder() else { return }
 
         Task { @MainActor in
             do {
+                // Finding the iCloud folder can wait on the system, so it never runs on the main thread.
+                let folder = await Task.detached(priority: .utility) { [self] in resolveSyncFolder() }.value
+                guard let folder else { return }
                 try await self.syncReadingSnapshotsInBackground(in: folder)
             } catch {
                 self.lastStatusMessage = error.localizedDescription

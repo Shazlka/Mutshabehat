@@ -35,6 +35,11 @@ The repository-root `HANDOFF.md` describes the web application and production ba
 
 ---
 
+## 2026-12-11 — Khatma add-progress freeze fix (branch `fix/khatma-add-progress`, not built, not merged, not installed)
+
+- Saving a reading session now writes and reads statistics off the main thread; the iCloud folder lookup after a save also left the main thread. Open: build and run `ReadingTests` on the Mac, time it on the iPhone (back up first, install as update). Android already writes off-main.
+- Roll back: `git revert` the `fix/khatma-add-progress` commit. No database change.
+
 ## 2026-12-07 — Khatma statistics freeze fix (branch `fix/khatma-freeze`, not merged, not installed)
 
 - Statistics screen now loads off the main thread (`ReadingTracker.loadStatisticsSnapshot`). Open: time it on the iPhone with real data (back up first, install as update). Android already loads off-main.
