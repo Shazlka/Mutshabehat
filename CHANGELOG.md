@@ -6,6 +6,7 @@
 - Files: `apps/ios/Sources/Cloud/{CloudAccount,CloudProgress,FirebaseProgress}.swift`, `apps/ios/Tests/CloudSyncOffMainTests.swift`.
 - Tests: two new responsiveness tests failed before (main thread stalled 548 ms pulling, 1,173 ms merging, on a smaller seeded database) and pass after (< 80 ms); new test that applying refuses when the device changed. `MutshabehatTests`: 542 run; 9 tests fail only in `QiraatSyncStatusTests` / `QiraatFilterNameTests` (English text on an English simulator), and those classes fail the same way without this change.
 - Android: sync already runs on `Dispatchers.IO`/`Default`; no change.
+- Merged into `qiraat/base` (e79bf722) and installed on the iPhone Air as an update; row counts matched the backup.
 - Not done: Release build check, second-agent review, device timing. Written by Claude.
 
 ## 2026-12-07 -- khatma: statistics load off the main thread (iOS)

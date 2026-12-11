@@ -35,10 +35,11 @@ The repository-root `HANDOFF.md` describes the web application and production ba
 
 ---
 
-## 2026-12-11 — Khatma freeze, part 2: cloud sync off the main thread (branch `fix/khatma-sync-freeze`, not merged, not installed)
+## 2026-12-11 — Khatma freeze, part 2: cloud sync off the main thread (merged `e79bf722`, installed on the iPhone Air)
 
-- The 2026-12-07 fix was not enough: the sync started by the screen did its heavy work on the main thread. Fixed. Open: merge, install on the iPhone Air (back up first, include `CloudAccounts/`), confirm on device. The phone currently has a Debug build, which is slower than Release.
-- Roll back: `git revert` the commit. No database change.
+- The 2026-12-07 fix was not enough: the sync started by the screen did its heavy work on the main thread. Fixed, merged into `qiraat/base`, installed as an update (Debug build). All reading and memorization row counts matched the pre-install backup: `~/Projects/qiraat-backups/air-2026-12-11-pre-sync-fix/`.
+- Open: owner to confirm on device that the freeze is gone. `fix/khatma-add-progress` (92698108) is not merged; it conflicts only in the changelogs and this file.
+- Roll back: `git revert -m 1 e79bf722`. No database change.
 
 ## 2026-12-07 — Khatma statistics freeze fix (branch `fix/khatma-freeze`, not merged, not installed)
 
