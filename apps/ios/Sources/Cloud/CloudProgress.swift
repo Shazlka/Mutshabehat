@@ -322,7 +322,25 @@ fileprivate func captureReadOnlySnapshot(at fileURL: URL, dataset: ProgressDatas
     }
 }
 
+/// Runs CPU-heavy snapshot work away from the main actor: on a large database each hash, diff or merge takes
+/// hundreds of milliseconds, and a sync does several, which froze the screen that started it.
+func offMain<T: Sendable>(_ work: @escaping @Sendable () throws -> T) async throws -> T {
+    try await Task.detached(priority: .userInitiated, operation: work).value
+}
+
 extension QuranReadingDatabase {
+    /// Writes `snapshot` only if the database still equals `expected`, checking and writing under one lock so that
+    /// reading recorded in the meantime can never be overwritten. `stamp` is read before the lock is released.
+    nonisolated func applyCloudSnapshot(_ snapshot: ProgressSnapshot, expecting expected: ProgressSnapshot,
+                                        stamp: @Sendable () -> UInt64?) throws -> (ProgressSnapshot, UInt64?) {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let db else { throw CloudError.invalidData }
+        guard try ProgressDataset.khatma.capture(db) == expected else { throw CloudError.changed }
+        try ProgressDataset.khatma.applyChanges(from: expected, to: snapshot, in: db)
+        return (try ProgressDataset.khatma.capture(db), stamp())
+    }
+
     nonisolated func readOnlyCloudSnapshot() throws -> ProgressSnapshot {
         try captureReadOnlySnapshot(at: fileURL, dataset: .khatma)
     }
@@ -343,6 +361,16 @@ extension QuranReadingDatabase {
 }
 
 extension MemorizationDatabase {
+    nonisolated func applyCloudSnapshot(_ snapshot: ProgressSnapshot, expecting expected: ProgressSnapshot,
+                                        stamp: @Sendable () -> UInt64?) throws -> (ProgressSnapshot, UInt64?) {
+        lock.lock()
+        defer { lock.unlock() }
+        let db = try writableDatabaseLocked()
+        guard try ProgressDataset.memorization.capture(db) == expected else { throw CloudError.changed }
+        try ProgressDataset.memorization.applyChanges(from: expected, to: snapshot, in: db)
+        return (try ProgressDataset.memorization.capture(db), stamp())
+    }
+
     nonisolated func readOnlyCloudSnapshot() throws -> ProgressSnapshot {
         try captureReadOnlySnapshot(at: fileURL, dataset: .memorization)
     }
