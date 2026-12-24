@@ -34,7 +34,7 @@ struct WatchReaderView: View {
             .scrollTargetLayout()
         }
         .scrollPosition($scroll)
-        .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y } action: { _, y in offsetY = y }
+        .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y } action: { _, y in if !autoOn { offsetY = y } }
         .onScrollTargetVisibilityChange(idType: String.self, threshold: 0.5) { ids in
             if let first = ids.first, let p = parse(first) { settings.position = p }
         }

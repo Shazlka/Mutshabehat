@@ -170,7 +170,7 @@ targets:
         CFBundleDisplayName: المصحف
         CFBundleDevelopmentRegion: ar
         WKApplication: true
-        WKRunsIndependentlyOfCompanionApp: true
+        WKWatchOnly: true
         UIAppFonts:
           - KFGQPC Uthmanic Script HAFS Regular.otf
     settings:
