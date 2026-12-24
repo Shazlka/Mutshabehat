@@ -158,6 +158,10 @@ targets:
     type: application
     platform: watchOS
     deploymentTarget: "11.0"
+    configFiles:
+      Debug: Base.xcconfig
+      Release: Base.xcconfig
+      Perf: Base.xcconfig
     sources:
       - path: Watch/Sources
       - path: Watch/Resources/quran-watch.json
