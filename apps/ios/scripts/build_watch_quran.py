@@ -3,7 +3,7 @@
 
 Source: packages/quran-data/mushaf1441/fixtures/page-words (the same fixtures the iPhone app's
 mushaf.sqlite is built from), field textQpcHafs (the KFGQPC Hafs font text), end-of-ayah markers
-dropped (the watch draws its own number). Output: Watch/Resources/quran-watch.json
+dropped (the watch draws its own number). Output: the app bundle (generated at build time, not committed)
   {"surahs":[{"n":1,"name":"الفاتحة","page":1,"ayahs":["...",...]}]}
 Usage: python3 apps/ios/scripts/build_watch_quran.py <repo_root> <output.json>
 """

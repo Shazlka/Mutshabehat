@@ -21,6 +21,13 @@ struct WatchReaderView: View {
                         .font(.headline)
                         .foregroundStyle(.yellow)
                         .padding(.top, 12)
+                    if surah.n != 1 && surah.n != 9, let basmala = quran.basmala {
+                        Text(basmala)
+                            .font(.custom("KFGQPCUthmanicScriptHAFS", size: settings.fontSize))
+                            .multilineTextAlignment(.center)
+                            .environment(\.layoutDirection, .rightToLeft)
+                            .frame(maxWidth: .infinity)
+                    }
                     ForEach(quran.ayahs(of: surah.n)) { ayah in
                         Text(ayah.text + " ﴿\(arabicDigits(ayah.number))﴾")
                             .font(.custom("KFGQPCUthmanicScriptHAFS", size: settings.fontSize))
@@ -35,7 +42,7 @@ struct WatchReaderView: View {
         }
         .scrollPosition($scroll)
         .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y } action: { _, y in if !autoOn { offsetY = y } }
-        .onScrollTargetVisibilityChange(idType: String.self, threshold: 0.5) { ids in
+        .onScrollTargetVisibilityChange(idType: String.self, threshold: 0.01) { ids in
             if let first = ids.first, let p = parse(first) { settings.position = p }
         }
         .foregroundStyle(dimmed ? Color.white.opacity(0.7) : Color.white)
@@ -52,6 +59,7 @@ struct WatchReaderView: View {
         .task(id: autoOn) { await runAutoScroll() }
         .onAppear { scroll.scrollTo(id: quran.valid(settings.position).key, anchor: .top) }
         .sheet(isPresented: $showMenu) { WatchMenuView(quran: quran, settings: settings) { p in
+            autoOn = false
             settings.position = p
             scroll.scrollTo(id: p.key, anchor: .top)
             showMenu = false
@@ -66,7 +74,8 @@ struct WatchReaderView: View {
             let now = ContinuousClock.now
             let dt = last.duration(to: now)
             last = now
-            let seconds = Double(dt.components.seconds) + Double(dt.components.attoseconds) / 1e18
+            // Time while the app was suspended must not make the text jump: advance by at most half a second.
+            let seconds = min(Double(dt.components.seconds) + Double(dt.components.attoseconds) / 1e18, 0.5)
             offsetY += settings.autoSpeed * seconds
             scroll.scrollTo(y: offsetY)
         }

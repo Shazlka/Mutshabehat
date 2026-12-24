@@ -34,6 +34,9 @@ struct QuranText: Sendable {
         return QuranText(surahs: file.surahs)
     }
 
+    /// The opening basmala (the first ayah of al-Fatihah), shown before every surah except 1 and 9. It is not an ayah of those surahs.
+    var basmala: String? { surahs.first?.ayahs.first }
+
     private struct File: Decodable { let surahs: [WatchSurah] }
 
     func ayahs(of surah: Int) -> [WatchAyah] {
