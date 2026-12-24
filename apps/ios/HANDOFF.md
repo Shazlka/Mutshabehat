@@ -35,6 +35,8 @@ The repository-root `HANDOFF.md` describes the web application and production ba
 
 ---
 
+## 2026-12-24 — Watch Mushaf (Quran only) started: see CHANGELOG.md. New target `MushafWatch` (apps/ios/Watch), not yet compiled; needs a Mac build. Roll back: revert the commit.
+
 ## 2026-12-11 — Khatma freeze, part 2: cloud sync off the main thread (merged `e79bf722`, installed on the iPhone Air)
 
 - The 2026-12-07 fix was not enough: the sync started by the screen did its heavy work on the main thread. Fixed, merged into `qiraat/base`, installed as an update (Debug build). All reading and memorization row counts matched the pre-install backup: `~/Projects/qiraat-backups/air-2026-12-11-pre-sync-fix/`.

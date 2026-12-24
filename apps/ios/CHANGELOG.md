@@ -1,5 +1,14 @@
 # Qiraat iOS app — changelog
 
+## 2026-12-24 -- watch: Quran-only Apple Watch reader (new target `MushafWatch`, NOT built yet)
+
+- Request (Amr): read the Mushaf on a watch with a scroller, to read while praying. Quran only, no Qiraat. Plan: `/mnt/project-files/plans/2026-12-24-watch-mushaf-prayer-scroll.md`.
+- Added a separate watchOS target; no existing iPhone code changed and the iPhone app does not embed it yet. Continuous vertical text (Hafs, KFGQPC font), Digital Crown scroll, tap = hands-free auto-scroll (Crown changes speed), long-press = surah list and text size, last position saved on the watch, no network/login/analytics.
+- Data: `scripts/build_watch_quran.py` builds `Watch/Resources/quran-watch.json` (1.35 MB) from the same page-word fixtures the iPhone database uses (`textQpcHafs`, end markers dropped). Source resource: QUL/Quran.com QPC Hafs words as already bundled; version to confirm against `docs/reference/QUL.md`. **DB migration:** none.
+- Files: `apps/ios/Watch/**`, `apps/ios/scripts/build_watch_quran.py`, `apps/ios/scripts/test_build_watch_quran.py`, `apps/ios/project.yml`.
+- Tests: `python3 scripts/test_build_watch_quran.py` passes (114 surahs, 6,236 ayahs, per-surah ayah counts match the Quran). The Swift code and project.yml change are NOT compiled or run (no Xcode in the cloud sandbox). Open: build on the Mac (`xcodegen generate`, scheme MushafWatch, watch simulator), app icon, screen-stay-on behaviour, device battery check, store checklist, second reviewer. Written by Claude (Sonnet).
+- Roll back: `git revert` the commit. No data impact.
+
 ## 2026-12-11 -- khatma: cloud sync work moved off the main thread (iOS)
 
 - Report: the khatma window still froze after the 2026-12-07 fix.
