@@ -41,6 +41,8 @@ targets:
     dependencies:
       - package: MushafCore
       - package: ReviewEditor
+      - target: MushafWatch
+        embed: true
     postBuildScripts:
       - name: Remove private group notes (Release)
         basedOnDependencyAnalysis: false
@@ -174,7 +176,7 @@ targets:
         CFBundleDisplayName: المصحف
         CFBundleDevelopmentRegion: ar
         WKApplication: true
-        WKWatchOnly: true
+        WKCompanionAppBundleIdentifier: com.shazlka.qiraat
         UIAppFonts:
           - KFGQPC Uthmanic Script HAFS Regular.otf
     settings:
