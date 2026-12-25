@@ -1,5 +1,11 @@
 # Qiraat iOS app — changelog
 
+## 2026-12-25 — Recitation practice from المزيد → التسميع
+
+- Choose an ayah on the current page, recite in one or more parts, edit recognition errors and retry. Word alignment flags possible omissions, insertions and substitutions and displays the original Hafs text from the bundled Mushaf. It does not assess vowels, tajwid or alternate readings.
+- The iPhone footer and iPad rail both open the practice sheet. Microphone and Speech access are requested on demand. The app prefers on-device Arabic recognition, ends capture on dismissal or backgrounding and keeps the transcript in memory. The system speech service may process audio online. Qiraat stores no recording and writes no practice results to progress or sync.
+- `DEVELOPER_DIR=/Library/Developer/CommandLineTools swift test --package-path apps/ios/MushafCore --filter RecitationTests` passed all 3 tests, including verses 1:2 and 2:21 from the generated database. Swift 6 type checking passed for app sources against the iOS simulator SDK. `xcodegen generate --quiet` and `plutil -lint apps/ios/Sources/Info.plist` passed. The pending Xcode license blocked the simulator build (exit 69). Live microphone testing is pending.
+
 ## 2026-12-25 -- docs: HANDOFF now records PR 38 as merged (`15ca6c3a`)
 
 - `apps/ios/HANDOFF.md` said PR 38 was not merged. Docs only; no code change.

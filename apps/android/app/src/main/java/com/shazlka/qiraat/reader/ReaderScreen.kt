@@ -120,6 +120,7 @@ private fun ReadyReader(model: ReaderViewModel, initialPage: Int) {
     var pageSheet by rememberSaveable { mutableStateOf<Int?>(null) }
     var toast by remember { mutableStateOf<MemorizationToastState?>(null) }
     val context = LocalContext.current
+    var recitationPage by rememberSaveable { mutableStateOf<Int?>(null) }
     var showPicker by remember { mutableStateOf(false) }
     var showPreferences by remember { mutableStateOf(false) }
     var showLegend by remember { mutableStateOf(false) }
@@ -435,6 +436,10 @@ private fun ReadyReader(model: ReaderViewModel, initialPage: Int) {
                                 exit = fadeOut(tween(popoverDuration)) + scaleOut(tween(popoverDuration), targetScale = 0.9f),
                             ) {
                                 MoreGlassMenu(
+                                    onOpenRecitation = {
+                                        openFooterMenu = null
+                                        recitationPage = pagerState.currentPage + 1
+                                    },
                                     onOpenMutshabehat = { openFooterMenu = null; tab = AppTab.MUTSHABEHAT },
                                     onOpenMemorization = { openFooterMenu = null; tab = AppTab.MEMORIZATION },
                                     onOpenMutoon = { openFooterMenu = null; qiraatHubTab = 2; showQiraatHub = true },
@@ -633,6 +638,9 @@ private fun ReadyReader(model: ReaderViewModel, initialPage: Int) {
             RangeUpdateSheet(from, to, model, { toast = it }) { rangeStart = null; rangeEnd = null }
         }
         pageSheet?.let { page -> PageUpdateSheet(page, model, { toast = it }) { pageSheet = null } }
+        recitationPage?.let { number ->
+            RecitationSheet(model, number) { recitationPage = null }
+        }
         if (showPicker) QiraatFilterGrid(model) { showPicker = false }
         if (showPreferences) QiraatPreferencesDialog(model) { showPreferences = false }
         if (showLegend) QiraatLegendDialog(model) { showLegend = false }

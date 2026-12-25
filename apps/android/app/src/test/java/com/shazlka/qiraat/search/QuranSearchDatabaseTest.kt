@@ -3,6 +3,8 @@ package com.shazlka.qiraat.search
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.shazlka.qiraat.core.MushafDatabase
+import com.shazlka.qiraat.core.AyahKey
+import com.shazlka.qiraat.core.compareRecitation
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
@@ -23,6 +25,14 @@ class QuranSearchDatabaseTest {
         database = MushafDatabase.open(file)
     }
     @After fun close() { database.close(); file.delete() }
+
+    @Test fun comparesDictationWithBundledMushaf() {
+        val verse = requireNotNull(database.ayahText(AyahKey(1, 2)))
+        assertTrue(compareRecitation(verse, "الحمد لله رب العالمين")?.isEmpty() == true)
+        val beginning = requireNotNull(database.ayahText(AyahKey(2, 21)))
+        val rest = beginning.substringAfter(" ")
+        assertTrue(compareRecitation(beginning, "يا أيها $rest")?.isEmpty() == true)
+    }
 
     @Test fun smartAndPhraseSearchRealQuranIndex() {
         assertTrue(database.searchAyaat("الصلاة").isNotEmpty())

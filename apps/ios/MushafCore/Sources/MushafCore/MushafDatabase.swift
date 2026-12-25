@@ -78,6 +78,12 @@ public final class MushafDatabase {
         Dictionary(uniqueKeysWithValues: try rows("SELECT juz, MIN(number) FROM pages GROUP BY juz") { s in (s.int(0), s.int(1)) })
     }
 
+    /// The entire verse, including words on adjacent pages, in Mushaf order.
+    public func ayahText(_ ayah: AyahKey) throws -> String? {
+        try rows("SELECT ayah_text FROM quran_ayah_search WHERE surah = ? AND ayah = ?",
+                 bind: [ayah.surah, ayah.ayah]) { $0.text(0) }.first
+    }
+
     /// The page that contains the first word of an ayah (used by "go to ayah" and group links).
     public func page(of ayah: AyahKey) throws -> Int? {
         try rows("SELECT MIN(page) FROM words WHERE surah = ? AND ayah = ?", bind: [ayah.surah, ayah.ayah]) { s in

@@ -32,6 +32,7 @@ struct ReaderView: View {
     }()
     @State private var chromeVisible = LaunchHooks.has("-show-chrome")
     @State private var showingIndex = false
+    @State private var showingRecitation = false
     @State private var showingSearch = false
     @State private var showingSettings = false
     @State private var showingBookmarks = LaunchHooks.has("-open-bookmarks")
@@ -142,6 +143,7 @@ struct ReaderView: View {
                     openBookmarks: { showingBookmarks = true },
                     openMutshabehat: { PerfSignpost.event("tap.mutshabehat"); showingMutshabehat = true },
                     openMemorization: { PerfSignpost.event("tap.memorization"); showingMemorization = true },
+                    openRecitation: { showingRecitation = true },
                     openMutoon: { PerfSignpost.event("tap.mutoon"); showingMutoon = true },
                     openSettings: { PerfSignpost.event("tap.settings"); showingSettings = true },
                     qiraat: qiraat,
@@ -365,6 +367,9 @@ struct ReaderView: View {
                     Text("\(surahName) - آية \(target.ayah.ayah) (صفحة \(target.page.number))")
                 }
             }
+        }
+        .sheet(isPresented: $showingRecitation) {
+            RecitationSheet(library: library, page: page)
         }
         .sheet(isPresented: $showingSearch) {
             AyahSearchView(library: library) { result in
@@ -722,6 +727,7 @@ struct ReaderView: View {
             openBookmarks: { showingBookmarks = true },
             openMutshabehat: { PerfSignpost.event("tap.mutshabehat"); showingMutshabehat = true },
             openMemorization: { PerfSignpost.event("tap.memorization"); showingMemorization = true },
+            openRecitation: { showingRecitation = true },
             openMutoon: { PerfSignpost.event("tap.mutoon"); showingMutoon = true },
             openSettings: { PerfSignpost.event("tap.settings"); showingSettings = true },
             qiraat: qiraat,
