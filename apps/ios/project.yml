@@ -115,6 +115,8 @@ targets:
       path: Sources/Info.plist
       properties:
         CFBundleDisplayName: Qiraat
+        NSMicrophoneUsageDescription: يستخدم التسميع الميكروفون لسماع الآية التي تختارها أثناء المحاولة.
+        NSSpeechRecognitionUsageDescription: يحوّل التسميع صوتك إلى كلمات لمقارنتها بالمصحف. قد ترسل خدمة Apple الصوت إلى خوادمها.
         CFBundleVersion: "3"
         CFBundleURLTypes:
           - CFBundleURLSchemes: [com.shazlka.qiraat]

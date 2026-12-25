@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-25 — Recitation practice from المزيد → التسميع
+
+- Choose an ayah on the current page, recite in one or more parts, edit recognition errors and retry. Word alignment flags possible omissions, insertions and substitutions and displays the original Hafs text from the bundled Mushaf. It does not assess vowels, tajwid or alternate readings.
+- The system speech activity handles microphone access and Arabic recognition. The app requests offline processing and handles cancellation and unavailable services. The transcript stays in memory in the practice sheet. The system speech service may process audio online. Qiraat stores no recording and writes no practice results to progress or sync.
+- `./gradlew testDebugUnitTest assembleDebug` passed all 332 tests with generated assets. On an API 35 emulator, Arabic speech launched but the service was unavailable. Cancellation offered manual input. A temporary speech activity supplied two test transcripts to verify an omitted word, successful retry and clearing on verse change. Live microphone testing is pending.
+
 ## 2026-12-25 -- cloud sync: an interrupted upload no longer blocks sync for good (Android)
 
 - Found in a review of Firebase and sync requested by the owner.
