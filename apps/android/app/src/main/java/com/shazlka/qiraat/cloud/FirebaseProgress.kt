@@ -17,6 +17,7 @@ internal class FirebaseProgress(
         private const val CHUNK_SIZE = 512 * 1024
         private const val MAX_CHUNKS = 32
         private const val COMPACTION_THRESHOLD = 20
+        private const val DELETE_BATCH = 50
         private const val ROOT = "projects/qiraat-mobile-sync/databases/(default)/documents"
         private const val API = "https://firestore.googleapis.com/v1"
         private const val CONNECTION_ERROR = "تعذر الاتصال بالمزامنة. تقدّمك محفوظ على الجهاز."
@@ -480,9 +481,12 @@ internal class FirebaseProgress(
             }
         }
         if (deleteNames.isEmpty()) return
-        val writes = JSONArray()
-        for (name in deleteNames.take(50)) writes.put(JSONObject().put("delete", name))
-        runCatching { send("POST", "$API/$ROOT:commit", JSONObject().put("writes", writes).toString()) }
+        // Every old chunk and delta goes, in batches of 50 (a full checkpoint plus its deltas can exceed one batch).
+        for (batch in deleteNames.chunked(DELETE_BATCH)) {
+            val writes = JSONArray()
+            for (name in batch) writes.put(JSONObject().put("delete", name))
+            runCatching { send("POST", "$API/$ROOT:commit", JSONObject().put("writes", writes).toString()) }
+        }
     }
 
     private suspend fun getPayload(path: String): ByteArray {

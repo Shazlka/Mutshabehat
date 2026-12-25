@@ -123,6 +123,26 @@ class FirebaseProgressTest {
     }
 
     @Test
+    fun checkpointRemovesEveryOldChunkAndDeltaEvenWhenMoreThanOneBatch() = runBlocking {
+        val storage = MemoryFirestore()
+        val client = FirebaseProgress("owner-uid", token = { "synthetic-token" }, transport = storage)
+        val dataset = ProgressDataset.KHATMA
+        val oldUpload = "a".repeat(32)
+        val base = "users/owner-uid/progress/khatma"
+        val prefix = "projects/qiraat-mobile-sync/databases/(default)/documents/$base"
+        // Old state: a 32-chunk checkpoint at revision 1 plus deltas 2..20 (32 + 19 = 51 documents, over one batch of 50).
+        repeat(32) { storage.documents["$prefix/uploads/$oldUpload/chunks/${it.toString().padStart(2, '0')}"] = JSONObject() }
+        for (rev in 2..20) storage.documents["$prefix/deltas/$rev"] = JSONObject()
+        val old = FirebaseProgress.Manifest(2, 20, 1, oldUpload, 32, 32 * 512 * 1024, "b".repeat(64), 19, null)
+
+        val snapshot = ProgressDeltaCodec.emptySnapshot(dataset)
+        client.writeDelta(dataset, snapshot, null, old, 20, allowV2 = true)
+
+        assertEquals(0, storage.documents.keys.count { it.contains("/deltas/") })
+        assertEquals(0, storage.documents.keys.count { it.contains(oldUpload) })
+    }
+
+    @Test
     fun threeWayMergesConvergeForMemorizationAndKhatma() {
         val emptyMem = ProgressDeltaCodec.emptySnapshot(ProgressDataset.MEMORIZATION)
         val localMem = emptyMem.toMutableMap().apply {

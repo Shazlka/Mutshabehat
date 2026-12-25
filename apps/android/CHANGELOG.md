@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-25 -- cloud sync: old Firebase chunks and deltas were not all deleted after a checkpoint (Android)
+
+- Found in the Firebase/sync review: after a full checkpoint the cleanup deleted at most the first 50 old documents. A 32-chunk checkpoint plus its deltas can be 52+, so a few were left in Firestore for ever.
+- Fix: the cleanup deletes in batches of 50 until none is left. Nothing in the user's data changes; only old cloud documents are removed.
+- Files: `apps/android/.../cloud/FirebaseProgress.kt, FirebaseProgressTest.kt`, test `checkpointRemovesEveryOldChunkAndDeltaEvenWhenMoreThanOneBatch` (Android). Written but NOT run: this review sandbox has no Android SDK or Xcode.
+- Review result: Firebase rules and client writes agree (manifest, delta and chunk shapes); no keys or Firebase config files are committed. Live Firebase project health could not be checked from here.
+
 ## 2026-12-06 -- QUL core Quran reference (docs only)
 
 - Shared reference and verifier added in the repository root (`docs/reference/QUL.md`, `scripts/qul/`). Nothing in the Android app changed; the verifier reads the shared word fixtures that the mobile apps are built from. Licence of QUL data is not yet confirmed: ship none of it in a build.

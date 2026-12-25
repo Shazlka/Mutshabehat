@@ -1,5 +1,12 @@
 # Qiraat iOS app — changelog
 
+## 2026-12-25 -- cloud sync: old Firebase chunks and deltas were not all deleted after a checkpoint (iOS)
+
+- Found in the Firebase/sync review: after a full checkpoint the cleanup deleted at most the first 50 old documents. A 32-chunk checkpoint plus its deltas can be 52+, so a few were left in Firestore for ever.
+- Fix: the cleanup deletes in batches of 50 until none is left. Nothing in the user's data changes; only old cloud documents are removed.
+- Files: `apps/ios/Sources/Cloud/FirebaseProgress.swift`, test `checkpointRemovesEveryOldChunkAndDeltaEvenWhenMoreThanOneBatch` (Android). Written but NOT run: this review sandbox has no Android SDK or Xcode.
+- Review result: Firebase rules and client writes agree (manifest, delta and chunk shapes); no keys or Firebase config files are committed. Live Firebase project health could not be checked from here.
+
 ## 2026-12-11 -- khatma: cloud sync work moved off the main thread (iOS)
 
 - Report: the khatma window still froze after the 2026-12-07 fix.

@@ -653,10 +653,13 @@ struct FirebaseProgress {
             }
         }
         guard !deleteNames.isEmpty else { return }
-        let writes = deleteNames.prefix(50).map { ["delete": $0] }
-        guard let body = try? JSONSerialization.data(withJSONObject: ["writes": writes]) else { return }
+        // Every old chunk and delta goes, in batches of 50 (a full checkpoint plus its deltas can exceed one batch).
         let commitURL = Self.apiBase.appending(path: "\(Self.rootPath):commit")
-        _ = try? await send(commitURL, "POST", body)
+        for start in stride(from: 0, to: deleteNames.count, by: 50) {
+            let writes = deleteNames[start..<min(start + 50, deleteNames.count)].map { ["delete": $0] }
+            guard let body = try? JSONSerialization.data(withJSONObject: ["writes": writes]) else { return }
+            _ = try? await send(commitURL, "POST", body)
+        }
     }
 
     private func chunkURL(_ url: URL, _ upload: String, _ index: Int) -> URL {
