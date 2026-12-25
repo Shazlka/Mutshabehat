@@ -1,5 +1,9 @@
 # Qiraat iOS app — changelog
 
+## 2026-12-25 -- docs: HANDOFF now records PR 38 as merged (`15ca6c3a`)
+
+- `apps/ios/HANDOFF.md` said PR 38 was not merged. Docs only; no code change.
+
 ## 2026-12-25 -- cloud sync: an interrupted upload no longer blocks sync for good (iOS)
 
 - Found in a review of Firebase and sync requested by the owner.
