@@ -264,7 +264,11 @@ internal class FirebaseProgress(
                 val next = revision + 1
                 val baseHash = ProgressDeltaCodec.fingerprint(dataset, baseForDelta)
                 val targetHash = ProgressDeltaCodec.fingerprint(dataset, snapshot)
-                stageDeltaDocument(path, next, baseHash, targetHash, compressedDelta)
+                if (!stageDeltaDocument(dataset, path, next, baseHash, targetHash, compressedDelta)) {
+                    val saved = writeV2Checkpoint(dataset, path, snapshot, existingManifest, revision)
+                    deleteDocuments(listOf("$ROOT/${deltaPath(path, next)}"))
+                    return saved
+                }
 
                 val baseRev = existingManifest?.baseRevision ?: 0
                 val draftManifest = Manifest(
@@ -356,13 +360,20 @@ internal class FirebaseProgress(
         return next
     }
 
+    /**
+     * Stores the delta for [revision]. Returns false when an upload that was cut off before its commit left a
+     * different delta there: the rules never let it be overwritten, so only a checkpoint, which does not use that
+     * document, can publish this revision. Deleting it first would be unsafe, as another device may be about to
+     * commit it; the checkpoint's own commit fails instead if that happens.
+     */
     private suspend fun stageDeltaDocument(
+        dataset: ProgressDataset,
         path: String,
         revision: Int,
         baseHash: String,
         targetHash: String,
         payload: ByteArray,
-    ) {
+    ): Boolean {
         val docPath = deltaPath(path, revision)
         val encoded = Base64.encodeToString(payload, Base64.NO_WRAP)
         val fields = JSONObject()
@@ -383,12 +394,15 @@ internal class FirebaseProgress(
                 val sameTarget = sf.optJSONObject("targetHash")?.optString("stringValue") == targetHash
                 val sameBytes = Base64.decode(sf.getJSONObject("payload").getString("bytesValue"), Base64.DEFAULT)
                     .contentEquals(payload)
-                if (sameBase && sameTarget && sameBytes) return
-                throw Changed()
+                if (sameBase && sameTarget && sameBytes) return true
+                val published = get(path)?.let { Manifest.decode(it, dataset).revision } ?: 0
+                if (published != revision - 1) throw Changed()
+                return false
             }
             if (failure is PermissionDenied) throw RulesFallback()
             throw failure
         }
+        return true
     }
 
     private suspend fun stageChunks(
@@ -480,9 +494,13 @@ internal class FirebaseProgress(
                 deleteNames.add("$ROOT/${deltaPath(path, rev)}")
             }
         }
-        if (deleteNames.isEmpty()) return
+        deleteDocuments(deleteNames)
+    }
+
+    /** Best effort: a document that stays behind only takes space. */
+    private suspend fun deleteDocuments(names: List<String>) {
         // Every old chunk and delta goes, in batches of 50 (a full checkpoint plus its deltas can exceed one batch).
-        for (batch in deleteNames.chunked(DELETE_BATCH)) {
+        for (batch in names.chunked(DELETE_BATCH)) {
             val writes = JSONArray()
             for (name in batch) writes.put(JSONObject().put("delete", name))
             runCatching { send("POST", "$API/$ROOT:commit", JSONObject().put("writes", writes).toString()) }

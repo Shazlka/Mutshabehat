@@ -311,6 +311,62 @@ final class CloudProgressTests: XCTestCase {
     }
 
     @MainActor
+    func testFirebaseUploadCutOffBeforeItsCommitDoesNotBlockLaterUploads() async throws {
+        let server = MemoryFirestore()
+        let client = try FirebaseProgress(uid: "user-123", send: server.handle)
+        func read(_ ayahs: Int) -> ProgressSnapshot {
+            var value = ProgressDataset.khatma.emptySnapshot()
+            value["khatmas"] = [["k-1", "1", "2026-12-01T00:00:00Z", nil, "active", "0.0"]]
+            value["khatma_read_ayahs"] = (1...ayahs).map { ["k-1", "1", String($0), "1", "2026-12-02T00:00:00Z"] }
+            return value
+        }
+        let first = try await client.write(.khatma, snapshot: read(1), revision: 0)
+
+        // The delta for revision 2 is stored, then the connection drops before the manifest is committed.
+        server.failManifestCommits = true
+        do {
+            _ = try await client.write(.khatma, snapshot: read(2), previousSnapshot: read(1),
+                                       cachedEnvelope: first.envelope, revision: 1)
+            XCTFail("the interrupted upload must fail")
+        } catch {}
+        server.failManifestCommits = false
+        XCTAssertTrue(server.docs.keys.contains { $0.hasSuffix("/deltas/2") })
+
+        // The person keeps reading, so the next upload differs from the one left behind.
+        let second = try await client.write(.khatma, snapshot: read(3), previousSnapshot: read(1),
+                                            cachedEnvelope: first.envelope, revision: 1)
+        XCTAssertEqual(second.revision, 2)
+        let fresh = try await client.read(.khatma, known: 0)
+        XCTAssertEqual(fresh.snapshot, read(3))
+        XCTAssertFalse(server.docs.keys.contains { $0.hasSuffix("/deltas/2") })
+
+        // And syncing carries on with small deltas afterwards.
+        let third = try await client.write(.khatma, snapshot: read(4), previousSnapshot: read(3),
+                                           cachedEnvelope: second.envelope, revision: 2)
+        XCTAssertEqual(third.revision, 3)
+        let followed = try await client.read(.khatma, known: 2, knownSnapshot: read(3))
+        XCTAssertEqual(followed.snapshot, read(4))
+    }
+
+    @MainActor
+    func testFirebaseCheckpointRemovesOldChunksAndDeltasBeyondOneBatch() async throws {
+        let server = MemoryFirestore()
+        let client = try FirebaseProgress(uid: "user-123", send: server.handle)
+        let base = "/users/user-123/progress/khatma"
+        let upload = String(repeating: "a", count: 32)
+        // A 32-chunk checkpoint at revision 1 plus deltas 2...20 is 51 documents, over one batch of 50.
+        for index in 0..<32 { server.docs["\(base)/uploads/\(upload)/chunks/\(String(format: "%02d", index))"] = [:] }
+        for revision in 2...20 { server.docs["\(base)/deltas/\(revision)"] = [:] }
+        let old = FirebaseProgressManifest(
+            schemaVersion: 2, dataset: "khatma", revision: 20, baseRevision: 1, uploadId: upload, chunkCount: 32,
+            byteCount: 32 * FirebaseProgressManifest.chunkSize, sha256: String(repeating: "b", count: 64), deltaCount: 19
+        )
+        _ = try await client.write(.khatma, snapshot: ProgressDataset.khatma.emptySnapshot(),
+                                   cachedEnvelope: FirebaseManifestEnvelope(manifest: old, updateTime: nil), revision: 20)
+        XCTAssertFalse(server.docs.keys.contains { $0.contains("/deltas/") || $0.contains(upload) })
+    }
+
+    @MainActor
     func testFirebaseFallsBackToV1WhenV2RulesReturnPermissionDenied() async throws {
         var docs: [String: [String: Any]] = [:]
         var counter = 0
@@ -367,5 +423,66 @@ final class CloudProgressTests: XCTestCase {
             snap,
             expected: ProgressDataset.canonicalFingerprint(snap, sortedKeys: true, escapeSlash: true)
         ))
+    }
+}
+
+/// A minimal in-memory Firestore that honours create-only writes and `updateTime` preconditions.
+@MainActor
+private final class MemoryFirestore {
+    var docs: [String: [String: Any]] = [:]
+    /// Simulates losing the connection after the delta is stored and before the manifest is committed.
+    var failManifestCommits = false
+    private var counter = 0
+    private let root = "projects/qiraat-mobile-sync/databases/(default)/documents"
+
+    func handle(_ url: URL, _ method: String, _ body: Data?) async throws -> (Int, Data) {
+        let path = url.absoluteString.replacingOccurrences(of: "https://firestore.googleapis.com/v1/\(root)", with: "")
+            .split(separator: "?").first.map(String.init) ?? ""
+        if method == "GET" {
+            guard let stored = docs[path] else { return try reply(404, ["error": ["status": "NOT_FOUND"]]) }
+            return try reply(200, stored)
+        }
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: body ?? Data()) as? [String: Any])
+        if method == "PATCH" {
+            if (url.query ?? "").contains("currentDocument.exists=false"), docs[path] != nil {
+                return try reply(409, ["error": ["status": "ALREADY_EXISTS"]])
+            }
+            docs[path] = object.merging(["updateTime": nextTime()]) { $1 }
+            return try reply(200, object)
+        }
+        let writes = object["writes"] as? [[String: Any]] ?? []
+        if failManifestCommits, writes.contains(where: { $0["updateMask"] != nil }) { throw URLError(.networkConnectionLost) }
+        var results: [[String: Any]] = []
+        for write in writes {
+            if let name = write["delete"] as? String {
+                docs[name.replacingOccurrences(of: root, with: "")] = nil
+                results.append([:])
+                continue
+            }
+            let update = try XCTUnwrap(write["update"] as? [String: Any])
+            let name = try XCTUnwrap(update["name"] as? String).replacingOccurrences(of: root, with: "")
+            let condition = write["currentDocument"] as? [String: Any]
+            if condition?["exists"] as? Bool == false, docs[name] != nil {
+                return try reply(409, ["error": ["status": "ALREADY_EXISTS"]])
+            }
+            if let expected = condition?["updateTime"] as? String, docs[name]?["updateTime"] as? String != expected {
+                return try reply(400, ["error": ["status": "FAILED_PRECONDITION"]])
+            }
+            let time = nextTime()
+            let kept = write["updateMask"] == nil ? [:] : docs[name]?["fields"] as? [String: Any] ?? [:]
+            let fields = kept.merging(update["fields"] as? [String: Any] ?? [:]) { $1 }
+            docs[name] = ["fields": fields, "updateTime": time]
+            results.append(["updateTime": time])
+        }
+        return try reply(200, ["writeResults": results])
+    }
+
+    private func nextTime() -> String {
+        counter += 1
+        return "t-\(counter)"
+    }
+
+    private func reply(_ status: Int, _ value: [String: Any]) throws -> (Int, Data) {
+        (status, try JSONSerialization.data(withJSONObject: value))
     }
 }
