@@ -35,11 +35,11 @@ The repository-root `HANDOFF.md` describes the web application and production ba
 
 ---
 
-## 2026-12-25 — Interrupted uploads no longer block sync (PR 38, not merged, not installed)
+## 2026-12-25 — Interrupted uploads no longer block sync (PR 38, merged `15ca6c3a`, not installed)
 
 - An upload cut off between its two steps could stop all later uploads on every device. Fixed on iOS and Android, with two smaller sync fixes; see `apps/ios/CHANGELOG.md`.
-- Tested on the Mac (see the changelog). Open: 19 language-dependent iOS tests that already fail on `qiraat/base`; then install as an update (back up first). Phones on the old build can still get stuck until they are updated.
-- Roll back: revert the PR 38 commits. No database or Firestore rules change.
+- Tested on the Mac (see the changelog). Open: 19 language-dependent iOS tests that already fail on `qiraat/base`; then install as an update (back up first). PR 38 is merged into `qiraat/base`; the watch app (PR 37) is still open and not merged. Phones on the old build can still get stuck until they are updated.
+- Roll back: `git revert -m 1 15ca6c3a`. No database or Firestore rules change.
 
 ## 2026-12-11 — Khatma freeze, part 2: cloud sync off the main thread (merged `e79bf722`, installed on the iPhone Air)
 
