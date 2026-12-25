@@ -385,7 +385,8 @@ final class CloudAccount {
               importGuest: Bool = false) async {
         observedLibrary = library
         let isExplicit = resolution != nil || dataset != nil || importGuest
-        if let existing = activeSyncTask {
+        // Checked again after each wait: several callers can be waiting for the same pass, and only one may go next.
+        while let existing = activeSyncTask {
             guard isExplicit else { return }
             await existing.value
         }
@@ -436,7 +437,8 @@ final class CloudAccount {
                         }
                     }
                     if changed { anyChanged = true }
-                    pendingDatasets.remove(item)
+                    // A newer change scheduled during this pass is not in it; keep it pending so leaving the app uploads it.
+                    if scheduledSyncTasks[item] == nil { pendingDatasets.remove(item) }
                     lastSync = Date()
                 } catch is CancellationError {
                     return

@@ -123,6 +123,87 @@ class FirebaseProgressTest {
     }
 
     @Test
+    fun checkpointRemovesEveryOldChunkAndDeltaEvenWhenMoreThanOneBatch() = runBlocking {
+        val storage = MemoryFirestore()
+        val client = FirebaseProgress("owner-uid", token = { "synthetic-token" }, transport = storage)
+        val dataset = ProgressDataset.KHATMA
+        val oldUpload = "a".repeat(32)
+        val base = "users/owner-uid/progress/khatma"
+        val prefix = "projects/qiraat-mobile-sync/databases/(default)/documents/$base"
+        // Old state: a 32-chunk checkpoint at revision 1 plus deltas 2..20 (32 + 19 = 51 documents, over one batch of 50).
+        repeat(32) { storage.documents["$prefix/uploads/$oldUpload/chunks/${it.toString().padStart(2, '0')}"] = JSONObject() }
+        for (rev in 2..20) storage.documents["$prefix/deltas/$rev"] = JSONObject()
+        val old = FirebaseProgress.Manifest(2, 20, 1, oldUpload, 32, 32 * 512 * 1024, "b".repeat(64), 19, null)
+
+        val snapshot = ProgressDeltaCodec.emptySnapshot(dataset)
+        client.writeDelta(dataset, snapshot, null, old, 20, allowV2 = true)
+
+        assertEquals(0, storage.documents.keys.count { it.contains("/deltas/") })
+        assertEquals(0, storage.documents.keys.count { it.contains(oldUpload) })
+    }
+
+    @Test
+    fun uploadCutOffBeforeItsCommitDoesNotBlockLaterUploads() = runBlocking {
+        val storage = MemoryFirestore()
+        val client = FirebaseProgress("owner-uid", token = { "synthetic-token" }, transport = storage)
+        val dataset = ProgressDataset.KHATMA
+        fun read(ayahs: Int) = ProgressDeltaCodec.emptySnapshot(dataset) + mapOf(
+            "khatmas" to listOf(listOf("k-1", "1", "2026-12-01T00:00:00Z", null, "active", "0.0")),
+            "khatma_read_ayahs" to (1..ayahs).map { listOf("k-1", "1", it.toString(), "1", "2026-12-02T00:00:00Z") },
+        )
+        val first = client.writeDelta(dataset, read(1), null, null, 0)
+
+        // The delta for revision 2 is stored, then the connection drops before the manifest is committed.
+        storage.failManifestCommits = true
+        assertTrue(runCatching { client.writeDelta(dataset, read(2), read(1), first.manifest, 1) }.isFailure)
+        storage.failManifestCommits = false
+        assertTrue(storage.documents.keys.any { it.endsWith("/deltas/2") })
+
+        // The person keeps reading, so the next upload differs from the one left behind.
+        val second = client.writeDelta(dataset, read(3), read(1), first.manifest, 1)
+        assertEquals(2, second.revision)
+        assertEquals(read(3), client.readResult(dataset, 0, null).snapshot)
+        assertEquals(read(3), client.readResult(dataset, 1, read(1)).snapshot)
+        assertFalse(storage.documents.keys.any { it.endsWith("/deltas/2") })
+
+        // And syncing carries on with small deltas afterwards.
+        val third = client.writeDelta(dataset, read(4), read(3), second.manifest, 2)
+        assertEquals(3, third.revision)
+        assertEquals(read(4), client.readResult(dataset, 2, read(3)).snapshot)
+    }
+
+    @Test
+    fun firstUploadCutOffBeforeItsCommitDoesNotBlockLaterUploads() = runBlocking {
+        val storage = MemoryFirestore()
+        val client = FirebaseProgress("owner-uid", token = { "synthetic-token" }, transport = storage)
+        val dataset = ProgressDataset.MEMORIZATION
+        fun goals(json: String) = ProgressDeltaCodec.emptySnapshot(dataset) + ("memorization_goals" to listOf(listOf("g", json)))
+
+        storage.failManifestCommits = true
+        assertTrue(runCatching { client.writeDelta(dataset, goals("a"), null, null, 0) }.isFailure)
+        storage.failManifestCommits = false
+
+        assertEquals(1, client.writeDelta(dataset, goals("b"), null, null, 0).revision)
+        assertEquals(goals("b"), client.readResult(dataset, 0, null).snapshot)
+    }
+
+    @Test
+    fun anotherDeviceCommittingFirstStillWinsTheRevision() = runBlocking {
+        val storage = MemoryFirestore()
+        val dataset = ProgressDataset.MEMORIZATION
+        fun device() = FirebaseProgress("owner-uid", token = { "synthetic-token" }, transport = storage)
+        fun goals(json: String) = ProgressDeltaCodec.emptySnapshot(dataset) + ("memorization_goals" to listOf(listOf("g", json)))
+        val first = device().writeDelta(dataset, goals("a"), null, null, 0)
+        device().writeDelta(dataset, goals("theirs"), goals("a"), first.manifest, 1)
+
+        // This device still believes the cloud is at revision 1.
+        val failure = runCatching { device().writeDelta(dataset, goals("mine"), goals("a"), first.manifest, 1) }.exceptionOrNull()
+        assertTrue(failure is FirebaseProgress.Changed)
+        assertEquals(goals("theirs"), device().readResult(dataset, 0, null).snapshot)
+        assertFalse(storage.documents.keys.any { it.contains("/chunks/") })
+    }
+
+    @Test
     fun threeWayMergesConvergeForMemorizationAndKhatma() {
         val emptyMem = ProgressDeltaCodec.emptySnapshot(ProgressDataset.MEMORIZATION)
         val localMem = emptyMem.toMutableMap().apply {
@@ -227,6 +308,8 @@ class FirebaseProgressTest {
     internal class MemoryFirestore(private val rejectV2: Boolean = false) : HttpTransport {
         val documents = mutableMapOf<String, JSONObject>()
         val getPaths = mutableListOf<String>()
+        /** Simulates losing the connection after the delta is stored and before the manifest is committed. */
+        var failManifestCommits = false
         private var counter = 0
         private val apiPrefix = "https://firestore.googleapis.com/v1/"
 
@@ -241,6 +324,9 @@ class FirebaseProgressTest {
             }
             check(method == "POST" && resource.endsWith("/documents:commit"))
             val writes = JSONObject(checkNotNull(body)).getJSONArray("writes")
+            if (failManifestCommits && ("khatmaRev" in body || "memorizationRev" in body)) {
+                throw java.io.IOException("connection lost")
+            }
             val results = org.json.JSONArray()
             val staged = mutableListOf<Pair<String, JSONObject?>>()
             for (i in 0 until writes.length()) {

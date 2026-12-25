@@ -1,3 +1,14 @@
+## 2026-12-25 -- cloud sync: an interrupted upload no longer blocks sync for good (iOS and Android)
+
+- Found in a review of Firebase and sync requested by the owner.
+- **Stuck sync (iOS and Android).** An upload stores its delta, then commits the manifest. If the connection dropped or the app was closed between the two, the delta stayed in its slot, which the rules never allow to be overwritten. As soon as the person read more, every later upload failed with "تغيّرت البيانات أثناء المزامنة", on every device. Nothing was lost on the phone, but it no longer reached the cloud. Now, when that slot holds a different delta and the cloud is still at the earlier revision, the app publishes a full checkpoint, which does not use the slot, and removes the leftover. If another device commits first, its upload still wins and this one retries.
+- **Leftover documents (iOS and Android).** After a checkpoint, only the first 50 old documents were deleted; a large checkpoint plus its deltas can be 51 or more. Now all are deleted, in batches of 50.
+- **Overlapping syncs (iOS).** Callers waiting for the same running sync all started together when it ended. They now run one after another. A change scheduled while a sync is running also stays pending, so leaving the app uploads it straight away.
+- Files: `FirebaseProgress` (both apps), `CloudAccount.swift`; tests in `FirebaseProgressTest.kt`, `CloudProgressTests.swift`, `CharacterizationCloudSyncTests.swift`. No database or Firestore rules change.
+- Tests: On the owner's Mac at cb9a8c6e: Android 329 unit tests, 0 failures, debug and release builds succeed. iOS sync classes 45 tests, 0 failures; all four new tests fail on the old code. Full iOS suite: 546 run, 19 fail, all in `QiraatSyncStatusTests` (18) and `QiraatFilterNameTests` (1), which expect Arabic text but got English; the same 19 fail on `qiraat/base` (6af9454a), so they are not from this change; cause not investigated. iOS Release simulator build succeeds with no warnings.
+- Firebase check: the live project answers and refuses signed-out reads (403) at the three paths tried; `firestore.rules` match what both apps write; no Firebase API keys were found in the current tree. Not checked: quotas, the deployed rules text, signed-in access.
+- Written by Claude (Opus 5.6, at the owner's request).
+
 ## 2026-12-11 -- khatma: cloud sync work moved off the main thread (iOS)
 
 - Report: the khatma window still froze after the 2026-12-07 fix.

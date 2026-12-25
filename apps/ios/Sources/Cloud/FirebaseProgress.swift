@@ -378,10 +378,17 @@ struct FirebaseProgress {
                     (try ProgressDataset.fingerprint(baseForDelta), try ProgressDataset.fingerprint(snapshot))
                 }
 
-                try await stageDeltaDocument(
+                guard try await stageDeltaDocument(
                     dataset: dataset, url: url, revision: next,
                     baseHash: baseHash, targetHash: targetHash, payload: compressedDelta
-                )
+                ) else {
+                    let saved = try await writeV2Checkpoint(
+                        dataset: dataset, url: url, snapshot: snapshot, existingManifest: existingManifest,
+                        existingUpdateTime: existingUpdateTime, revision: revision
+                    )
+                    await deleteDocuments(["\(Self.rootPath)/\(ownerRelativePath)/\(dataset.rawValue)/deltas/\(next)"])
+                    return saved
+                }
 
                 let baseRevision = existingManifest?.baseRevision ?? 0
                 let newManifest = FirebaseProgressManifest(
@@ -512,6 +519,10 @@ struct FirebaseProgress {
         return next
     }
 
+    /// Stores the delta for `revision`. Returns false when an upload that was cut off before its commit left a
+    /// different delta there: the rules never let it be overwritten, so only a checkpoint, which does not use that
+    /// document, can publish this revision. Deleting it first would be unsafe, as another device may be about to
+    /// commit it; the checkpoint's own commit fails instead if that happens.
     private func stageDeltaDocument(
         dataset: ProgressDataset,
         url: URL,
@@ -519,7 +530,7 @@ struct FirebaseProgress {
         baseHash: String,
         targetHash: String,
         payload: Data
-    ) async throws {
+    ) async throws -> Bool {
         let location = deltaURL(url, revision)
         let create = location.appending(queryItems: [.init(name: "currentDocument.exists", value: "false")])
         let deltaDoc = Document(fields: [
@@ -531,14 +542,16 @@ struct FirebaseProgress {
             "payload": Value(bytes: payload),
         ])
         let (status, response) = try await send(create, "PATCH", JSONEncoder().encode(deltaDoc))
-        if (200..<300).contains(status) { return }
+        if (200..<300).contains(status) { return true }
         if status == 403 || isConflict(status, response) {
             if let existing = try? await readDocument(location),
                let rec = try? existing.deltaRecord(expectedRevision: revision) {
                 if rec.baseHash == baseHash && rec.targetHash == targetHash && rec.payload == payload {
-                    return
+                    return true
                 }
-                throw CloudError.changed
+                let published = try await readDocument(url)?.manifest(for: dataset).revision ?? 0
+                guard published == revision - 1 else { throw CloudError.changed }
+                return false
             }
             if status == 403 {
                 throw RulesFallbackError()
@@ -652,11 +665,18 @@ struct FirebaseProgress {
                 deleteNames.append("\(datasetPath)/deltas/\(rev)")
             }
         }
-        guard !deleteNames.isEmpty else { return }
-        let writes = deleteNames.prefix(50).map { ["delete": $0] }
-        guard let body = try? JSONSerialization.data(withJSONObject: ["writes": writes]) else { return }
+        await deleteDocuments(deleteNames)
+    }
+
+    /// Best effort: a document that stays behind only takes space.
+    private func deleteDocuments(_ names: [String]) async {
+        // Every old chunk and delta goes, in batches of 50 (a full checkpoint plus its deltas can exceed one batch).
         let commitURL = Self.apiBase.appending(path: "\(Self.rootPath):commit")
-        _ = try? await send(commitURL, "POST", body)
+        for start in stride(from: 0, to: names.count, by: 50) {
+            let writes = names[start..<min(start + 50, names.count)].map { ["delete": $0] }
+            guard let body = try? JSONSerialization.data(withJSONObject: ["writes": writes]) else { return }
+            _ = try? await send(commitURL, "POST", body)
+        }
     }
 
     private func chunkURL(_ url: URL, _ upload: String, _ index: Int) -> URL {

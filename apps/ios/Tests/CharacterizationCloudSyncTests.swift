@@ -87,6 +87,34 @@ final class CharacterizationCloudSyncTests: XCTestCase {
         XCTAssertEqual(CloudSyncCharacterizationServer.syncRequests.count, 2)
     }
 
+    func test_sync_callersWaitingForTheSamePassRunOneAfterAnother() async throws {
+        let (account, library, directory) = try makeHarness()
+        defer { cleanUp(account: account, directory: directory) }
+        CloudSyncCharacterizationServer.responseDelay = 0.15
+
+        let callers = (0..<4).map { _ in
+            Task { @MainActor in await account.sync(library: library, dataset: .khatma) }
+        }
+        for caller in callers { await caller.value }
+
+        XCTAssertEqual(CloudSyncCharacterizationServer.syncRequests.count, 4)
+        XCTAssertEqual(CloudSyncCharacterizationServer.maxConcurrentRequests, 1)
+    }
+
+    func test_flushPendingSync_uploadsAChangeScheduledWhileASyncWasRunning() async throws {
+        let (account, library, directory) = try makeHarness()
+        defer { cleanUp(account: account, directory: directory) }
+        CloudSyncCharacterizationServer.responseDelay = 0.3
+
+        let running = Task { @MainActor in await account.sync(library: library, dataset: .khatma) }
+        try await waitUntil(timeout: .seconds(1)) { CloudSyncCharacterizationServer.syncRequests.count == 1 }
+        account.scheduleSync(.khatma, library: library, delay: 30)
+        await running.value
+
+        account.flushPendingSync(library: library)
+        try await waitForCompletedRequestCount(2, account: account, timeout: .seconds(2))
+    }
+
     private func makeHarness() throws -> (CloudAccount, MushafLibrary, URL) {
         CloudSyncCharacterizationServer.reset()
         let configuration = CloudConfiguration(origin: origin, issuer: origin, clientID: "characterization-tests")
@@ -137,6 +165,16 @@ final class CharacterizationCloudSyncTests: XCTestCase {
 private final class CloudSyncCharacterizationServer: URLProtocol {
     private static let lock = NSLock()
     nonisolated(unsafe) private static var requests: [ProgressDataset] = []
+    nonisolated(unsafe) private static var inFlight = 0
+    nonisolated(unsafe) private static var maxInFlight = 0
+    nonisolated(unsafe) private static var delay: TimeInterval = 0
+
+    static var maxConcurrentRequests: Int { lock.withLock { maxInFlight } }
+
+    static var responseDelay: TimeInterval {
+        get { lock.withLock { delay } }
+        set { lock.withLock { delay = newValue } }
+    }
 
     static var syncRequests: [ProgressDataset] {
         lock.lock()
@@ -148,17 +186,35 @@ private final class CloudSyncCharacterizationServer: URLProtocol {
         lock.lock()
         defer { lock.unlock() }
         requests = []
+        inFlight = 0
+        maxInFlight = 0
+        delay = 0
     }
 
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
     override func startLoading() {
-        if request.httpMethod == "GET", let dataset = request.url?.pathComponents.last.flatMap(ProgressDataset.init(rawValue:)) {
-            Self.lock.lock()
-            Self.requests.append(dataset)
-            Self.lock.unlock()
+        guard request.httpMethod == "GET",
+              let dataset = request.url?.pathComponents.last.flatMap(ProgressDataset.init(rawValue:)) else {
+            respond()
+            return
         }
+        let delay = Self.lock.withLock {
+            Self.requests.append(dataset)
+            Self.inFlight += 1
+            Self.maxInFlight = max(Self.maxInFlight, Self.inFlight)
+            return Self.delay
+        }
+        // Answer from another queue: the loading thread is shared, so sleeping on it would hide overlapping requests.
+        nonisolated(unsafe) let loader = self
+        DispatchQueue.global().asyncAfter(deadline: .now() + delay) {
+            Self.lock.withLock { Self.inFlight -= 1 }
+            loader.respond()
+        }
+    }
+
+    private func respond() {
         let data = Data(#"{"revision":0,"snapshot":null}"#.utf8)
         let response = HTTPURLResponse(
             url: request.url!,
