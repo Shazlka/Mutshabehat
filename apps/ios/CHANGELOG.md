@@ -1,5 +1,21 @@
 # Qiraat iOS app — changelog
 
+## 2026-12-27 -- build: 1.0 (5) on the iPhone Duo (sync fix, watch app and recitation together)
+
+- The Duo was found on 1.0 (3), most likely the recitation build, so a plain build would have dropped a feature. 1.0 (5) combines the sync fix (PR 38), the watch app (PR 37) and recitation (PR 40), so nothing is dropped. The watch app's build number is now 5 as well.
+- Files: `apps/ios/project.yml` (build numbers), plus the merges of PR 37 and PR 40. No database or Firestore rules change.
+- Tests on the owner's Mac, on its local merge of the same commits: 33 cloud sync tests and 3 recitation logic tests pass. Not run: the full iOS suite and the recitation UI test.
+- Installed as an update after a backup (`~/Backups/qiraat-iphone-duo-20261227-1311-pre-build5-install`); all 20 table counts match before and after, and the app launched. Not checked: the recitation screen, the live microphone, and the app on the watch.
+- Earlier installs, 2026-12-25: iPhone Duo and iPhone Air to 1.0 (4), Samsung to 0.4.19-parity (20), each after a backup. iPhone 15 Pro Max not updated yet.
+- Written by Claude (Opus 5.6, at the owner's request).
+
+## 2026-12-25 — Recitation practice from المزيد → التسميع
+
+- Choose an ayah on the current page, recite in one or more parts, edit recognition errors and retry. Word alignment flags possible omissions, insertions and substitutions and displays the original Hafs text from the bundled Mushaf. It does not assess vowels, tajwid or alternate readings.
+- The iPhone footer and iPad rail both open the practice sheet. Microphone and Speech access are requested on demand. The app prefers on-device Arabic recognition, ends capture on dismissal or backgrounding and keeps the transcript in memory. The system speech service may process audio online. Qiraat stores no recording and writes no practice results to progress or sync.
+- `DEVELOPER_DIR=/Library/Developer/CommandLineTools swift test --package-path apps/ios/MushafCore --filter RecitationTests` passed all 3 tests, including verses 1:2 and 2:21 from the generated database. Swift 6 type checking passed for app sources against the iOS simulator SDK. `xcodegen generate --quiet` and `plutil -lint apps/ios/Sources/Info.plist` passed. After license approval, `xcodebuild -project Mutshabehat.xcodeproj -scheme Mutshabehat -derivedDataPath DerivedData -collect-test-diagnostics never -destination 'generic/platform=iOS Simulator' build` passed for Debug and with `-configuration Release ARCHS=arm64`. `python3 scripts/release_guard.py DerivedData/Build/Products/Release-iphonesimulator/Mutshabehat.app` passed.
+- Added `ReaderUITests.testRecitationCorrectsAnOmissionAndClearsFeedbackOnNavigation` for Arabic transcript correction, retry and ayah navigation. The simulator `ARCHS=arm64 build-for-testing` command passed. Execution awaits the simulator runtime. Live microphone testing is pending.
+
 ## 2026-12-25 -- docs: HANDOFF now records PR 38 as merged (`15ca6c3a`)
 
 - `apps/ios/HANDOFF.md` said PR 38 was not merged. Docs only; no code change.

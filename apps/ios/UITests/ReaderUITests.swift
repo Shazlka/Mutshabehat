@@ -216,6 +216,43 @@ final class ReaderUITests: XCTestCase {
         wait(for: [gone], timeout: 5)
     }
 
+    func testRecitationCorrectsAnOmissionAndClearsFeedbackOnNavigation() {
+        let app = launch(atPage: 1)
+        XCTAssertTrue(page(1, in: app).waitForExistence(timeout: 20))
+        app.chromeMarginCoordinate.tap()
+        app.buttons["more-button"].tap()
+        let practice = app.buttons["recitation-button"]
+        XCTAssertTrue(practice.waitForExistence(timeout: 10))
+        practice.tap()
+        XCTAssertTrue(app.buttons["recite"].waitForExistence(timeout: 10))
+
+        // Manual entry exercises the same comparison without requiring microphone access.
+        app.buttons["التالية"].tap()
+        let transcript = app.descendants(matching: .any)["recitation-transcript"].firstMatch
+        let review = app.buttons["راجع الكلمات"]
+        XCTAssertFalse(review.isEnabled)
+        transcript.tap()
+        transcript.typeText("الحمد رب العالمين")
+        review.tap()
+        let omission = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "الكلمة ٢ · لم تظهر")).firstMatch
+        XCTAssertTrue(omission.waitForExistence(timeout: 5))
+        saveScreenshot(named: "recitation-correction")
+
+        app.buttons["محاولة جديدة"].tap()
+        XCTAssertFalse(omission.exists)
+        XCTAssertFalse(review.isEnabled)
+        transcript.tap()
+        transcript.typeText("الحمد لله رب العالمين")
+        review.tap()
+        let match = app.staticTexts["تطابقت الكلمات"]
+        XCTAssertTrue(match.waitForExistence(timeout: 5))
+        saveScreenshot(named: "recitation-match")
+
+        app.buttons["التالية"].tap()
+        XCTAssertFalse(match.exists)
+        XCTAssertFalse(review.isEnabled)
+    }
+
     func testMutshabehatOpensAsAFullScreenReaderDestination() {
         let app = launch(atPage: 1)
         XCTAssertTrue(page(1, in: app).waitForExistence(timeout: 20))

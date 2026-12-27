@@ -500,10 +500,11 @@ fun QiraatGlassMenu(
 
 /**
  * Port of iOS More Menu in `ReaderBottomBar.swift`:
- * Shows المتشابهات, الحفظ, المتون
+ * Shows المتشابهات, الحفظ, التسميع, المتون
  */
 @Composable
 fun MoreGlassMenu(
+    onOpenRecitation: () -> Unit,
     onOpenMutshabehat: () -> Unit,
     onOpenMemorization: () -> Unit,
     onOpenMutoon: () -> Unit,
@@ -574,6 +575,16 @@ fun MoreGlassMenu(
                     icon = Icons.Default.Book,
                     tag = "memorization-button",
                     onClick = onOpenMemorization
+                )
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = 20.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.20f)
+                )
+                BarMenuRow(
+                    title = "التسميع",
+                    icon = Icons.Default.Mic,
+                    tag = "recitation-button",
+                    onClick = onOpenRecitation
                 )
                 HorizontalDivider(
                     modifier = Modifier.padding(horizontal = 20.dp),

@@ -1,3 +1,12 @@
+## 2026-12-27 -- build: 1.0 (5) on the iPhone Duo (sync fix, watch app and recitation together)
+
+- The Duo was found on 1.0 (3), most likely the recitation build, so a plain build would have dropped a feature. 1.0 (5) combines the sync fix (PR 38), the watch app (PR 37) and recitation (PR 40), so nothing is dropped. The watch app's build number is now 5 as well.
+- Files: `apps/ios/project.yml` (build numbers), plus the merges of PR 37 and PR 40. No database or Firestore rules change.
+- Tests on the owner's Mac, on its local merge of the same commits: 33 cloud sync tests and 3 recitation logic tests pass. Not run: the full iOS suite and the recitation UI test.
+- Installed as an update after a backup (`~/Backups/qiraat-iphone-duo-20261227-1311-pre-build5-install`); all 20 table counts match before and after, and the app launched. Not checked: the recitation screen, the live microphone, and the app on the watch.
+- Earlier installs, 2026-12-25: iPhone Duo and iPhone Air to 1.0 (4), Samsung to 0.4.19-parity (20), each after a backup. iPhone 15 Pro Max not updated yet.
+- Written by Claude (Opus 5.6, at the owner's request).
+
 ## 2026-12-25 -- cloud sync: an interrupted upload no longer blocks sync for good (iOS and Android)
 
 - Found in a review of Firebase and sync requested by the owner.

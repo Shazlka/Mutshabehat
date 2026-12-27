@@ -35,7 +35,14 @@ The repository-root `HANDOFF.md` describes the web application and production ba
 
 ---
 
-## 2026-12-25 — Interrupted uploads no longer block sync (PR 38, merged `15ca6c3a`, not installed)
+## 2026-12-27 — iPhone Duo runs 1.0 (5): sync fix + watch app (PR 37) + recitation (PR 40)
+
+- The combined code is on `claude/project-thread-9swihg`, not in `qiraat/base`; PR 37 and PR 40 are still open. **A build from plain `qiraat/base` would remove both features from the Duo.** Check which version a phone runs before installing.
+- Installed elsewhere with the sync fix: iPhone Air 1.0 (4), Samsung 0.4.19-parity (20). Not updated: iPhone 15 Pro Max.
+- Open: try the recitation screen, the live microphone and the watch app on real devices.
+- Roll back: reinstall the previous build as an update; the data backup is `~/Backups/qiraat-iphone-duo-20261227-1311-pre-build5-install` on the MacBook Air. Never uninstall.
+
+## 2026-12-25 — Interrupted uploads no longer block sync (PR 38, merged `15ca6c3a`, installed: see 2026-12-27)
 
 - An upload cut off between its two steps could stop all later uploads on every device. Fixed on iOS and Android, with two smaller sync fixes; see `apps/ios/CHANGELOG.md`.
 - Tested on the Mac (see the changelog). Open: 19 language-dependent iOS tests that already fail on `qiraat/base`; then install as an update (back up first). PR 38 is merged into `qiraat/base`; the watch app (PR 37) is still open and not merged. Phones on the old build can still get stuck until they are updated.

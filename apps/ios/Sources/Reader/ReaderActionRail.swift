@@ -12,6 +12,7 @@ struct ReaderActionRail: View {
     let openBookmarks: () -> Void
     let openMutshabehat: () -> Void
     let openMemorization: () -> Void
+    var openRecitation: () -> Void = {}
     var openMutoon: () -> Void = {}
     let openSettings: () -> Void
     var qiraat: QiraatPreferences
@@ -69,6 +70,8 @@ struct ReaderActionRail: View {
                             .accessibilityIdentifier("mutshabehat-button")
                         BarMenuRow("الحفظ", systemImage: "book.closed.fill") { actions.perform(openMemorization) }
                             .accessibilityIdentifier("memorization-button")
+                        BarMenuRow("التسميع", systemImage: "mic.fill") { actions.perform(openRecitation) }
+                            .accessibilityIdentifier("recitation-button")
                         BarMenuRow("المتون", systemImage: "books.vertical.fill") { actions.perform(openMutoon) }
                             .accessibilityIdentifier("mutoon-button")
                     }
