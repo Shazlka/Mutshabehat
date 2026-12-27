@@ -6,6 +6,14 @@ Current baseline: **`qiraat/base`**, tag `qiraat-baseline-2026-12-04`. Older mil
 This is the active handoff and reference baseline for the native iPhone/iPad app in `apps/ios` and the Android app in `apps/android`.
 The repository-root `HANDOFF.md` describes the web application and production backend; do not replace it with mobile state.
 
+## 2026-12-27 -- recitation UI test fixed (test-only)
+
+The test matched text without allowing for invisible bidi marks; see `apps/ios/CHANGELOG.md`. App code unchanged.
+
+## 2026-12-27 -- iPhone Duo two-page layout restored (build 1.0 (6))
+
+The Duo inner-screen spread (951x669 pt) was lost because it only lived as uncommitted edits in `~/Projects/qiraat-ios`. Restored from a Time Machine snapshot; details and what was left out are in `apps/ios/CHANGELOG.md`. The recovered tree and patch: `~/Backups/qiraat-recovered-duo-layout-20261227` (local only). Untested: portrait/cover on a real Duo, the rail clearance under the iOS 27 status bar.
+
 ## 🎯 Qiraat Base — current baseline for iOS and Android (2026-12-04) — START HERE
 
 **Core Quran reference (2026-12-06):** QUL (Tarteel) is the trusted reference for the core Quran layer (layout, words, fonts, metadata); see `docs/reference/QUL.md` (resources, checksums, licence status NOT yet confirmed, how to re-verify with `scripts/qul/verify_core.py`). Qiraat stays a separate layer. T7 (2026-12-06): page metadata (`page-metadata.json`, `page-ayahs.json`) corrected to the word-fixture pages (56 ayahs); iOS code that reads those files should re-sync, see CHANGELOG.md.
@@ -35,11 +43,20 @@ The repository-root `HANDOFF.md` describes the web application and production ba
 
 ---
 
-## 2026-12-25 — Interrupted uploads no longer block sync (PR 38, merged `15ca6c3a`, not installed)
+## 2026-12-27 — iPhone Duo runs 1.0 (5): sync fix + watch app (PR 37) + recitation (PR 40)
+
+- The combined code is on `claude/project-thread-9swihg`, not in `qiraat/base`; PR 37 and PR 40 are still open. **A build from plain `qiraat/base` would remove both features from the Duo.** Check which version a phone runs before installing.
+- Installed elsewhere with the sync fix: iPhone Air 1.0 (4), Samsung 0.4.19-parity (20). Not updated: iPhone 15 Pro Max.
+- Open: try the recitation screen, the live microphone and the watch app on real devices.
+- Roll back: reinstall the previous build as an update; the data backup is `~/Backups/qiraat-iphone-duo-20261227-1311-pre-build5-install` on the MacBook Air. Never uninstall.
+
+## 2026-12-25 — Interrupted uploads no longer block sync (PR 38, merged `15ca6c3a`, installed: see 2026-12-27)
 
 - An upload cut off between its two steps could stop all later uploads on every device. Fixed on iOS and Android, with two smaller sync fixes; see `apps/ios/CHANGELOG.md`.
 - Tested on the Mac (see the changelog). Open: 19 language-dependent iOS tests that already fail on `qiraat/base`; then install as an update (back up first). PR 38 is merged into `qiraat/base`; the watch app (PR 37) is still open and not merged. Phones on the old build can still get stuck until they are updated.
 - Roll back: `git revert -m 1 15ca6c3a`. No database or Firestore rules change.
+
+## 2026-12-24 — Watch Mushaf (Quran only) started: see CHANGELOG.md. New target `MushafWatch` (apps/ios/Watch), not yet compiled; needs a Mac build. Roll back: revert the commit.
 
 ## 2026-12-11 — Khatma freeze, part 2: cloud sync off the main thread (merged `e79bf722`, installed on the iPhone Air)
 

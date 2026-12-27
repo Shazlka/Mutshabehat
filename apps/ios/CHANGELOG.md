@@ -1,5 +1,35 @@
 # Qiraat iOS app — changelog
 
+## 2026-12-27 -- test: recitation UI test matched the wrong text (test-only fix)
+
+- `testRecitationCorrectsAnOmissionAndClearsFeedbackOnNavigation` failed at the omission check. Cause: the app text «الكلمة ٢ · لم تظهر …» is a localized interpolation, so SwiftUI wraps the numbers in invisible bidi isolates (U+2068/U+2069) and `BEGINSWITH "الكلمة ٢ · لم تظهر"` never matched. The screen was correct (checked: field held the typed text, review button enabled, label showed the right word 2 and the missing word).
+- Fix is in `apps/ios/UITests/ReaderUITests.swift` only: match on «الكلمة» and compare the full label without bidi marks (the file's existing `withoutBidiMarks`). The check is not weaker. No app code changed. Test now passes end to end on the iPhone 17e simulator; it had failed the same way on builds 5 and 6.
+- Written by Claude (Sonnet 5.5).
+
+## 2026-12-27 -- build: 1.0 (6), iPhone Duo two-page layout restored
+
+- The Duo's inner screen (951x669 pt landscape) shows two facing Mushaf pages again, with the controls in the right vertical bar, landscape allowed only when unfolded, and the spine on the physical hinge. This work had only ever existed as uncommitted edits in the local `~/Projects/qiraat-ios` worktree (written 2026-12-17) and was never pushed, so builds 1.0 (4) and (5) did not have it.
+- Recovered from the Time Machine local snapshot of 2026-12-26 13:06 (same content in 2026-12-27 05:05); a copy of the whole tree and the patch are in `~/Backups/qiraat-recovered-duo-layout-20261227` (kept local, may hold ignored files).
+- Applied only the layout: `MushafCore/Navigation.swift` (`Spread.isSpread`: landscape and (width >= 1024 or width >= 820 and height >= 580)), `PageLayout.swift` (font bounded by row height), `ReaderLayout`, `ReaderView`, `ReaderActionRail`, `MushafPager`, `PageController`, `ReaderTopBar`, `ReaderSettingsView` (Reading/Learning picker when unfolded), `MutshabehatApp` (orientation gate), `project.yml` (landscape orientations; build 6 for app and watch), and their tests. Left out: the Firebase sync edits, Android, CHANGELOG hunks. The recitation screen and the watch app are untouched. `Localizable.xcstrings` needed no change.
+- Not applied, still only in the recovered copy: `DailyReadingProgress.swift`, `Modules/`, `PRODUCT.md`, cloud auth notes.
+- Written by Claude (Sonnet 5.5). Tests and device result: see the entries below once recorded.
+
+## 2026-12-27 -- build: 1.0 (5) on the iPhone Duo (sync fix, watch app and recitation together)
+
+- The Duo was found on 1.0 (3), most likely the recitation build, so a plain build would have dropped a feature. 1.0 (5) combines the sync fix (PR 38), the watch app (PR 37) and recitation (PR 40), so nothing is dropped. The watch app's build number is now 5 as well.
+- Files: `apps/ios/project.yml` (build numbers), plus the merges of PR 37 and PR 40. No database or Firestore rules change.
+- Tests on the owner's Mac, on its local merge of the same commits: 33 cloud sync tests and 3 recitation logic tests pass. Not run: the full iOS suite and the recitation UI test.
+- Installed as an update after a backup (`~/Backups/qiraat-iphone-duo-20261227-1311-pre-build5-install`); all 20 table counts match before and after, and the app launched. Not checked: the recitation screen, the live microphone, and the app on the watch.
+- Earlier installs, 2026-12-25: iPhone Duo and iPhone Air to 1.0 (4), Samsung to 0.4.19-parity (20), each after a backup. iPhone 15 Pro Max not updated yet.
+- Written by Claude (Opus 5.6, at the owner's request).
+
+## 2026-12-25 — Recitation practice from المزيد → التسميع
+
+- Choose an ayah on the current page, recite in one or more parts, edit recognition errors and retry. Word alignment flags possible omissions, insertions and substitutions and displays the original Hafs text from the bundled Mushaf. It does not assess vowels, tajwid or alternate readings.
+- The iPhone footer and iPad rail both open the practice sheet. Microphone and Speech access are requested on demand. The app prefers on-device Arabic recognition, ends capture on dismissal or backgrounding and keeps the transcript in memory. The system speech service may process audio online. Qiraat stores no recording and writes no practice results to progress or sync.
+- `DEVELOPER_DIR=/Library/Developer/CommandLineTools swift test --package-path apps/ios/MushafCore --filter RecitationTests` passed all 3 tests, including verses 1:2 and 2:21 from the generated database. Swift 6 type checking passed for app sources against the iOS simulator SDK. `xcodegen generate --quiet` and `plutil -lint apps/ios/Sources/Info.plist` passed. After license approval, `xcodebuild -project Mutshabehat.xcodeproj -scheme Mutshabehat -derivedDataPath DerivedData -collect-test-diagnostics never -destination 'generic/platform=iOS Simulator' build` passed for Debug and with `-configuration Release ARCHS=arm64`. `python3 scripts/release_guard.py DerivedData/Build/Products/Release-iphonesimulator/Mutshabehat.app` passed.
+- Added `ReaderUITests.testRecitationCorrectsAnOmissionAndClearsFeedbackOnNavigation` for Arabic transcript correction, retry and ayah navigation. The simulator `ARCHS=arm64 build-for-testing` command passed. Execution awaits the simulator runtime. Live microphone testing is pending.
+
 ## 2026-12-25 -- docs: HANDOFF now records PR 38 as merged (`15ca6c3a`)
 
 - `apps/ios/HANDOFF.md` said PR 38 was not merged. Docs only; no code change.
@@ -14,6 +44,17 @@
 - Tests: On the owner's Mac at cb9a8c6e: Android 329 unit tests, 0 failures, debug and release builds succeed. iOS sync classes 45 tests, 0 failures; all four new tests fail on the old code. Full iOS suite: 546 run, 19 fail, all in `QiraatSyncStatusTests` (18) and `QiraatFilterNameTests` (1), which expect Arabic text but got English; the same 19 fail on `qiraat/base` (6af9454a), so they are not from this change; cause not investigated. iOS Release simulator build succeeds with no warnings.
 - Firebase check: the live project answers and refuses signed-out reads (403) at the three paths tried; `firestore.rules` match what both apps write; no Firebase API keys were found in the current tree. Not checked: quotas, the deployed rules text, signed-in access.
 - Written by Claude (Opus 5.6, at the owner's request).
+
+## 2026-12-24 -- watch: Quran-only Apple Watch reader (new target `MushafWatch`, NOT built yet)
+
+- Request (Amr): read the Mushaf on a watch with a scroller, to read while praying. Quran only, no Qiraat. Plan: `/mnt/project-files/plans/2026-12-24-watch-mushaf-prayer-scroll.md`.
+- Added a separate watchOS target; no existing iPhone code changed and the iPhone app does not embed it yet. Continuous vertical text (Hafs, KFGQPC font), Digital Crown scroll, tap = hands-free auto-scroll (Crown changes speed), long-press = surah list and text size, last position saved on the watch, no network/login/analytics.
+- Data: `scripts/build_watch_quran.py` builds `Watch/Resources/quran-watch.json` (1.35 MB) from the same page-word fixtures the iPhone database uses (`textQpcHafs`, end markers dropped). Source resource: QUL/Quran.com QPC Hafs words as already bundled; version to confirm against `docs/reference/QUL.md`. **DB migration:** none.
+- Files: `apps/ios/Watch/**`, `apps/ios/scripts/build_watch_quran.py`, `apps/ios/scripts/test_build_watch_quran.py`, `apps/ios/project.yml`.
+- Tests: `python3 scripts/test_build_watch_quran.py` passes (114 surahs, 6,236 ayahs, per-surah ayah counts match the Quran). The Swift code and project.yml change are NOT compiled or run (no Xcode in the cloud sandbox). Open: build on the Mac (`xcodegen generate`, scheme MushafWatch, watch simulator), app icon, screen-stay-on behaviour, device battery check, store checklist, second reviewer. Review fixes (Codex review on PR 37): the Quran JSON is generated at build time and no longer committed; the opening basmala is shown before surahs 2-8 and 10-114; auto-scroll pauses before a surah jump and ignores suspended time; position tracking works for very tall ayahs. These fixes are not yet re-run on the simulator. Written by Claude (Sonnet).
+- Roll back: `git revert` the commit. No data impact.
+- **Mac build check (2026-12-24, Claude Sonnet):** `xcodegen generate` OK; `MushafWatch` BUILD SUCCEEDED (watchOS Simulator 27.3, Series 11 46mm); `Mutshabehat` iPhone scheme BUILD SUCCEEDED. Two fixes found by running it: (1) the app would not install, so `project.yml` now sets `WKWatchOnly: true` and drops `WKRunsIndependentlyOfCompanionApp` (the two together are rejected); (2) auto-scroll did not move because the scroll-geometry callback overwrote the auto-scroll offset every tick, so `WatchReaderView` now only syncs the offset while auto-scroll is off. **Simulator results:** Hafs text renders with surah header and ayah markers; tap starts auto-scroll (moves ~12 pt/s), tap again stops it; long-press opens the menu (text size, surah list); after terminate and relaunch it reopens at the saved ayah. **Not tested:** Digital Crown (not drivable in the simulator; needs the real watch), battery, screen-stay-on. `Watch/Info.plist` is generated by xcodegen (not committed).
+- **Embedded in the iPhone app (2026-12-24, Amr: "embed it"):** the Mac could not reach the Apple Watch directly (Device Hub: unavailable), so the watch app is now embedded in the iPhone app and installs through the paired iPhone. `project.yml` only: `Mutshabehat` gets `target: MushafWatch, embed: true`; the watch Info.plist swaps `WKWatchOnly` for `WKCompanionAppBundleIdentifier: com.shazlka.qiraat`; the watch target uses `Base.xcconfig` for signing. No Swift code of the iPhone app changed. Build: `Mutshabehat` for iPhone device BUILD SUCCEEDED and `Mutshabehat.app/Watch/MushafWatch.app` is present; `MushafWatch` for the watchOS Simulator BUILD SUCCEEDED. Installed on the iPhone Duo as an update (Debug build) on 2026-12-24 after a backup (`~/Projects/qiraat-backups/duo-2026-12-24-pre-watch-embed`, 182 MB): row counts of all 20 tables identical before and after. Whether the watch app then appears on the Apple Watch: see HANDOFF. Roll back: revert this commit.
 
 ## 2026-12-11 -- khatma: cloud sync work moved off the main thread (iOS)
 

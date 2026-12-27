@@ -32,6 +32,12 @@ struct MushafPager: UIViewControllerRepresentable {
     let chromeVisible: Bool
     /// The page takes the full height (iPad landscape with the side rails).
     var fillsHeight = false
+    /// Controls live in a floating right bar instead of the bottom bar (iPhone Duo).
+    var noBottomBar = false
+    /// Stretch page to fill its allocated half/area rather than fitting to print aspect (iPhone Duo landscape spread).
+    var stretchesToFill = false
+    /// Inner gutter on each side of the fold crease in landscape spread.
+    var hingeInset: CGFloat = 0
     let onTapCentre: () -> Void
     let onTapWord: (MushafPage, MushafWord) -> Void
     let onLongPressAyah: (MushafPage, AyahKey) -> Void
@@ -187,6 +193,9 @@ struct MushafPager: UIViewControllerRepresentable {
                                   memorizationStatuses: parent.memorizationStatuses(number),
                                   chromeVisible: parent.chromeVisible,
                                   fillsHeight: parent.fillsHeight,
+                                  noBottomBar: parent.noBottomBar,
+                                  stretchesToFill: parent.stretchesToFill,
+                                  hingeInset: parent.hingeInset,
                                   bannerStyle: parent.bannerStyle,
                                   onTapCentre: { [weak self] in self?.parent.onTapCentre() },
                                   onTapWord: { [weak self] page, word in self?.parent.onTapWord(page, word) },

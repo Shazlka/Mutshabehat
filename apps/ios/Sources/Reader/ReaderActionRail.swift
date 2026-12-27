@@ -12,11 +12,14 @@ struct ReaderActionRail: View {
     let openBookmarks: () -> Void
     let openMutshabehat: () -> Void
     let openMemorization: () -> Void
+    var openRecitation: () -> Void = {}
     var openMutoon: () -> Void = {}
     let openSettings: () -> Void
     var qiraat: QiraatPreferences
     var qiraatCatalog: QiraatCatalog?
     var openQiraatRoute: (QiraatHubRoute) -> Void = { _ in }
+    /// Floating overlay on the right edge (iPhone Duo) rather than a full-height side column.
+    var floating: Bool = false
 
     private enum Menu { case qiraat, more }
     @State private var openMenu: Menu?
@@ -32,7 +35,9 @@ struct ReaderActionRail: View {
             railItems
         }
         .padding(.horizontal, 6)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(maxWidth: .infinity)
+        .frame(maxHeight: floating ? nil : .infinity)
+        .fixedSize(horizontal: false, vertical: floating)
         .foregroundStyle(Color(uiColor: appearance.ink(for: traits)))
         // Fixed targets in a fixed-width rail; the large content viewer shows the names beyond this size.
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
@@ -69,14 +74,16 @@ struct ReaderActionRail: View {
                             .accessibilityIdentifier("mutshabehat-button")
                         BarMenuRow("الحفظ", systemImage: "book.closed.fill") { actions.perform(openMemorization) }
                             .accessibilityIdentifier("memorization-button")
+                        BarMenuRow("التسميع", systemImage: "mic.fill") { actions.perform(openRecitation) }
+                            .accessibilityIdentifier("recitation-button")
                         BarMenuRow("المتون", systemImage: "books.vertical.fill") { actions.perform(openMutoon) }
                             .accessibilityIdentifier("mutoon-button")
                     }
                 }
             item("الإعدادات", "gearshape.fill", id: "settings-button", action: openSettings)
         }
-        .padding(.horizontal, 6)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(maxWidth: .infinity)
+        .frame(maxHeight: floating ? nil : .infinity)
         .foregroundStyle(Color(uiColor: appearance.ink(for: traits)))
         // Fixed targets in a fixed-width rail; the large content viewer shows the names beyond this size.
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
@@ -99,7 +106,8 @@ struct ReaderActionRail: View {
             }
             .frame(maxWidth: .infinity, minHeight: 56)
             .contentShape(Rectangle())
-            .modifier(RailGlass(id: id, namespace: glassNamespace, enabled: !opaque, outlined: opaque))
+            .modifier(RailGlass(id: id, namespace: glassNamespace, enabled: !opaque, outlined: opaque,
+                                  opaqueFill: floating ? Color(uiColor: appearance.paper(for: traits)).opacity(0.95) : nil))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(appLocalized(title))
@@ -143,6 +151,7 @@ private struct RailGlass: ViewModifier {
     let enabled: Bool
     /// Reduce Transparency or Increase Contrast: the flat button gets a hairline edge.
     let outlined: Bool
+    var opaqueFill: Color? = nil
 
     func body(content: Content) -> some View {
         if enabled {
@@ -152,10 +161,20 @@ private struct RailGlass: ViewModifier {
         } else {
             if outlined {
                 content
+                    .background {
+                        if let opaqueFill {
+                            RoundedRectangle(cornerRadius: 16, style: .continuous).fill(opaqueFill)
+                        }
+                    }
                     .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
                         .strokeBorder(Color(uiColor: .separator), lineWidth: ChromeContrast.separatorWidth))
             } else {
                 content
+                    .background {
+                        if let opaqueFill {
+                            RoundedRectangle(cornerRadius: 16, style: .continuous).fill(opaqueFill)
+                        }
+                    }
             }
         }
     }

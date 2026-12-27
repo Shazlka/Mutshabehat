@@ -5,9 +5,11 @@ import Foundation
 public enum Spread {
     public static func rightPage(of page: Int) -> Int { page % 2 == 1 ? page : page - 1 }
     public static func leftPage(of page: Int) -> Int { rightPage(of: page) + 1 }
-    /// Whether a container of this size shows spreads — the web reader's rule,
-    /// `(min-width: 1024px) and (orientation: landscape)`.
-    public static func isSpread(width: Double, height: Double) -> Bool { width >= 1024 && width > height }
+    /// Whether a container of this size shows spreads: iPad / web landscape (`width >= 1024`)
+    /// or an unfolded foldable display in landscape (`width >= 820 && height >= 580`, e.g. iPhone Duo 951×669).
+    public static func isSpread(width: Double, height: Double) -> Bool {
+        width > height && (width >= 1024 || (width >= 820 && height >= 580))
+    }
 }
 
 /// Clamps any page number a user, a deep link or stored state can produce.

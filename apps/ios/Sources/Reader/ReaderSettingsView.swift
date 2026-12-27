@@ -29,6 +29,15 @@ struct SettingsView: View {
         AppLanguage(rawValue: language) ?? .deviceDefault
     }
 
+    private var canShowLandscapeView: Bool {
+        if UIDevice.current.userInterfaceIdiom == .pad { return true }
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        let effective = scene?.effectiveGeometry.coordinateSpace.bounds ?? .zero
+        let screen = scene?.screen.bounds ?? .zero
+        let bounds = !effective.isEmpty ? effective : screen
+        return ReaderLayout.supportsLandscape(width: Double(bounds.width), height: Double(bounds.height))
+    }
+
     var body: some View {
         NavigationStack {
             Form {
@@ -192,7 +201,7 @@ struct SettingsView: View {
                          ? "Curl turns the page like a book. Slide moves it sideways. Two facing pages (iPad landscape) always curl. With Reduce Motion on, a single page always slides."
                          : "التقليب كصفحة الكتاب، والانزلاق يحرّك الصفحة جانبًا. الصفحتان المتقابلتان (آيباد أفقيًا) تُقلَّبان دائمًا. ومع تقليل الحركة تنزلق الصفحة المفردة دائمًا.")
                 }
-                if UIDevice.current.userInterfaceIdiom == .pad {
+                if canShowLandscapeView {
                     Section {
                         Picker(selection: $landscapeView) {
                             Text(appLanguage == .english ? "Reading" : "قراءة").tag(LandscapeView.reading.rawValue)

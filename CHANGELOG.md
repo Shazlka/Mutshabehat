@@ -1,3 +1,26 @@
+## 2026-12-27 -- test: recitation UI test matched the wrong text (test-only fix)
+
+- `testRecitationCorrectsAnOmissionAndClearsFeedbackOnNavigation` failed at the omission check. Cause: the app text «الكلمة ٢ · لم تظهر …» is a localized interpolation, so SwiftUI wraps the numbers in invisible bidi isolates (U+2068/U+2069) and `BEGINSWITH "الكلمة ٢ · لم تظهر"` never matched. The screen was correct (checked: field held the typed text, review button enabled, label showed the right word 2 and the missing word).
+- Fix is in `apps/ios/UITests/ReaderUITests.swift` only: match on «الكلمة» and compare the full label without bidi marks (the file's existing `withoutBidiMarks`). The check is not weaker. No app code changed. Test now passes end to end on the iPhone 17e simulator; it had failed the same way on builds 5 and 6.
+- Written by Claude (Sonnet 5.5).
+
+## 2026-12-27 -- build: 1.0 (6), iPhone Duo two-page layout restored
+
+- The Duo's inner screen (951x669 pt landscape) shows two facing Mushaf pages again, with the controls in the right vertical bar, landscape allowed only when unfolded, and the spine on the physical hinge. This work had only ever existed as uncommitted edits in the local `~/Projects/qiraat-ios` worktree (written 2026-12-17) and was never pushed, so builds 1.0 (4) and (5) did not have it.
+- Recovered from the Time Machine local snapshot of 2026-12-26 13:06 (same content in 2026-12-27 05:05); a copy of the whole tree and the patch are in `~/Backups/qiraat-recovered-duo-layout-20261227` (kept local, may hold ignored files).
+- Applied only the layout: `MushafCore/Navigation.swift` (`Spread.isSpread`: landscape and (width >= 1024 or width >= 820 and height >= 580)), `PageLayout.swift` (font bounded by row height), `ReaderLayout`, `ReaderView`, `ReaderActionRail`, `MushafPager`, `PageController`, `ReaderTopBar`, `ReaderSettingsView` (Reading/Learning picker when unfolded), `MutshabehatApp` (orientation gate), `project.yml` (landscape orientations; build 6 for app and watch), and their tests. Left out: the Firebase sync edits, Android, CHANGELOG hunks. The recitation screen and the watch app are untouched. `Localizable.xcstrings` needed no change.
+- Not applied, still only in the recovered copy: `DailyReadingProgress.swift`, `Modules/`, `PRODUCT.md`, cloud auth notes.
+- Written by Claude (Sonnet 5.5). Tests and device result: see the entries below once recorded.
+
+## 2026-12-27 -- build: 1.0 (5) on the iPhone Duo (sync fix, watch app and recitation together)
+
+- The Duo was found on 1.0 (3), most likely the recitation build, so a plain build would have dropped a feature. 1.0 (5) combines the sync fix (PR 38), the watch app (PR 37) and recitation (PR 40), so nothing is dropped. The watch app's build number is now 5 as well.
+- Files: `apps/ios/project.yml` (build numbers), plus the merges of PR 37 and PR 40. No database or Firestore rules change.
+- Tests on the owner's Mac, on its local merge of the same commits: 33 cloud sync tests and 3 recitation logic tests pass. Not run: the full iOS suite and the recitation UI test.
+- Installed as an update after a backup (`~/Backups/qiraat-iphone-duo-20261227-1311-pre-build5-install`); all 20 table counts match before and after, and the app launched. Not checked: the recitation screen, the live microphone, and the app on the watch.
+- Earlier installs, 2026-12-25: iPhone Duo and iPhone Air to 1.0 (4), Samsung to 0.4.19-parity (20), each after a backup. iPhone 15 Pro Max not updated yet.
+- Written by Claude (Opus 5.6, at the owner's request).
+
 ## 2026-12-25 -- cloud sync: an interrupted upload no longer blocks sync for good (iOS and Android)
 
 - Found in a review of Firebase and sync requested by the owner.
