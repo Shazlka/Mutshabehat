@@ -41,6 +41,8 @@ The repository-root `HANDOFF.md` describes the web application and production ba
 - Tested on the Mac (see the changelog). Open: 19 language-dependent iOS tests that already fail on `qiraat/base`; then install as an update (back up first). PR 38 is merged into `qiraat/base`; the watch app (PR 37) is still open and not merged. Phones on the old build can still get stuck until they are updated.
 - Roll back: `git revert -m 1 15ca6c3a`. No database or Firestore rules change.
 
+## 2026-12-24 — Watch Mushaf (Quran only) started: see CHANGELOG.md. New target `MushafWatch` (apps/ios/Watch), not yet compiled; needs a Mac build. Roll back: revert the commit.
+
 ## 2026-12-11 — Khatma freeze, part 2: cloud sync off the main thread (merged `e79bf722`, installed on the iPhone Air)
 
 - The 2026-12-07 fix was not enough: the sync started by the screen did its heavy work on the main thread. Fixed, merged into `qiraat/base`, installed as an update (Debug build). All reading and memorization row counts matched the pre-install backup: `~/Projects/qiraat-backups/air-2026-12-11-pre-sync-fix/`.
