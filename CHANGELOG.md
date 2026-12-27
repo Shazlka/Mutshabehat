@@ -1,3 +1,9 @@
+## 2026-12-27 -- test: recitation UI test matched the wrong text (test-only fix)
+
+- `testRecitationCorrectsAnOmissionAndClearsFeedbackOnNavigation` failed at the omission check. Cause: the app text «الكلمة ٢ · لم تظهر …» is a localized interpolation, so SwiftUI wraps the numbers in invisible bidi isolates (U+2068/U+2069) and `BEGINSWITH "الكلمة ٢ · لم تظهر"` never matched. The screen was correct (checked: field held the typed text, review button enabled, label showed the right word 2 and the missing word).
+- Fix is in `apps/ios/UITests/ReaderUITests.swift` only: match on «الكلمة» and compare the full label without bidi marks (the file's existing `withoutBidiMarks`). The check is not weaker. No app code changed. Test now passes end to end on the iPhone 17e simulator; it had failed the same way on builds 5 and 6.
+- Written by Claude (Sonnet 5.5).
+
 ## 2026-12-27 -- build: 1.0 (6), iPhone Duo two-page layout restored
 
 - The Duo's inner screen (951x669 pt landscape) shows two facing Mushaf pages again, with the controls in the right vertical bar, landscape allowed only when unfolded, and the spine on the physical hinge. This work had only ever existed as uncommitted edits in the local `~/Projects/qiraat-ios` worktree (written 2026-12-17) and was never pushed, so builds 1.0 (4) and (5) did not have it.

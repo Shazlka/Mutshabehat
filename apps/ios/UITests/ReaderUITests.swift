@@ -234,8 +234,11 @@ final class ReaderUITests: XCTestCase {
         transcript.tap()
         transcript.typeText("الحمد رب العالمين")
         review.tap()
-        let omission = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "الكلمة ٢ · لم تظهر")).firstMatch
+        // The interpolated numbers carry invisible bidi isolates (U+2068/U+2069), so match the words first and
+        // compare the full text without those marks.
+        let omission = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "الكلمة")).firstMatch
         XCTAssertTrue(omission.waitForExistence(timeout: 5))
+        XCTAssertTrue(withoutBidiMarks(omission.label).hasPrefix("الكلمة ٢ · لم تظهر"))
         saveScreenshot(named: "recitation-correction")
 
         app.buttons["محاولة جديدة"].tap()

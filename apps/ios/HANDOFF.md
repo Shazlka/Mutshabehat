@@ -6,6 +6,10 @@ Current baseline: **`qiraat/base`**, tag `qiraat-baseline-2026-12-04`. Older mil
 This is the active handoff and reference baseline for the native iPhone/iPad app in `apps/ios` and the Android app in `apps/android`.
 The repository-root `HANDOFF.md` describes the web application and production backend; do not replace it with mobile state.
 
+## 2026-12-27 -- recitation UI test fixed (test-only)
+
+The test matched text without allowing for invisible bidi marks; see `apps/ios/CHANGELOG.md`. App code unchanged.
+
 ## 2026-12-27 -- iPhone Duo two-page layout restored (build 1.0 (6))
 
 The Duo inner-screen spread (951x669 pt) was lost because it only lived as uncommitted edits in `~/Projects/qiraat-ios`. Restored from a Time Machine snapshot; details and what was left out are in `apps/ios/CHANGELOG.md`. The recovered tree and patch: `~/Backups/qiraat-recovered-duo-layout-20261227` (local only). Untested: portrait/cover on a real Duo, the rail clearance under the iOS 27 status bar.
