@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-27 -- base version set: `qiraat-baseline-2026-12-27`
+
+- The owner chose this version as the base to return to: iOS 1.0 (6) and Android 0.4.19-parity (20), with the sync fix, recitation, the watch Mushaf and the iPhone Duo two-page layout (PR 42, `10898933`). Docs only; no app code changed. How to return to it: `apps/ios/HANDOFF.md`.
+
 ## 2026-12-25 — Recitation practice from المزيد → التسميع
 
 - Choose an ayah on the current page, recite in one or more parts, edit recognition errors and retry. Word alignment flags possible omissions, insertions and substitutions and displays the original Hafs text from the bundled Mushaf. It does not assess vowels, tajwid or alternate readings.

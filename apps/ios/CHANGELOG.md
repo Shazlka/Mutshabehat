@@ -1,5 +1,9 @@
 # Qiraat iOS app — changelog
 
+## 2026-12-27 -- base version set: `qiraat-baseline-2026-12-27`
+
+- The owner chose this version as the base to return to: iOS 1.0 (6) and Android 0.4.19-parity (20), with the sync fix, recitation, the watch Mushaf and the iPhone Duo two-page layout (PR 42, `10898933`). Docs only; no app code changed. How to return to it: `apps/ios/HANDOFF.md`.
+
 ## 2026-12-27 -- test: recitation UI test matched the wrong text (test-only fix)
 
 - `testRecitationCorrectsAnOmissionAndClearsFeedbackOnNavigation` failed at the omission check. Cause: the app text «الكلمة ٢ · لم تظهر …» is a localized interpolation, so SwiftUI wraps the numbers in invisible bidi isolates (U+2068/U+2069) and `BEGINSWITH "الكلمة ٢ · لم تظهر"` never matched. The screen was correct (checked: field held the typed text, review button enabled, label showed the right word 2 and the missing word).

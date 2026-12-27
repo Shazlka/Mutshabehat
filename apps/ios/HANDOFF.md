@@ -1,10 +1,17 @@
-# Qiraat iOS + Android — Agent Handoff (Baseline: Qiraat Base 2026-12-04)
+# Qiraat iOS + Android — Agent Handoff (Baseline: Qiraat Base 2026-12-27)
 
-Last updated: 2026-12-04
-Current baseline: **`qiraat/base`**, tag `qiraat-baseline-2026-12-04`. Older milestone: iOS v1.0 (tag `ios-v1.0`).
+Last updated: 2026-12-27
+Current baseline: **`qiraat/base`**, tag `qiraat-baseline-2026-12-27` (iOS 1.0 (6), Android 0.4.19-parity (20)). Older milestone: iOS v1.0 (tag `ios-v1.0`).
 
 This is the active handoff and reference baseline for the native iPhone/iPad app in `apps/ios` and the Android app in `apps/android`.
 The repository-root `HANDOFF.md` describes the web application and production backend; do not replace it with mobile state.
+
+## THE BASE VERSION: `qiraat-baseline-2026-12-27` (chosen by the owner 2026-12-27)
+
+- This is the one version to return to. iOS 1.0 (6) as tested by the owner on the iPhone Duo, plus Android 0.4.19-parity (20). It includes the cloud sync fix, recitation (التسميع), the watch Mushaf and the Duo two-page layout.
+- See it: `git checkout qiraat-baseline-2026-12-27`. Bring only the app code back: `git checkout qiraat-baseline-2026-12-27 -- apps/ios apps/android`.
+- Never move or delete this tag. A later baseline gets a new dated tag.
+- Android has no two-page foldable layout yet. Known: 19 language-dependent iOS tests fail here (QiraatSyncStatusTests 18, QiraatFilterNameTests 1).
 
 ## 2026-12-27 -- recitation UI test fixed (test-only)
 
@@ -14,11 +21,11 @@ The test matched text without allowing for invisible bidi marks; see `apps/ios/C
 
 The Duo inner-screen spread (951x669 pt) was lost because it only lived as uncommitted edits in `~/Projects/qiraat-ios`. Restored from a Time Machine snapshot; details and what was left out are in `apps/ios/CHANGELOG.md`. The recovered tree and patch: `~/Backups/qiraat-recovered-duo-layout-20261227` (local only). Untested: portrait/cover on a real Duo, the rail clearance under the iOS 27 status bar.
 
-## 🎯 Qiraat Base — current baseline for iOS and Android (2026-12-04) — START HERE
+## 🎯 Qiraat Base — START HERE (setup notes from 2026-12-04; the base version is the 2026-12-27 tag above)
 
 **Core Quran reference (2026-12-06):** QUL (Tarteel) is the trusted reference for the core Quran layer (layout, words, fonts, metadata); see `docs/reference/QUL.md` (resources, checksums, licence status NOT yet confirmed, how to re-verify with `scripts/qul/verify_core.py`). Qiraat stays a separate layer. T7 (2026-12-06): page metadata (`page-metadata.json`, `page-ayahs.json`) corrected to the word-fixture pages (56 ayahs); iOS code that reads those files should re-sync, see CHANGELOG.md.
 
-**Branch `qiraat/base` on GitHub is the single source for both mobile apps.** Tag `qiraat-baseline-2026-12-04` marks this baseline. Start all future work from it, on short-lived `claude/<topic>` or `qiraat/<topic>` branches off `qiraat/base`. `main` stays the web app (Vercel) and is never merged with this branch.
+**Branch `qiraat/base` on GitHub is the single source for both mobile apps.** Tag `qiraat-baseline-2026-12-27` marks the baseline. Start all future work from it, on short-lived `claude/<topic>` or `qiraat/<topic>` branches off `qiraat/base`. `main` stays the web app (Vercel) and is never merged with this branch.
 
 **What it contains**
 - Everything from `ios/firebase-delta-sync` (production iOS line: Firebase delta sync, App Store v1 work).
@@ -35,7 +42,7 @@ The Duo inner-screen spread (951x669 pt) was lost because it only lived as uncom
 
 **Branch cleanup (2026-12-04):** all other GitHub branches were deleted after being saved as `archive/<name>` tags (list with SHAs: `~/Backups/branches-before-delete-20261204.txt`). Remaining branches: `main`, `qiraat/base`, `qiraat_apk` (protected; GitHub refused the delete). Restore one with `git push origin refs/tags/archive/<name>:refs/heads/<name>`.
 
-**Roll back to this baseline:** `git checkout qiraat-baseline-2026-12-04`, or `git checkout qiraat-baseline-2026-12-04 -- apps/ios apps/android`.
+**Roll back to the baseline:** `git checkout qiraat-baseline-2026-12-27`, or `git checkout qiraat-baseline-2026-12-27 -- apps/ios apps/android`.
 
 **Open items:** iOS stalls (Search/Index, launch 412 ms, Settings, Qiraat picker); Android T1-3, T1-4, T1-8 to T1-11, then T2; module split, dead-code removal, UI↔DB↔API map.
 
@@ -45,7 +52,7 @@ The Duo inner-screen spread (951x669 pt) was lost because it only lived as uncom
 
 ## 2026-12-27 — iPhone Duo runs 1.0 (5): sync fix + watch app (PR 37) + recitation (PR 40)
 
-- The combined code is on `claude/project-thread-9swihg`, not in `qiraat/base`; PR 37 and PR 40 are still open. **A build from plain `qiraat/base` would remove both features from the Duo.** Check which version a phone runs before installing.
+- Merged into `qiraat/base` later the same day (PR 42, `10898933`), with the two-page layout of 1.0 (6). Check which version a phone runs before installing.
 - Installed elsewhere with the sync fix: iPhone Air 1.0 (4), Samsung 0.4.19-parity (20). Not updated: iPhone 15 Pro Max.
 - Open: try the recitation screen, the live microphone and the watch app on real devices.
 - Roll back: reinstall the previous build as an update; the data backup is `~/Backups/qiraat-iphone-duo-20261227-1311-pre-build5-install` on the MacBook Air. Never uninstall.
