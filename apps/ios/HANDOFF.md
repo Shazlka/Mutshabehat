@@ -6,6 +6,10 @@ Current baseline: **`qiraat/base`**, tag `qiraat-baseline-2026-12-04`. Older mil
 This is the active handoff and reference baseline for the native iPhone/iPad app in `apps/ios` and the Android app in `apps/android`.
 The repository-root `HANDOFF.md` describes the web application and production backend; do not replace it with mobile state.
 
+## 2026-12-27 -- iPhone Duo two-page layout restored (build 1.0 (6))
+
+The Duo inner-screen spread (951x669 pt) was lost because it only lived as uncommitted edits in `~/Projects/qiraat-ios`. Restored from a Time Machine snapshot; details and what was left out are in `apps/ios/CHANGELOG.md`. The recovered tree and patch: `~/Backups/qiraat-recovered-duo-layout-20261227` (local only). Untested: portrait/cover on a real Duo, the rail clearance under the iOS 27 status bar.
+
 ## 🎯 Qiraat Base — current baseline for iOS and Android (2026-12-04) — START HERE
 
 **Core Quran reference (2026-12-06):** QUL (Tarteel) is the trusted reference for the core Quran layer (layout, words, fonts, metadata); see `docs/reference/QUL.md` (resources, checksums, licence status NOT yet confirmed, how to re-verify with `scripts/qul/verify_core.py`). Qiraat stays a separate layer. T7 (2026-12-06): page metadata (`page-metadata.json`, `page-ayahs.json`) corrected to the word-fixture pages (56 ayahs); iOS code that reads those files should re-sync, see CHANGELOG.md.

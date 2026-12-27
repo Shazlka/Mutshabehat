@@ -58,7 +58,7 @@ struct ReaderTopBar: View {
     /// from the bottom up and takes the rail's lower part. The page numbers stand under the pages.
     private var column: some View {
         let ink = Color(uiColor: appearance.ink(for: traits))
-        return VStack(alignment: .leading, spacing: 14) {
+        return VStack(alignment: .leading, spacing: 12) {
             surahTitleButton(ink: ink, tight: false, wraps: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if let section { railSection(section, ink: ink) }
@@ -79,12 +79,12 @@ struct ReaderTopBar: View {
             }
             qiraatFilterChip(vertical: true)
             // The space left is shared by this gap and the bar, so the bar takes the rail's lower part.
-            Spacer(minLength: 16)
+            Spacer(minLength: 10)
             khatmaBar
         }
-        .padding(.top, 20)
-        .padding(.bottom, 16)
-        .padding(.horizontal, 10)
+        .padding(.top, 14)
+        .padding(.bottom, 12)
+        .padding(.horizontal, 8)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
     }
@@ -121,7 +121,7 @@ struct ReaderTopBar: View {
             VStack(spacing: 8) {
                 KhatmaBar(fraction: fraction, tint: tint)
                     .frame(width: 12)
-                    .frame(minHeight: 96, maxHeight: .infinity)
+                    .frame(minHeight: 72, maxHeight: .infinity)
                 Text(verbatim: memorizationLanguage == .english ? "\(percent)%" : "\(ArabicDigits.string(percent))٪")
                     .font(.system(.subheadline, design: .rounded).weight(.bold))
                     .monospacedDigit()

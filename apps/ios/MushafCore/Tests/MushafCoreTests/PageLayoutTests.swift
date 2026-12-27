@@ -113,4 +113,15 @@ import Testing
         #expect(abs(odd.minX - 590) < 0.001 && abs(even.maxX - 590) < 0.001, "both pages touch the spine")
         #expect(abs(odd.midY - right.midY) < 0.001 && abs(even.midY - left.midY) < 0.001)
     }
+
+    @Test func widePortraitAndShortCoverScreensBoundFontSizeToRowHeight() throws {
+        let db = try openDatabase()
+        let counts = Dictionary(uniqueKeysWithValues: try db.surahs().map { ($0.number, $0.ayahCount) })
+        let page50 = try db.page(50)
+        for size in [CGSize(width: 669, height: 795), CGSize(width: 466, height: 483)] {
+            let layout = PageLayout(page: page50, pageSize: size, surahAyahCounts: counts) { _, s in s }
+            let rowHeight = layout.lines[0].rect.height
+            #expect(layout.fontSize <= rowHeight * 0.74 + 0.001, "size \(size)")
+        }
+    }
 }

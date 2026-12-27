@@ -1,5 +1,13 @@
 # Qiraat iOS app — changelog
 
+## 2026-12-27 -- build: 1.0 (6), iPhone Duo two-page layout restored
+
+- The Duo's inner screen (951x669 pt landscape) shows two facing Mushaf pages again, with the controls in the right vertical bar, landscape allowed only when unfolded, and the spine on the physical hinge. This work had only ever existed as uncommitted edits in the local `~/Projects/qiraat-ios` worktree (written 2026-12-17) and was never pushed, so builds 1.0 (4) and (5) did not have it.
+- Recovered from the Time Machine local snapshot of 2026-12-26 13:06 (same content in 2026-12-27 05:05); a copy of the whole tree and the patch are in `~/Backups/qiraat-recovered-duo-layout-20261227` (kept local, may hold ignored files).
+- Applied only the layout: `MushafCore/Navigation.swift` (`Spread.isSpread`: landscape and (width >= 1024 or width >= 820 and height >= 580)), `PageLayout.swift` (font bounded by row height), `ReaderLayout`, `ReaderView`, `ReaderActionRail`, `MushafPager`, `PageController`, `ReaderTopBar`, `ReaderSettingsView` (Reading/Learning picker when unfolded), `MutshabehatApp` (orientation gate), `project.yml` (landscape orientations; build 6 for app and watch), and their tests. Left out: the Firebase sync edits, Android, CHANGELOG hunks. The recitation screen and the watch app are untouched. `Localizable.xcstrings` needed no change.
+- Not applied, still only in the recovered copy: `DailyReadingProgress.swift`, `Modules/`, `PRODUCT.md`, cloud auth notes.
+- Written by Claude (Sonnet 5.5). Tests and device result: see the entries below once recorded.
+
 ## 2026-12-27 -- build: 1.0 (5) on the iPhone Duo (sync fix, watch app and recitation together)
 
 - The Duo was found on 1.0 (3), most likely the recitation build, so a plain build would have dropped a feature. 1.0 (5) combines the sync fix (PR 38), the watch app (PR 37) and recitation (PR 40), so nothing is dropped. The watch app's build number is now 5 as well.

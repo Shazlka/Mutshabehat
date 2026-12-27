@@ -107,8 +107,8 @@ public struct PageLayout: Sendable {
 
         // Fit font size to body width so lines fill the page comfortably without large empty gaps,
         // bounded by row height so glyphs never overlap vertically.
-        let targetFontSize = min(body.width / 16.2, rowHeight * 0.74)
-        let fontSize = max(pageSize.width * K.fontSizeRatio, targetFontSize)
+        let preferredFontSize = max(pageSize.width * K.fontSizeRatio, body.width / 16.2)
+        let fontSize = rowHeight > 0 ? min(preferredFontSize, rowHeight * 0.74) : preferredFontSize
         self.fontSize = fontSize
 
         lines = visible.enumerated().map { row, line in

@@ -3,6 +3,7 @@ import UIKit
 
 @main
 struct MutshabehatApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var account = CloudAccount()
 
     var body: some Scene {
@@ -60,5 +61,24 @@ private struct AccountReader: View {
 
     private func load() {
         library = MushafLibrary.load(cloudAccount: account)
+    }
+}
+
+private final class AppDelegate: NSObject, UIApplicationDelegate {
+    func application(_ application: UIApplication,
+                     supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            return .all
+        }
+        let scene = window?.windowScene
+            ?? application.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        let effective = scene?.effectiveGeometry.coordinateSpace.bounds ?? .zero
+        let screen = scene?.screen.bounds ?? .zero
+        let fallback = window?.bounds ?? .zero
+        let bounds = !effective.isEmpty ? effective : (!screen.isEmpty ? screen : fallback)
+        if ReaderLayout.supportsLandscape(width: Double(bounds.width), height: Double(bounds.height)) {
+            return [.portrait, .landscapeLeft, .landscapeRight]
+        }
+        return .portrait
     }
 }

@@ -76,6 +76,11 @@ struct ReaderView: View {
     @State private var sideWordPage: Int?
     /// iPad landscape: the header and footer stand as side rails, and the page takes the full height.
     @State private var usesRails = false
+    /// iOS 27 vertical bar on iPhone Duo (closed cover or unfolded internal): controls live inside the system right vertical bar.
+    @State private var hasSystemRightBar = false
+    @State private var systemRightBarWidth: CGFloat = 0
+    @State private var systemRightBarClearance: CGFloat = 164
+    @State private var verticalBarHidden = false
     /// The header's surah name and juz/hizb for the page and language they were built for; a page turn or a change
     /// of language replaces it, so `body` does not read the page's metadata on every pass.
     @State private var headerCache = KeyedCache<HeaderKey, HeaderInfo>()
@@ -84,51 +89,102 @@ struct ReaderView: View {
 
     var body: some View {
         GeometryReader { geometry in
-            let layout = ReaderLayout.resolve(width: geometry.size.width, height: geometry.size.height,
+            let isRTL = appLanguage.layoutDirection == .rightToLeft
+            let physicalLeftSafe = isRTL ? geometry.safeAreaInsets.trailing : geometry.safeAreaInsets.leading
+            let physicalRightSafe = isRTL ? geometry.safeAreaInsets.leading : geometry.safeAreaInsets.trailing
+            let fullWidth = geometry.size.width + physicalLeftSafe + physicalRightSafe
+            let fullHeight = geometry.size.height + geometry.safeAreaInsets.top + geometry.safeAreaInsets.bottom
+            let isPad = UIDevice.current.userInterfaceIdiom == .pad
+            let rightBarWidth = ReaderLayout.verticalBarWidth(physicalRightSafe: physicalRightSafe, isPad: isPad)
+            let rightBarActive = rightBarWidth > 0
+            let foldablePhone = rightBarActive || ReaderLayout.isFoldablePhone(width: Double(fullWidth), height: Double(fullHeight), isPad: isPad)
+            let layout = ReaderLayout.resolve(width: Double(fullWidth), height: Double(fullHeight),
                                               landscapeView: LandscapeView(stored: landscapeView))
-            let rails = layout != .single
+            let usesLeftRail = layout != .single && (isPad || rightBarActive)
+            let usesPadRightRail = layout != .single && isPad
+            let leftRailWidth = rightBarActive
+                ? ReaderLayout.hingeBalancedLeftWidth(physicalLeftSafe: physicalLeftSafe, physicalRightSafe: physicalRightSafe)
+                : ReaderLayout.railWidth(for: fullWidth)
+            let hingeGap: CGFloat = (rightBarActive && layout == .spread) ? ReaderLayout.foldableHingeHalfGap : 0
+            let barClearance = ReaderLayout.verticalBarStatusClearance(width: Double(fullWidth), height: Double(fullHeight))
+            let canRotateToLandscape = ReaderLayout.supportsLandscape(width: Double(fullWidth), height: Double(fullHeight))
             ZStack {
                 Color(uiColor: appearance.desk(for: interfaceTraits, tint: qiraatDisplay.pageTint)).ignoresSafeArea()
                 // Left to right whatever the app's language: the information rail on the left, the page, the Qiraat
                 // side bar (learning view) and the action rail on the right, as on the web.
                 HStack(spacing: 0) {
-                    if rails {
+                    if usesLeftRail && leftRailWidth > 0 {
                         readerHeader(axis: .vertical)
                             .environment(\.layoutDirection, appLanguage.layoutDirection)
-                            .frame(width: ReaderLayout.railWidth)
+                            .frame(width: leftRailWidth)
                             .contentShape(Rectangle())
                             .simultaneousGesture(railSwipe)
                     }
                     if layout == .learning {
-                        mushafPager(spread: false, fillsHeight: true)
+                        mushafPager(spread: false, fillsHeight: usesLeftRail, noBottomBar: foldablePhone,
+                                    stretchesToFill: foldablePhone, hingeInset: 0)
                         Rectangle().fill(Color(uiColor: .separator)).frame(width: 0.5).ignoresSafeArea()
                         learningSideBar
                             .frame(width: ReaderLayout.sideBarWidth(screenWidth: geometry.size.width))
+                            .padding(.top, usesLeftRail ? 0 : 52)
                             .environment(\.layoutDirection, appLanguage.layoutDirection)
                     } else {
-                        mushafPager(spread: layout == .spread, fillsHeight: rails)
+                        mushafPager(spread: layout == .spread, fillsHeight: usesLeftRail, noBottomBar: foldablePhone,
+                                    stretchesToFill: foldablePhone, hingeInset: hingeGap)
                     }
-                    if rails {
-                        actionRail
+                    if usesPadRightRail {
+                        actionRail(visible: chromeVisible, floating: false)
                             .environment(\.layoutDirection, appLanguage.layoutDirection)
-                            .frame(width: ReaderLayout.railWidth)
+                            .frame(width: ReaderLayout.railWidth(for: fullWidth))
                             .contentShape(Rectangle())
                             .simultaneousGesture(railSwipe)
                     }
                 }
                 .environment(\.layoutDirection, .leftToRight)
             }
+            .onChange(of: canRotateToLandscape, initial: true) { _, _ in
+                for scene in UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }) {
+                    for window in scene.windows {
+                        window.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
+                    }
+                }
+            }
             .onChange(of: layout, initial: true) { _, newValue in
                 isSpread = newValue == .spread
                 isLearning = newValue == .learning
-                usesRails = newValue != .single
+                usesRails = newValue != .single && (isPad || rightBarActive)
+            }
+            .onChange(of: rightBarActive, initial: true) { _, newValue in
+                hasSystemRightBar = newValue
+                usesRails = layout != .single && (isPad || newValue)
+            }
+            .onChange(of: rightBarWidth, initial: true) { _, newValue in
+                systemRightBarWidth = newValue
+            }
+            .onChange(of: barClearance, initial: true) { _, newValue in
+                systemRightBarClearance = newValue
+            }
+        }
+        .overlay {
+            if hasSystemRightBar && systemRightBarWidth > 0 {
+                HStack(spacing: 0) {
+                    Spacer(minLength: 0)
+                    actionRail(visible: !verticalBarHidden, floating: true)
+                        .environment(\.layoutDirection, appLanguage.layoutDirection)
+                        .frame(width: systemRightBarWidth)
+                        .padding(.top, systemRightBarClearance)
+                        .padding(.bottom, max(safeBottom, 12))
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .environment(\.layoutDirection, .leftToRight)
+                .ignoresSafeArea(.container, edges: [.horizontal, .top, .bottom])
             }
         }
         .overlay(alignment: .top) {
             if !usesRails { readerHeader(axis: .horizontal) }
         }
         .overlay(alignment: .bottom) {
-            if !usesRails {
+            if !usesRails && !hasSystemRightBar {
             GeometryReader { _ in
                 ReaderBottomBar(
                     chromeVisible: chromeVisible,
@@ -161,11 +217,17 @@ struct ReaderView: View {
             .ignoresSafeArea(.container, edges: .bottom)
             }
         }
-        // The action rail hides by itself, as the footer does, when that option is on.
-        .task(id: "\(usesRails)-\(chromeVisible)-\(page)-\(autoHidesFooter)") {
-            guard usesRails, autoHidesFooter, chromeVisible else { return }
-            try? await Task.sleep(for: .seconds(10))
-            if !Task.isCancelled { withAnimation(.easeInOut(duration: 0.2)) { chromeVisible = false } }
+        // The action rail / system right vertical bar hides by itself, as the footer does, when that option is on.
+        .task(id: "\(usesRails)-\(hasSystemRightBar)-\(chromeVisible)-\(verticalBarHidden)-\(page)-\(autoHidesFooter)") {
+            guard autoHidesFooter else { return }
+            if hasSystemRightBar {
+                guard !verticalBarHidden else { return }
+                try? await Task.sleep(for: .seconds(10))
+                if !Task.isCancelled { withAnimation(.easeInOut(duration: 0.2)) { verticalBarHidden = true } }
+            } else if usesRails && chromeVisible {
+                try? await Task.sleep(for: .seconds(10))
+                if !Task.isCancelled { withAnimation(.easeInOut(duration: 0.2)) { chromeVisible = false } }
+            }
         }
         .overlay(alignment: .top) {
             if qiraat.enabled, library.qiraat != nil {
@@ -693,7 +755,9 @@ struct ReaderView: View {
             khatmaPercent: tracker.khatmaPercent,
             openStatistics: { PerfSignpost.event("tap.statistics"); showingStatistics = true },
             onTapHeader: {
-                withAnimation(.easeInOut(duration: 0.2)) { chromeVisible.toggle() }
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    if hasSystemRightBar { verticalBarHidden.toggle() } else { chromeVisible.toggle() }
+                }
             },
             openIndex: { PerfSignpost.event("tap.index"); showingIndex = true },
             axis: axis
@@ -718,7 +782,7 @@ struct ReaderView: View {
     }
 
     /// The footer's actions as the right side rail; it shows and hides with a tap on the page, as the footer does.
-    private var actionRail: some View {
+    private func actionRail(visible: Bool, floating: Bool = false) -> some View {
         ReaderActionRail(
             appearance: appearance,
             traits: interfaceTraits,
@@ -738,15 +802,17 @@ struct ReaderView: View {
                 case .legend: PerfSignpost.event("tap.qiraatLegend"); showingQiraatLegend = true
                 default: qiraatRoute = route
                 }
-            }
+            },
+            floating: floating
         )
-        .opacity(chromeVisible ? 1 : 0)
-        .allowsHitTesting(chromeVisible)
-        .accessibilityHidden(!chromeVisible)
-        .animation(.easeInOut(duration: 0.2), value: chromeVisible)
+        .opacity(visible ? 1 : 0)
+        .allowsHitTesting(visible)
+        .accessibilityHidden(!visible)
+        .animation(.easeInOut(duration: 0.2), value: visible)
     }
 
-    private func mushafPager(spread: Bool, fillsHeight: Bool = false) -> some View {
+    private func mushafPager(spread: Bool, fillsHeight: Bool = false, noBottomBar: Bool = false,
+                             stretchesToFill: Bool = false, hingeInset: CGFloat = 0) -> some View {
         MushafPager(library: library, page: $page, spread: spread,
                     turnStyle: PageTurnStyle(stored: pageTurn),
                     appearance: appearance,
@@ -760,14 +826,21 @@ struct ReaderView: View {
                     bookmarksVersion: tracker.bookmarksVersion,
                     chromeVisible: chromeVisible,
                     fillsHeight: fillsHeight,
-                    onTapCentre: { withAnimation(.easeInOut(duration: 0.2)) { chromeVisible.toggle() } },
+                    noBottomBar: noBottomBar,
+                    stretchesToFill: stretchesToFill,
+                    hingeInset: hingeInset,
+                    onTapCentre: {
+                        withAnimation(.easeInOut(duration: 0.2)) {
+                            if hasSystemRightBar { verticalBarHidden.toggle() } else { chromeVisible.toggle() }
+                        }
+                    },
                     onTapWord: openQiraat,
                     onLongPressAyah: { pressedPage, ayahKey in
                         handleLongPress(pressedPage, ayahKey)
                     })
         // Single ↔ spread needs a different spine, and the page's frame depends on the rails: rebuild the pager,
         // keep the page.
-        .id("\(spread)-\(fillsHeight)-\(PageTurnStyle(stored: pageTurn).effective(spread: spread, reduceMotion: UIAccessibility.isReduceMotionEnabled).rawValue)")
+        .id("\(spread)-\(fillsHeight)-\(noBottomBar)-\(stretchesToFill)-\(Int(hingeInset))-\(PageTurnStyle(stored: pageTurn).effective(spread: spread, reduceMotion: UIAccessibility.isReduceMotionEnabled).rawValue)")
         // The rails' stack is left to right; the pager keeps the app's own direction, which sets which edge turns
         // the page forward.
         .environment(\.layoutDirection, appLanguage.layoutDirection)

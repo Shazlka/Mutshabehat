@@ -17,6 +17,12 @@ final class PageController: UIViewController, UIGestureRecognizerDelegate {
     private let isSpreadHalf: Bool
     /// iPad landscape with the side rails: no header or footer to clear, so the page takes the full height.
     private let fillsHeight: Bool
+    /// Controls live in a floating right bar instead of the bottom bar (iPhone Duo).
+    private let noBottomBar: Bool
+    /// Stretch page to fill its allocated half/area rather than fitting to print aspect (iPhone Duo landscape spread).
+    private let stretchesToFill: Bool
+    /// Inner gutter on each side of the fold crease in landscape spread.
+    private let hingeInset: CGFloat
     private let onTapCentre: () -> Void
     private let onTapWord: (MushafPage, MushafWord) -> Void
     private let onLongPressAyah: ((MushafPage, AyahKey) -> Void)?
@@ -41,6 +47,9 @@ final class PageController: UIViewController, UIGestureRecognizerDelegate {
          memorizationStatuses: [AyahKey: MemorizationStatus] = [:],
          chromeVisible: Bool = false,
          fillsHeight: Bool = false,
+         noBottomBar: Bool = false,
+         stretchesToFill: Bool = false,
+         hingeInset: CGFloat = 0,
          bannerStyle: SurahBannerStyle = .current,
          onTapCentre: @escaping () -> Void,
          onTapWord: @escaping (MushafPage, MushafWord) -> Void,
@@ -51,6 +60,9 @@ final class PageController: UIViewController, UIGestureRecognizerDelegate {
         self.pageTint = qiraat.pageTint
         self.isSpreadHalf = isSpreadHalf
         self.fillsHeight = fillsHeight
+        self.noBottomBar = noBottomBar
+        self.stretchesToFill = stretchesToFill
+        self.hingeInset = hingeInset
         let spine: PageLayoutConstants.SpineSide = !isSpreadHalf ? .none : page.isRightHandPage ? .left : .right
         pageView.isSpreadHalf = isSpreadHalf
         pageView.spineSide = spine
@@ -181,26 +193,39 @@ final class PageController: UIViewController, UIGestureRecognizerDelegate {
         let topY = max(0, topBannerBottomInWindow - viewOriginInWindow.y)
 
         // The footer bar floats above the home indicator and sits wholly below the paper (`ReaderFooterMetrics`).
-        let footerHeight = ReaderFooterMetrics.footerHeight(safeBottom: windowSafeBottom)
+        // On iPhone Duo (`noBottomBar`), controls live in the floating right bar so the page stretches to the bottom.
+        let footerHeight: CGFloat = noBottomBar ? 4 : ReaderFooterMetrics.footerHeight(safeBottom: windowSafeBottom)
         let windowBottomSafe = windowHeight - windowSafeBottom - footerHeight
         let bottomY = max(topY + 120, windowBottomSafe - viewOriginInWindow.y)
         let pageHeight = bottomY - topY
 
-        if isPad {
+        if isPad || fillsHeight {
             // Reserve top room for top bar / header and bottom page number; with the side rails only the status bar
-            // and the home indicator, and a 12 pt margin.
-            let topInset: CGFloat = fillsHeight ? max(0, windowSafeTop - viewOriginInWindow.y) + 12 : max(topY + 6, 60)
+            // and the home indicator, and a compact vertical margin on shorter foldable screens.
+            let verticalMargin: CGFloat = view.bounds.height < 720 ? 8 : 12
+            let numberGap: CGFloat = view.bounds.height < 720 ? 4 : Self.pageNumberGap
+            let viewBottomInWindow = viewOriginInWindow.y + view.bounds.height
+            let remainingSafeBottom = max(0, windowSafeBottom - (windowHeight - viewBottomInWindow))
+            let topInset: CGFloat = fillsHeight
+                ? max(0, windowSafeTop - viewOriginInWindow.y) + verticalMargin
+                : max(topY + 6, 60)
             let bottomInset: CGFloat = fillsHeight
-                ? windowSafeBottom + 12 + pageNumberLabel.font.lineHeight + Self.pageNumberGap
+                ? remainingSafeBottom + verticalMargin + pageNumberLabel.font.lineHeight + numberGap
                 : max(view.bounds.height - bottomY, 44)
+            let leadingHinge: CGFloat = (isSpreadHalf && page.isRightHandPage) ? hingeInset : 0
+            let trailingHinge: CGFloat = (isSpreadHalf && !page.isRightHandPage) ? hingeInset : 0
             let area = CGRect(
-                x: view.bounds.minX,
+                x: view.bounds.minX + leadingHinge,
                 y: view.bounds.minY + topInset,
-                width: view.bounds.width,
+                width: max(0, view.bounds.width - leadingHinge - trailingHinge),
                 height: max(0, view.bounds.height - topInset - bottomInset)
             )
-            let spine: PageLayoutConstants.SpineSide = !isSpreadHalf ? .none : page.isRightHandPage ? .left : .right
-            pageView.frame = PageLayoutConstants.fittedPageRect(in: area, stretch: false, spine: spine).integral
+            if stretchesToFill {
+                pageView.frame = area.integral
+            } else {
+                let spine: PageLayoutConstants.SpineSide = !isSpreadHalf ? .none : page.isRightHandPage ? .left : .right
+                pageView.frame = PageLayoutConstants.fittedPageRect(in: area, stretch: false, spine: spine).integral
+            }
         } else {
             // Mobile (iPhone): Page is stretched to fill the screen between the top header and bottom footer
             pageView.frame = CGRect(x: 0, y: topY, width: view.bounds.width, height: pageHeight)
@@ -234,8 +259,9 @@ final class PageController: UIViewController, UIGestureRecognizerDelegate {
 
     private func layoutPageNumber(under paperFrame: CGRect) {
         guard fillsHeight else { return }
+        let numberGap: CGFloat = view.bounds.height < 720 ? 4 : Self.pageNumberGap
         let height = ceil(pageNumberLabel.font.lineHeight)
-        pageNumberLabel.frame = CGRect(x: paperFrame.minX, y: paperFrame.maxY + Self.pageNumberGap,
+        pageNumberLabel.frame = CGRect(x: paperFrame.minX, y: paperFrame.maxY + numberGap,
                                        width: paperFrame.width, height: height)
     }
 
