@@ -257,7 +257,7 @@ export function PhoneFooterBar(props: {
       {popover === 'more' ? (
         <PhonePopover id="phone-more-menu" label="قائمة المزيد" openerId="phone-footer-more" onClose={() => setOpen(null)}>
           {morePopoverRows(PHONE_MEMORIZATION_READY).map((row) => row.id === 'mutshabehat' ? (
-            <Link key={row.id} href="/" prefetch={false} role="menuitem" onClick={() => setOpen(null)} className={rowClass}>
+            <Link key={row.id} href={process.env.NEXT_PUBLIC_STATIC_PWA === '1' ? '/mutshabehat' : '/'} prefetch={false} role="menuitem" onClick={() => setOpen(null)} className={rowClass}>
               <span>{row.label}</span><MenuIcon>◫</MenuIcon>
             </Link>
           ) : row.id === 'memorization' && PHONE_MEMORIZATION_READY ? (

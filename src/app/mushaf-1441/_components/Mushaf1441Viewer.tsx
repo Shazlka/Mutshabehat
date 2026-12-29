@@ -1,5 +1,7 @@
 'use client'
 
+import { readerFetch } from '@/lib/reader-api'
+
 import { Fragment, memo, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type FormEvent, type ReactNode, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type TouchEvent as ReactTouchEvent, type WheelEvent as ReactWheelEvent } from 'react'
 import ReactDOM from 'react-dom'
 import Link from 'next/link'
@@ -132,7 +134,7 @@ function readReaderLayer(): ReaderLayer {
   } catch {
     // Storage unavailable — fall through to the default.
   }
-  return 'mutshabehat'
+  return process.env.NEXT_PUBLIC_STATIC_PWA === '1' ? 'none' : 'mutshabehat'
 }
 
 function readMushafTheme(): MushafTheme {
@@ -464,7 +466,7 @@ function getQcfV2FontFamily(pageNumber: number) {
 }
 
 function getQcfV2FontUrl(pageNumber: number) {
-  return `https://verses.quran.foundation/fonts/quran/hafs/v2/woff2/p${pageNumber}.woff2`
+  return process.env.NEXT_PUBLIC_STATIC_PWA === '1' ? `/fonts/p${pageNumber}.woff2` : `https://verses.quran.foundation/fonts/quran/hafs/v2/woff2/p${pageNumber}.woff2`
 }
 
 function clampPage(value: number) {
@@ -662,7 +664,7 @@ export default function Mushaf1441Viewer({
   // Which of the three colour systems owns the page right now. `readReaderLayer` is not used as
   // the initial value: it touches localStorage, which the server render cannot, so it is read in
   // an effect after mount (same pattern as the other reader preferences below).
-  const [readerLayer, setReaderLayer] = useState<ReaderLayer>('mutshabehat')
+  const [readerLayer, setReaderLayer] = useState<ReaderLayer>(process.env.NEXT_PUBLIC_STATIC_PWA === '1' ? 'none' : 'mutshabehat')
   const readerLayerRef = useRef<ReaderLayer>('mutshabehat')
   useEffect(() => { readerLayerRef.current = readerLayer }, [readerLayer])
   const annotationsVisible = readerLayer === 'annotations'
@@ -979,6 +981,15 @@ export default function Mushaf1441Viewer({
   useEffect(() => {
     void loadAnnotationsForPage(pageNumber)
   }, [pageNumber])
+
+  useEffect(() => {
+    if (process.env.NEXT_PUBLIC_STATIC_PWA !== '1') return
+    let active = true
+    void readerFetch('/api/mushaf-1441/annotations?all=1').then(async res => {
+      if (res.ok && active) { const body = await res.json(); if (active && Array.isArray(body.annotations)) setAnnotations(body.annotations) }
+    }).catch(() => {})
+    return () => { active = false }
+  }, [])
 
   // In a spread, also load notes/highlights for the other page of the spread.
   useEffect(() => {
@@ -1487,7 +1498,7 @@ export default function Mushaf1441Viewer({
 
     async function loadAllMutshabehatHighlights() {
       try {
-        const response = await fetch(`/api/mushaf-1441/mutshabehat`)
+        const response = await readerFetch(`/api/mushaf-1441/mutshabehat`)
         if (!response.ok) {
           throw new Error(await readPreviewApiError(response, 'تعذر تحميل متشابهات Supabase لهذه الصفحة.'))
         }
@@ -1601,7 +1612,7 @@ export default function Mushaf1441Viewer({
 
   async function goToAyah(surahNumber: number, ayahNumber: number) {
     const ayahKey = `${surahNumber}:${ayahNumber}`
-    const response = await fetch(`/api/mushaf-1441/page-metadata?ayahKey=${encodeURIComponent(ayahKey)}`)
+    const response = await readerFetch(`/api/mushaf-1441/page-metadata?ayahKey=${encodeURIComponent(ayahKey)}`)
     if (!response.ok) return
     const data = await response.json() as { pageNumber: number }
     setSelectedSurahNumber(surahNumber)
@@ -1653,7 +1664,7 @@ export default function Mushaf1441Viewer({
 
     // loadMushaf1441Page legacy compatibility only.
     const request = (async () => {
-      const response = await fetch(`/api/mushaf-1441/page-words?page=${nextPage}`)
+      const response = await readerFetch(`/api/mushaf-1441/page-words?page=${nextPage}`)
       if (!response.ok) throw new Error(`Failed to load word lines for page ${nextPage}`)
       const loadedPage = await response.json() as MushafPage & { metadata?: Mushaf1441PageMetadata }
       if (loadedPage.metadata) {
@@ -1687,7 +1698,7 @@ export default function Mushaf1441Viewer({
     if (inFlight) return inFlight
 
     const request = (async () => {
-      const response = await fetch(`/api/mushaf-1441/page-metadata?page=${nextPage}`)
+      const response = await readerFetch(`/api/mushaf-1441/page-metadata?page=${nextPage}`)
       if (!response.ok) throw new Error(`Failed to load metadata for page ${nextPage}`)
       const metadata = await response.json() as Mushaf1441PageMetadata
       pageMetadataCacheRef.current = { ...pageMetadataCacheRef.current, [metadata.pageNumber]: metadata }
@@ -1752,7 +1763,7 @@ export default function Mushaf1441Viewer({
       qiraatRulingsByPageRef.current = { ...qiraatRulingsByPageRef.current, [cacheKey]: rulings }
 
       // 2. Fetch live data from /api/mushaf-1441/qiraat in background to reflect live editor/DB updates
-      void fetch(`/api/mushaf-1441/qiraat?page=${nextPage}&debug=${includeUnpublished ? 1 : 0}`)
+      void readerFetch(`/api/mushaf-1441/qiraat?page=${nextPage}&debug=${includeUnpublished ? 1 : 0}`)
         .then(async (res) => {
           // «live» means the database answered; «fixtures» is the bundled copy the route falls back to.
           recordQiraatSync(nextPage, res.ok && res.headers.get('x-qiraat-source') === 'live' ? 'updated' : 'failed')
@@ -2008,7 +2019,7 @@ export default function Mushaf1441Viewer({
     setAnnotationStatus(null)
 
     try {
-      const response = await fetch(`/api/mushaf-1441/annotations?pageNumber=${nextPage}`)
+      const response = await readerFetch(`/api/mushaf-1441/annotations?pageNumber=${nextPage}`)
       if (response.status === 401) {
         setAnnotationSyncAvailable(false)
         setNeedsSignIn(true)
@@ -2058,7 +2069,7 @@ export default function Mushaf1441Viewer({
     setIsAnnotationSaving(true)
     setAnnotationError(null)
     try {
-      const response = await fetch(
+      const response = await readerFetch(
         options?.mode === 'update' && options.id
           ? `/api/mushaf-1441/annotations?id=${encodeURIComponent(options.id)}`
           : '/api/mushaf-1441/annotations',
@@ -2107,7 +2118,7 @@ export default function Mushaf1441Viewer({
 
   async function deleteAnnotation(annotationId: string) {
     setAnnotationError(null)
-    const response = await fetch(`/api/mushaf-1441/annotations?id=${encodeURIComponent(annotationId)}`, {
+    const response = await readerFetch(`/api/mushaf-1441/annotations?id=${encodeURIComponent(annotationId)}`, {
       method: 'DELETE',
     })
 
@@ -2286,7 +2297,7 @@ export default function Mushaf1441Viewer({
     if (existing && existing !== 'error') return
     setGroupDetails((current) => ({ ...current, [groupId]: 'loading' }))
     try {
-      const response = await fetch(`/api/groups/${groupId}`)
+      const response = await readerFetch(`/api/groups/${groupId}`)
       if (!response.ok) throw new Error(`HTTP ${response.status}`)
       const { group } = await response.json() as { group: PopupGroup }
       setGroupDetails((current) => ({ ...current, [groupId]: group }))
@@ -2482,7 +2493,7 @@ export default function Mushaf1441Viewer({
     )
 
     if (saved) {
-      setAnnotationStatus('تم حفظ الملاحظة في Supabase.')
+      setAnnotationStatus(process.env.NEXT_PUBLIC_STATIC_PWA === '1' ? 'تم حفظ الملاحظة على هذا الجهاز.' : 'تم حفظ الملاحظة في Supabase.')
       setEditingNoteId(null)
       setAnnotationDraft(EMPTY_ANNOTATION_DRAFT)
     }
@@ -5088,6 +5099,7 @@ export default function Mushaf1441Viewer({
           filterColor={phoneFilterColor}
           surahPickerOpen={isIndexOpen}
           onOpenSurahPicker={() => setIsIndexOpen(true)}
+          onToggleChrome={phoneChrome.toggle}
           onOpenReaderPicker={() => openQiraatFeature('readerPicker')}
         />
       ) : null}
@@ -5747,7 +5759,7 @@ export default function Mushaf1441Viewer({
         onOpenBookmark={(b) => { void goToPage(b.page, b.ayah ? `${b.surah}:${b.ayah}` : undefined) }}
         onDeleteBookmark={async (id) => {
           const deleted = await deleteAnnotation(id)
-          if (deleted) void loadAnnotationsForPage(pageNumber)
+          if (deleted) { setAnnotations(current => current.filter(a => a.id !== id)); void loadAnnotationsForPage(pageNumber) }
         }}
       />
       <QuranSearchSheet

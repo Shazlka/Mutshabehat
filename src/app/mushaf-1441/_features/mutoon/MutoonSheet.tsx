@@ -1,5 +1,7 @@
 'use client'
 
+import { readerFetch } from '@/lib/reader-api'
+
 import { useEffect, useMemo, useState } from 'react'
 import { mutoonWorks, searchMutoon, type MutoonSnapshot } from '../../../../../packages/qiraat-core/features/mutoon'
 import { FeatureSheet } from '../host/FeatureSheet'
@@ -17,7 +19,7 @@ export function MutoonSheet({ onClose }: { onClose: () => void }) {
     let alive = true
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setLoad({ state: 'loading' })
-    fetch('/api/public/v1/mutoon')
+    readerFetch('/api/public/v1/mutoon')
       .then(async (res) => {
         if (!res.ok) throw new Error(String(res.status))
         const snapshot = (await res.json()) as MutoonSnapshot

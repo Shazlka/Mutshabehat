@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto'
+import { sha256 } from '@noble/hashes/sha2.js'
 import {
   type AyahMemorizationRecord,
   type BatchRecord,
@@ -93,9 +93,7 @@ export function encodeStableJson(value: unknown): string {
  * SHA-256 hash in lowercase hex representation.
  */
 export function sha256Hex(data: string | Uint8Array | Buffer): string {
-  const hash = createHash('sha256')
-  hash.update(typeof data === 'string' ? Buffer.from(data, 'utf8') : data)
-  return hash.digest('hex')
+  return Array.from(sha256(typeof data === 'string' ? new TextEncoder().encode(data) : data), (byte) => byte.toString(16).padStart(2, '0')).join('')
 }
 
 function formatDateString(date: Date, timeZone: string): string {
@@ -166,7 +164,7 @@ export function planRetentionDatesToDelete(
 }
 
 export function decodeMemorizationExport(input: string | Uint8Array | Buffer): MemorizationExport {
-  const text = typeof input === 'string' ? input : Buffer.from(input).toString('utf8')
+  const text = typeof input === 'string' ? input : new TextDecoder().decode(input)
   let raw: unknown
   try {
     raw = JSON.parse(text)

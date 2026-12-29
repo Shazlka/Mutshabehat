@@ -1,3 +1,8 @@
+## 2026-12-29 — Firebase Hosting static PWA migration foundation
+- New static build target (`npm run build:pwa`) in the existing web repository, using the same Quran reader, data, appearance system and native font/icon assets. Includes standalone install manifest, offline public asset caching, and local annotations adapter; no Vercel API dependency in static mode.
+- Native-style RTL swipe-to-reveal bookmark actions and actual reading-progress chip in the mobile header. Browser crypto-compatible memorization backup hashes.
+- Firebase Hosting configuration for the existing `qiraat-mobile-sync` Spark project. Firebase progress sync, live database-backed features, physical iPhone validation and hosting rollout are not complete. No database changes.
+
 ## 2026-11-25 — Web security hardening (dependencies, XSS, CSRF, BOLA, headers)
 - **Dependencies:** Upgraded `next` & `eslint-config-next` (`16.2.6` → `16.4.6`) and ran `npm audit fix` to clear the critical Next.js advisories along with `postcss`, `sharp`, `sanitize-html`, `undici`, `nanoid`, `brace-expansion`, `source-map-js`, and `baseline-browser-mapping` (only transitive `uuid < 11.1.1` inside `exceljs` remains, intentionally avoiding a breaking `exceljs` downgrade).
 - **XSS (`src/components/RichEditor.tsx`):** Sanitized external `value` through `sanitizeNote()` before assigning `el.innerHTML`.

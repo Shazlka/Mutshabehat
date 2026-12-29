@@ -1,5 +1,9 @@
 'use client'
 
+import Link from 'next/link'
+import { useReadingStore } from '@/lib/hooks/useReadingStore'
+import { toArabicDigits } from '@/lib/reading-view'
+
 import type { Mushaf1441PageMetadata } from '../../../../../packages/quran-data/mushaf1441/pageMetadata'
 
 export function PhoneTopBar(props: {
@@ -11,16 +15,21 @@ export function PhoneTopBar(props: {
   surahPickerOpen?: boolean
   onOpenSurahPicker: () => void
   onOpenReaderPicker: () => void
+  onToggleChrome?: () => void
 }) {
   const { metadata } = props
+  const { activeKhatma, loading } = useReadingStore()
+  const percent = Math.max(0, Math.min(100, activeKhatma?.percentComplete ?? 0))
   const rubQuarter = metadata ? ((metadata.rubInJuz - 1) % 4) + 1 : null
   const rubDisc = rubQuarter ? ['◔', '◑', '◕', '●'][rubQuarter - 1] : '○'
   return (
     <header
       className="mushaf-reader-header hidden h-[52px] shrink-0 items-center justify-between gap-1.5 border-b-[0.5px] border-[var(--mushaf-rule-soft)] bg-[var(--mushaf-desk)] px-2.5 text-[var(--mushaf-ink)] max-md:flex md:hidden"
       aria-label="معلومات الصفحة"
+      onClick={event => { if (!(event.target as HTMLElement).closest('button,a')) props.onToggleChrome?.() }}
     >
       <div className="flex min-w-0 flex-1 items-center gap-1.5">
+        <span className="shrink-0 text-[18px] font-bold tabular-nums" aria-label={`صفحة ${props.pageNumber}`}>{toArabicDigits(props.pageNumber)}</span>
         <button
           type="button"
           onClick={props.onOpenSurahPicker}
@@ -30,12 +39,6 @@ export function PhoneTopBar(props: {
         >
           {metadata?.surahNames.join(' · ') ?? 'مصحف المدينة'}
         </button>
-        <span
-          className="shrink-0 text-[15px] font-semibold tabular-nums text-[var(--mushaf-brown)]"
-          aria-label={`صفحة ${props.pageNumber}`}
-        >
-          صفحة {props.pageNumber}
-        </span>
       </div>
       {props.qiraatEnabled && props.filterName && props.filterColor ? (
         <button
@@ -51,6 +54,10 @@ export function PhoneTopBar(props: {
           {props.filterName}
         </button>
       ) : null}
+      <Link href="/reading" aria-label={loading ? 'الختمة' : `الختمة ${Math.round(percent)}٪`} className="phone-chrome-surface flex min-h-9 shrink-0 items-center gap-1 rounded-full px-2 text-xs font-semibold">
+        <span className="grid size-5 place-items-center rounded-full" style={{background:`conic-gradient(var(--app-progress, #1A7340) ${percent}%, var(--mushaf-rule-soft) 0)`}} aria-hidden="true"><span className="size-3.5 rounded-full bg-[var(--mushaf-paper)]" /></span>
+        <span>{loading ? '—' : `${toArabicDigits(Math.round(percent))}٪`}</span>
+      </Link>
       <div
         className="shrink-0 text-end text-[13px] font-semibold leading-4 text-[var(--mushaf-brown)]"
         aria-label={`الجزء ${metadata?.juzNumber ?? '—'}، الحزب ${metadata?.hizbNumber ?? '—'}، الربع ${rubQuarter ?? '—'}`}

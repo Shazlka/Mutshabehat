@@ -1,5 +1,7 @@
 'use client'
 
+import { SwipeActionRow } from '@/components/mobile/SwipeActionRow'
+
 /**
  * Index Sheet (الفهرس) — iOS parity
  * Tabs: «السور» (Surahs), «الأجزاء» (Juz), «الفواصل» (Bookmarks).
@@ -499,8 +501,10 @@ export function IndexSheet({
                     const surahOpt = getMushaf1441SurahOption(b.surah)
                     const surahName = surahOpt?.name ?? `سورة ${b.surah}`
                     return (
-                      <li
+                      <SwipeActionRow
                         key={b.id}
+                        actionLabel={STRINGS.deleteBookmark}
+                        onAction={onDeleteBookmark ? () => onDeleteBookmark(b.id) : undefined}
                         className="group flex items-center justify-between rounded-xl border border-[var(--mushaf-rule,#d7c7a7)] bg-[var(--qiraat-card-fill,#FFFEFA)] p-3.5 transition-all hover:border-[var(--mushaf-gold,#b99b51)]"
                       >
                         <button
@@ -566,7 +570,7 @@ export function IndexSheet({
                             </svg>
                           </button>
                         )}
-                      </li>
+                      </SwipeActionRow>
                     )
                   })}
                 </ul>

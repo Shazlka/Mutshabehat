@@ -62,3 +62,8 @@ scratch/
 
 # Agent worktrees (isolated background-agent checkouts, not part of this repo)
 .claude/worktrees/
+
+# Firebase static build output
+pwa/dist/
+.firebase/
+firebase-debug*.log

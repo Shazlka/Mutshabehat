@@ -1,5 +1,7 @@
 'use client'
 
+import { readerFetch } from '@/lib/reader-api'
+
 // Qiraat data for all 604 pages, for the sheets that look across the Mushaf (usul index, search). Loaded on first
 // use from the public API (15 s CDN cache), six requests at a time, falling back per page to the bundled fixtures,
 // and kept for the rest of the visit. Progress is reported so a sheet can show partial results while it fills.
@@ -32,7 +34,7 @@ const notify = () => listeners.forEach((fn) => fn())
 
 async function loadPage(page: number): Promise<{ variants: QiraatVariant[]; rulings: QiraatRuling[] }> {
   try {
-    const res = await fetch(`/api/public/v1/qiraat?page=${page}`)
+    const res = await readerFetch(`/api/public/v1/qiraat?page=${page}`)
     if (res.ok) {
       const data = (await res.json()) as { variants?: QiraatVariant[]; rulings?: QiraatRuling[] }
       return { variants: data.variants ?? [], rulings: data.rulings ?? [] }

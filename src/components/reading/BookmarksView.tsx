@@ -1,5 +1,7 @@
 'use client'
 
+import { SwipeActionRow } from '@/components/mobile/SwipeActionRow'
+
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import type { BookmarkType, QuranBookmark } from '../../../packages/reading-core'
@@ -199,7 +201,7 @@ function BookmarkCard({ bookmark, onSelectPage, onDelete }: BookmarkCardProps) {
   const surahName = surahOption ? `سورة ${surahOption.name}` : `سورة ${bookmark.surah}`
 
   return (
-    <li className="relative rounded-2xl border border-[var(--qiraat-card-stroke,#d7c7a7)] bg-[var(--qiraat-card-fill,#ffffff)] p-4 shadow-xs transition-colors hover:border-[var(--mushaf-gold,#b99b51)]/40">
+    <SwipeActionRow actionLabel={STRINGS.deleteLabel} onAction={onDelete} className="relative rounded-2xl border border-[var(--qiraat-card-stroke,#d7c7a7)] bg-[var(--qiraat-card-fill,#ffffff)] p-4 shadow-xs transition-colors hover:border-[var(--mushaf-gold,#b99b51)]/40">
       <div className="flex items-start justify-between gap-3">
         {/* Main Content Link */}
         <Link
@@ -259,7 +261,7 @@ function BookmarkCard({ bookmark, onSelectPage, onDelete }: BookmarkCardProps) {
           </button>
         </div>
       </div>
-    </li>
+    </SwipeActionRow>
   )
 }
 
