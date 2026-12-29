@@ -2,7 +2,7 @@ import { createServer } from 'node:http'
 import { createReadStream, statSync } from 'node:fs'
 import { resolve, extname } from 'node:path'
 const folder=resolve('pwa/dist')
-const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.json':'application/json','.png':'image/png','.woff2':'font/woff2','.otf':'font/otf'}
+const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.json':'application/json','.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.woff2':'font/woff2','.otf':'font/otf'}
 createServer((req,res)=>{
   let path=resolve(folder,'.'+new URL(req.url,'http://localhost').pathname);
   if(!path.startsWith(folder+'/')&&path!==folder){res.writeHead(403).end();return}

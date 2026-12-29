@@ -10,7 +10,7 @@ type OpenPopover = 'qiraat' | 'more' | null
 
 const iconClass = 'size-[22px] shrink-0'
 
-function FooterIcon({ id, filled }: { id: PhoneFooterItemId; filled?: boolean }) {
+export function FooterIcon({ id, filled }: { id: PhoneFooterItemId; filled?: boolean }) {
   const common = { className: iconClass, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, 'aria-hidden': true }
   if (id === 'index') return <svg {...common}><path d="M8 6h12M8 12h12M8 18h12" /><circle cx="4" cy="6" r="1" fill="currentColor" stroke="none" /><circle cx="4" cy="12" r="1" fill="currentColor" stroke="none" /><circle cx="4" cy="18" r="1" fill="currentColor" stroke="none" /></svg>
   if (id === 'search') return <svg {...common}><circle cx="10.5" cy="10.5" r="6.5" /><path d="m15.5 15.5 5 5" /></svg>
@@ -83,7 +83,7 @@ function PhonePopover(props: {
   const bounds = phonePopoverStyle()
 
   return (
-    <div className="fixed inset-0 z-[70] md:hidden">
+    <div className="fixed inset-0 z-[70]">
       <button type="button" aria-label="إغلاق القائمة" onClick={onClose} className="absolute inset-0 cursor-default bg-transparent" />
       <div
         ref={panel}
@@ -126,6 +126,9 @@ export function PhoneFooterBar(props: {
   onOpenQiraatFeature: (feature: FeatureName) => void
   onOpenMutoon: () => void
   onOpenSettings: () => void
+  onOpenRecitation?: () => void
+  onOpenMutshabehat?: () => void
+  onOpenMemorization?: () => void
 }) {
   const [popover, setPopover] = useState<OpenPopover>(null)
   const [pressedItem, setPressedItem] = useState<PhoneFooterItemId | null>(null)
@@ -187,11 +190,11 @@ export function PhoneFooterBar(props: {
   return (
     <>
       <div
-        className={`fixed inset-x-0 bottom-0 z-[60] hidden px-2 pb-[max(10px,calc(env(safe-area-inset-bottom)-4px))] transition-[opacity,transform] duration-[220ms] ease-out max-md:block md:hidden ${props.visible ? 'translate-y-0 opacity-100' : 'pointer-events-none translate-y-5 opacity-0'}`}
+        className={`fixed inset-x-0 bottom-0 z-[60] block px-2 pb-[max(10px,calc(env(safe-area-inset-bottom)-4px))] transition-[opacity,transform] duration-[220ms] ease-out ${props.visible ? 'translate-y-0 opacity-100' : 'pointer-events-none translate-y-5 opacity-0'}`}
         aria-hidden={!props.visible}
         onPointerDown={props.onInteraction}
       >
-        <div className="phone-chrome-surface mx-auto grid h-[62px] max-w-md grid-cols-6 rounded-[24px] border px-1 text-[var(--mushaf-ink)] shadow-[0_8px_30px_color-mix(in_srgb,var(--mushaf-ink)_18%,transparent)]" role="toolbar" aria-label="أدوات قارئ المصحف">
+        <div className="phone-chrome-surface mx-auto grid h-[62px] max-w-md grid-cols-6 rounded-[32px] border px-1 text-[var(--mushaf-ink)] shadow-[0_8px_30px_color-mix(in_srgb,var(--mushaf-ink)_18%,transparent)]" role="toolbar" aria-label="أدوات قارئ المصحف">
           {phoneFooterItems(props.qiraatEnabled).map((item) => {
             const menu = item.id === 'qiraat' || item.id === 'more'
             const expanded = popover === item.id
@@ -257,13 +260,36 @@ export function PhoneFooterBar(props: {
       {popover === 'more' ? (
         <PhonePopover id="phone-more-menu" label="قائمة المزيد" openerId="phone-footer-more" onClose={() => setOpen(null)}>
           {morePopoverRows(PHONE_MEMORIZATION_READY).map((row) => row.id === 'mutshabehat' ? (
-            <Link key={row.id} href={process.env.NEXT_PUBLIC_STATIC_PWA === '1' ? '/mutshabehat' : '/'} prefetch={false} role="menuitem" onClick={() => setOpen(null)} className={rowClass}>
-              <span>{row.label}</span><MenuIcon>◫</MenuIcon>
-            </Link>
+            props.onOpenMutshabehat ? (
+              <button key={row.id} type="button" role="menuitem" onClick={() => closeAnd(props.onOpenMutshabehat!)} className={rowClass}>
+                <span>{row.label}</span><MenuIcon>◫</MenuIcon>
+              </button>
+            ) : (
+              <Link key={row.id} href={process.env.NEXT_PUBLIC_STATIC_PWA === '1' ? '/mutshabehat' : '/'} prefetch={false} role="menuitem" onClick={() => setOpen(null)} className={rowClass}>
+                <span>{row.label}</span><MenuIcon>◫</MenuIcon>
+              </Link>
+            )
           ) : row.id === 'memorization' && PHONE_MEMORIZATION_READY ? (
-            <Link key={row.id} href="/memorization" prefetch={false} role="menuitem" onClick={() => setOpen(null)} className={rowClass}>
-              <span>{row.label}</span><MenuIcon>▣</MenuIcon>
-            </Link>
+            props.onOpenMemorization ? (
+              <button key={row.id} type="button" role="menuitem" onClick={() => closeAnd(props.onOpenMemorization!)} className={rowClass}>
+                <span>{row.label}</span><MenuIcon>▣</MenuIcon>
+              </button>
+            ) : (
+              <Link key={row.id} href="/memorization" prefetch={false} role="menuitem" onClick={() => setOpen(null)} className={rowClass}>
+                <span>{row.label}</span><MenuIcon>▣</MenuIcon>
+              </Link>
+            )
+          ) : row.id === 'recitation' ? (
+            <button
+              key={row.id}
+              type="button"
+              role="menuitem"
+              onClick={() => closeAnd(() => props.onOpenRecitation?.())}
+              className={rowClass}
+            >
+              <span>{row.label}</span>
+              <MenuIcon>🎙</MenuIcon>
+            </button>
           ) : (
             <button
               key={row.id}

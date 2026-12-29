@@ -40,10 +40,20 @@ export function qiraatPopoverRows(options: {
   return rows
 }
 
-export const morePopoverRows = (memorizationReady: boolean) => [
-  { id: 'mutshabehat' as const, label: 'المتشابهات' },
-  { id: 'memorization' as const, label: 'الحفظ', disabled: !memorizationReady, hint: memorizationReady ? undefined : 'قريبًا' },
-  { id: 'mutoon' as const, label: 'المتون' },
+export type MorePopoverRowId = 'mutshabehat' | 'memorization' | 'recitation' | 'mutoon'
+
+export interface MorePopoverRowModel {
+  id: MorePopoverRowId
+  label: string
+  disabled?: boolean
+  hint?: string
+}
+
+export const morePopoverRows = (memorizationReady: boolean): MorePopoverRowModel[] => [
+  { id: 'mutshabehat', label: 'المتشابهات' },
+  { id: 'memorization', label: 'الحفظ', disabled: !memorizationReady, hint: memorizationReady ? undefined : 'قريبًا' },
+  { id: 'recitation', label: 'التسميع' },
+  { id: 'mutoon', label: 'المتون' },
 ]
 
 export function phonePopoverStyle(): {
@@ -59,4 +69,3 @@ export function phonePopoverStyle(): {
     right: 'max(8px, env(safe-area-inset-right, 0px))',
   }
 }
-

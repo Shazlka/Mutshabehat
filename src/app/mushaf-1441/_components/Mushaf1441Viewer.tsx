@@ -5,7 +5,37 @@ import { readerFetch } from '@/lib/reader-api'
 import { Fragment, memo, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type FormEvent, type ReactNode, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type TouchEvent as ReactTouchEvent, type WheelEvent as ReactWheelEvent } from 'react'
 import ReactDOM from 'react-dom'
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { useReadingPreferences } from './useReadingPreferences'
+import { useReadingStore } from '@/lib/hooks/useReadingStore'
+import { useMemorizationStore } from '@/lib/hooks/useMemorizationStore'
+import { MemorizationStatus } from '../../../../packages/memorization-core/types'
+import { toArabicDigits } from '@/lib/reading-view'
+import { BookmarksView } from '@/components/reading/BookmarksView'
+import { ReadingStatisticsView } from '@/components/reading/ReadingStatisticsView'
+import { AddReadingSessionSheet } from '@/components/reading/AddReadingSessionSheet'
+import { SurahBanner } from './SurahBanner'
+import {
+  readSurahBannerStyle,
+  saveSurahBannerStyle,
+  type SurahBannerStyleId,
+} from './surahBannerStyle'
+import {
+  readLandscapeView,
+  readPageTurnStyle,
+  resolveReaderLayout,
+  saveLandscapeView,
+  savePageTurnStyle,
+  useReaderViewport,
+  type LandscapeViewMode,
+  type PageTurnStyleMode,
+} from './readerLayout'
+import { ReaderLeftRail, type PageMemoMark } from './ios/ReaderLeftRail'
+import { ReaderRightRail } from './ios/ReaderRightRail'
+import { IosSettingsSheet } from './ios/IosSettingsSheet'
+import { AyahBookmarkDialog } from './ios/AyahBookmarkDialog'
+import { RecitationSheet } from '../_features/recitation/RecitationSheet'
+import { MutshabehatPwaView } from '../_features/mutshabehat/MutshabehatPwaView'
 import PageCurlOverlay, { type PageCurlHandle, type PageCurlRect } from './PageCurlOverlay'
 import ArabicDiff, { type Part } from '@/components/ArabicDiff'
 import type {
@@ -677,13 +707,37 @@ export default function Mushaf1441Viewer({
     ? 'qiraat'
     : readerLayer === 'mutshabehat' ? 'mutshabehat' : 'notes'
 
-  // Desktop keeps the existing three themes. Phones use the separate iOS appearance model.
+  // Desktop keeps the existing three themes in Next.js web; the Firebase PWA & phones use the full iOS appearance & layout model.
+  const router = useRouter()
+  const viewport = useReaderViewport()
+  const readingStore = useReadingStore()
+  const memoStore = useMemorizationStore()
   const [mushafTheme, setMushafTheme] = useState<MushafTheme>('sepia')
   const [mushafAppearance, setMushafAppearance] = useState<MushafAppearance>('system')
+  const [bannerStyle, setBannerStyle] = useState<SurahBannerStyleId>('royal')
+  const [landscapeView, setLandscapeView] = useState<LandscapeViewMode>('reading')
+  const [pageTurnStyle, setPageTurnStyle] = useState<PageTurnStyleMode>('curl')
+  const [memoShowsBannerMark, setMemoShowsBannerMark] = useState(true)
+  const [memoShowsAyahMarker, setMemoShowsAyahMarker] = useState(false)
+  const [isRecitationOpen, setIsRecitationOpen] = useState(false)
+  const [isMutshabehatOpen, setIsMutshabehatOpen] = useState(false)
+  const [isBookmarksSheetOpen, setIsBookmarksSheetOpen] = useState(false)
+  const [isStatisticsSheetOpen, setIsStatisticsSheetOpen] = useState(false)
+  const [isAddSessionOpen, setIsAddSessionOpen] = useState(false)
+  const [bookmarkDialogTarget, setBookmarkDialogTarget] = useState<{
+    surahNumber: number
+    surahName: string
+    ayahNumber: number
+    pageNumber: number
+  } | null>(null)
   const isPhone = useSyncExternalStore(subscribeToPhoneQuery, getPhoneSnapshot, getMediaServerSnapshot)
+  const isIosUi = process.env.NEXT_PUBLIC_STATIC_PWA === '1' || isPhone
   const systemPrefersDark = useSyncExternalStore(subscribeToDarkQuery, getDarkSnapshot, getMediaServerSnapshot)
+  const isDarkAppearance = isIosUi
+    ? (mushafAppearance === 'dark' || mushafAppearance === 'blackPage' || (mushafAppearance === 'system' && systemPrefersDark))
+    : (mushafTheme === 'dark')
   const [isSettingsOpen, setIsSettingsOpen] = useState(false)
-  const readingPreferences = useReadingPreferences(isSettingsOpen || isMenuOpen || isSurahPickerOpen || isIndexOpen || isQuranSearchOpen || pageSliderPreview !== null)
+  const readingPreferences = useReadingPreferences(isSettingsOpen || isMenuOpen || isSurahPickerOpen || isIndexOpen || isQuranSearchOpen || isRecitationOpen || isBookmarksSheetOpen || isStatisticsSheetOpen || isMutshabehatOpen || pageSliderPreview !== null)
   useEffect(() => {
     if (!isSettingsOpen) return
     const previous = document.activeElement as HTMLElement | null
@@ -766,7 +820,8 @@ export default function Mushaf1441Viewer({
     autoHidesFooter: readingPreferences.prefs.autoHideFooter,
     forceVisible: phonePopoverOpen || isSurahPickerOpen || isIndexOpen || isQuranSearchOpen || isSettingsOpen || qiraatFeature !== null
       || isMenuOpen || contextMenu !== null || mutshabehatPopupAyahKey !== null || isMobileNotesOpen
-      || hoveredQiraatWord !== null || qiraatSelection !== null || qiraatReferenceOpen,
+      || hoveredQiraatWord !== null || qiraatSelection !== null || qiraatReferenceOpen
+      || isRecitationOpen || isBookmarksSheetOpen || isStatisticsSheetOpen || isMutshabehatOpen || bookmarkDialogTarget !== null,
   })
   // Opening a sheet from the phone menu closes the menu behind it.
   function openQiraatFeature(name: FeatureName) {
@@ -775,7 +830,13 @@ export default function Mushaf1441Viewer({
   }
   const wheelStateRef = useRef({ accumulated: 0, lastTurn: 0, lastEvent: 0 })
   const spreadViewport = useSyncExternalStore(subscribeToSpreadQuery, getSpreadSnapshot, getSpreadServerSnapshot)
-  const isSpread = spreadViewport
+  const readerLayout = isIosUi
+    ? resolveReaderLayout(viewport.width, viewport.height, landscapeView)
+    : (spreadViewport ? 'spread' : 'single')
+  const isSpread = readerLayout === 'spread'
+  const isLearning = isIosUi && readerLayout === 'learning'
+  const usesRails = isIosUi && readerLayout !== 'single'
+  const isFoldableSpread = isIosUi && viewport.isFoldableLandscape
   const lastTapRef = useRef(0)
 
   const pageStageRef = useRef<HTMLDivElement | null>(null)
@@ -1040,12 +1101,128 @@ export default function Mushaf1441Viewer({
   }, [contextMenu])
 
   useEffect(() => {
-    // Restore the chosen layer and desktop/phone appearances after hydration.
+    // Restore the chosen layer and iOS appearances/preferences after hydration.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setReaderLayer(readReaderLayer())
     setMushafTheme(readMushafTheme())
     setMushafAppearance(readMushafAppearance())
+    setBannerStyle(readSurahBannerStyle())
+    setLandscapeView(readLandscapeView())
+    setPageTurnStyle(readPageTurnStyle())
+    try {
+      const bannerMark = window.localStorage.getItem('mushaf:memo:showBannerMark:v1')
+      if (bannerMark !== null) setMemoShowsBannerMark(bannerMark === 'true')
+      const ayahMark = window.localStorage.getItem('mushaf:memo:showAyahMarker:v1')
+      if (ayahMark !== null) setMemoShowsAyahMarker(ayahMark === 'true')
+    } catch {
+      // Ignore storage errors
+    }
   }, [])
+
+  // Sync <meta name="theme-color"> with active iOS appearance so Safari / PWA status bar blends seamlessly.
+  useEffect(() => {
+    if (!isIosUi || typeof document === 'undefined') return
+    const paperHex =
+      mushafAppearance === 'blackPage'
+        ? '#000000'
+        : mushafAppearance === 'whitePage'
+          ? '#ffffff'
+          : isDarkAppearance
+            ? '#1c1b17'
+            : '#fffdf6'
+    let meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
+    if (!meta) {
+      meta = document.createElement('meta')
+      meta.name = 'theme-color'
+      document.head.appendChild(meta)
+    }
+    meta.content = paperHex
+  }, [isIosUi, mushafAppearance, isDarkAppearance])
+
+  // Automatic dwell-time reading tracker (matches iOS ReadingTracker.swift: counts ayahs on visible page(s) after dwelling).
+  const recordReadAyahsRef = useRef(readingStore.recordReadAyahs)
+  useLayoutEffect(() => { recordReadAyahsRef.current = readingStore.recordReadAyahs })
+  useEffect(() => {
+    if (!isIosUi) return
+    const pagesToTrack = isSpread
+      ? [pageNumber % 2 === 1 ? pageNumber : pageNumber - 1, (pageNumber % 2 === 1 ? pageNumber : pageNumber - 1) + 1].filter((n) => n <= MAX_PAGE)
+      : [pageNumber]
+    const startedAt = Date.now()
+    const timer = window.setTimeout(() => {
+      if (document.visibilityState !== 'visible') return
+      const ayahs: Array<{ surah: number; ayah: number; page: number }> = []
+      const seen = new Set<string>()
+      for (const pNo of pagesToTrack) {
+        const p = pageCacheRef.current[pNo]
+        if (!p) continue
+        for (const line of p.lines) {
+          for (const w of line.words) {
+            if (!seen.has(w.ayahKey)) {
+              seen.add(w.ayahKey)
+              ayahs.push({ surah: w.surahNumber, ayah: w.ayahNumber, page: pNo })
+            }
+          }
+        }
+      }
+      if (ayahs.length > 0) {
+        const durationSec = Math.max(12, Math.round((Date.now() - startedAt) / 1000))
+        void recordReadAyahsRef.current(ayahs, { seconds: durationSec, pagesCount: pagesToTrack.length }).catch(() => {})
+      }
+    }, 12_000)
+    return () => window.clearTimeout(timer)
+  }, [isIosUi, pageNumber, isSpread])
+
+  // Fast lookup sets for iOS page & ayah bookmarks (from IndexedDB readingStore).
+  const bookmarkedPagesSet = useMemo(() => {
+    const set = new Set<number>()
+    for (const b of readingStore.bookmarks) {
+      if (b.type === 'page') set.add(b.page)
+    }
+    return set
+  }, [readingStore.bookmarks])
+
+  const bookmarkedAyahKeysSet = useMemo(() => {
+    const set = new Set<string>()
+    for (const b of readingStore.bookmarks) {
+      if (b.type === 'ayah') set.add(`${b.surah}:${b.ayah}`)
+    }
+    return set
+  }, [readingStore.bookmarks])
+
+  // Memorization status marks for the header/rail (matches iOS PageStatusMark).
+  const headerMemorizationMarks = useMemo<PageMemoMark[]>(() => {
+    if (!isIosUi || !memoShowsBannerMark) return []
+    const visibleNos = isSpread
+      ? [pageNumber % 2 === 1 ? pageNumber : pageNumber - 1, (pageNumber % 2 === 1 ? pageNumber : pageNumber - 1) + 1].filter((n) => n <= MAX_PAGE)
+      : [pageNumber]
+    const marks: PageMemoMark[] = []
+    for (const pNo of visibleNos) {
+      const p = pageCache[pNo]
+      if (!p) continue
+      const keys = new Set<string>()
+      for (const l of p.lines) for (const w of l.words) keys.add(w.ayahKey)
+      if (keys.size === 0) continue
+      let mastered = 0
+      let withErrors = 0
+      let needsMushaf = 0
+      for (const k of keys) {
+        const rec = memoStore.records[k]
+        if (!rec || rec.status === MemorizationStatus.notMemorized) continue
+        if (rec.status === MemorizationStatus.mastered) mastered += 1
+        else if (rec.status === MemorizationStatus.memorizedWithErrors) withErrors += 1
+        else if (rec.status === MemorizationStatus.needsMushaf) needsMushaf += 1
+      }
+      if (mastered === 0 && withErrors === 0 && needsMushaf === 0) continue
+      if (mastered === keys.size) {
+        marks.push({ page: pNo, label: 'متقن', color: '#1A7340', bg: 'color-mix(in srgb, #1A7340 14%, var(--qiraat-card-fill))' })
+      } else if (withErrors > 0) {
+        marks.push({ page: pNo, label: 'بأخطاء', color: '#A14D07', bg: 'color-mix(in srgb, #A14D07 14%, var(--qiraat-card-fill))' })
+      } else {
+        marks.push({ page: pNo, label: 'جاري الحفظ', color: '#1B5FC1', bg: 'color-mix(in srgb, #1B5FC1 14%, var(--qiraat-card-fill))' })
+      }
+    }
+    return marks
+  }, [isIosUi, memoShowsBannerMark, isSpread, pageNumber, pageCache, memoStore.records])
 
   // The ONE place the active layer changes. Switching layers also drops whatever the previous one
   // had open — a متشابهات card, a notes sheet, a Qiraat peek — so the reader never ends up looking
@@ -1357,7 +1534,7 @@ export default function Mushaf1441Viewer({
   // The side rail belongs to whichever layer is on, not to Qiraat alone: in متشابهات and
   // الملاحظات the same real estate shows that layer's panel instead of stealing a modal
   // over the page. A plain mushaf ('none') keeps the full width for the page.
-  const showReaderSidebar = isSpread && readerLayer !== 'none'
+  const showReaderSidebar = isIosUi ? isLearning : (isSpread && readerLayer !== 'none')
 
   function qiraatRulingsForPage(pageNo: number): QiraatRuling[] {
     return qiraatView.rulingsByPage[`${pageNo}:${qiraatView.includeReviewed ? 1 : 0}`] ?? EMPTY_QIRAAT_RULINGS
@@ -1525,6 +1702,7 @@ export default function Mushaf1441Viewer({
   // Grab the on-screen page elements before navigating so the outgoing page can curl away over the new one.
   function measurePageTurn(fromPage: number, toPage: number): Omit<PageTurn, 'id' | 'mode'> | null {
     if (typeof window === 'undefined' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return null
+    if (isIosUi && !isSpread && pageTurnStyle === 'slide') return null
     const main = pageMainRef.current
     const group = pageStageRef.current?.querySelector<HTMLElement>('[data-page-slot-current]')
     const fromGroup = slotGroupOf(fromPage)
@@ -1940,7 +2118,7 @@ export default function Mushaf1441Viewer({
     if (target.closest('button') || target.closest('a')) return
     const rect = event.currentTarget.getBoundingClientRect()
     const x = event.clientX - rect.left
-    if (isPhone) {
+    if (isIosUi) {
       if (x < rect.width / 3) turnPage(1)
       else if (x > rect.width * 2 / 3) turnPage(-1)
       else phoneChrome.toggle()
@@ -1961,6 +2139,15 @@ export default function Mushaf1441Viewer({
     }
     const target = event.target as HTMLElement
     if (target.closest('button') || target.closest('a')) return
+    if (isIosUi) {
+      const rect = event.currentTarget.getBoundingClientRect()
+      const relX = (event.clientX - rect.left) / Math.max(1, rect.width)
+      // Outer 28% of each facing page turns the spread; center area toggles the action rail (matches iOS ReaderView).
+      if (side === 'left' && relX < 0.28) { turnPage(1); return }
+      if (side === 'right' && relX > 0.72) { turnPage(-1); return }
+      phoneChrome.toggle()
+      return
+    }
     // Arabic book: tapping the left-hand page goes forward, the right-hand page goes back.
     turnPage(side === 'left' ? 1 : -1)
   }
@@ -2003,6 +2190,21 @@ export default function Mushaf1441Viewer({
     longPressFiredRef.current = false
     longPressTimerRef.current = setTimeout(() => {
       longPressFiredRef.current = true
+      if (isIosUi && readerLayerRef.current !== 'annotations') {
+        const [surahStr, ayahStr] = target.ayahKey.split(':')
+        const surahNum = Number(surahStr)
+        const ayahNum = Number(ayahStr)
+        if (surahNum && ayahNum) {
+          impactHaptic()
+          setBookmarkDialogTarget({
+            surahNumber: surahNum,
+            surahName: surahNameByNumber.get(surahNum) ?? `سورة ${surahNum}`,
+            ayahNumber: ayahNum,
+            pageNumber: target.pageNumber,
+          })
+          return
+        }
+      }
       if (openContextMenu(target, x, y)) impactHaptic()
     }, LONG_PRESS_MS)
   }
@@ -2734,17 +2936,26 @@ export default function Mushaf1441Viewer({
       ? { height: 2, offset: -2 }
       : null
     const effectiveRulingColor = rulingMarker?.color
-      ? (mushafTheme === 'dark' ? adaptColorForDark(rulingMarker.color) : rulingMarker.color)
+      ? (isDarkAppearance ? adaptColorForDark(rulingMarker.color) : rulingMarker.color)
       : undefined
 
     const effectiveMarkerColor = qiraatMarker?.isPerformanceOnly
-      ? (mushafTheme === 'dark' ? adaptColorForDark(PERFORMANCE_MARKER_COLOR) : PERFORMANCE_MARKER_COLOR)
+      ? (isDarkAppearance ? adaptColorForDark(PERFORMANCE_MARKER_COLOR) : PERFORMANCE_MARKER_COLOR)
       : qiraatMarker
         ? (qiraatMarker.isGradient
-            ? (mushafTheme === 'dark' ? adaptColorForDark(QIRAAT_MULTI_READER_COLOR) : QIRAAT_MULTI_READER_COLOR)
-            : (mushafTheme === 'dark' ? adaptColorForDark(qiraatMarker.color) : qiraatMarker.color))
+            ? (isDarkAppearance ? adaptColorForDark(QIRAAT_MULTI_READER_COLOR) : QIRAAT_MULTI_READER_COLOR)
+            : (isDarkAppearance ? adaptColorForDark(qiraatMarker.color) : qiraatMarker.color))
         : undefined
     const annotationTextColor = adaptedAnnotation?.textColor ?? highlightAnnotation?.textColor
+    const isReadingBookmarkedAyah = isIosUi && word.charTypeName === 'end' && bookmarkedAyahKeysSet.has(word.ayahKey)
+    const ayahMemoRecord = isIosUi && memoShowsAyahMarker && word.charTypeName === 'end' ? memoStore.records[word.ayahKey] : undefined
+    const ayahMemoColor = ayahMemoRecord?.status === MemorizationStatus.mastered
+      ? '#1A7340'
+      : ayahMemoRecord?.status === MemorizationStatus.memorizedWithErrors
+        ? '#A14D07'
+        : ayahMemoRecord?.status === MemorizationStatus.needsMushaf
+          ? '#1B5FC1'
+          : undefined
 
     return (
       <button
@@ -2831,7 +3042,19 @@ export default function Mushaf1441Viewer({
             setHoveredQiraatFocusWord(null)
           }
         }}
-        onContextMenu={(event) => liveRef.current.openWordContextMenu(event, word)}
+        onContextMenu={(event) => {
+          if (isIosUi && readerLayerRef.current !== 'annotations') {
+            event.preventDefault()
+            setBookmarkDialogTarget({
+              surahNumber: word.surahNumber,
+              surahName: surahNameByNumber.get(word.surahNumber) ?? `سورة ${word.surahNumber}`,
+              ayahNumber: word.ayahNumber,
+              pageNumber: word.pageNumber,
+            })
+            return
+          }
+          liveRef.current.openWordContextMenu(event, word)
+        }}
         onTouchStart={(event) => {
           if (readerLayerRef.current === 'qiraat') return
           liveRef.current.startLongPress({ targetType: 'word', ayahKey: word.ayahKey, pageNumber: word.pageNumber, word }, event)
@@ -2951,11 +3174,41 @@ export default function Mushaf1441Viewer({
                 position: 'absolute', bottom: -8, left: -2,
                 width: 5, height: 5, borderRadius: 9999,
                 background: imalahTaqlilMarker.filled
-                  ? (mushafTheme === 'dark' ? adaptColorForDark(imalahTaqlilMarker.color) : imalahTaqlilMarker.color)
+                  ? (isDarkAppearance ? adaptColorForDark(imalahTaqlilMarker.color) : imalahTaqlilMarker.color)
                   : 'transparent',
                 border: imalahTaqlilMarker.filled
                   ? undefined
-                  : `1.5px solid ${mushafTheme === 'dark' ? adaptColorForDark(imalahTaqlilMarker.color) : imalahTaqlilMarker.color}`,
+                  : `1.5px solid ${isDarkAppearance ? adaptColorForDark(imalahTaqlilMarker.color) : imalahTaqlilMarker.color}`,
+              }}
+            />
+          ) : null}
+          {isReadingBookmarkedAyah ? (
+            <span
+              aria-hidden="true"
+              title="آية محفوظة كفاصل"
+              style={{
+                position: 'absolute',
+                top: -4,
+                insetInlineEnd: -2,
+                width: 6,
+                height: 8,
+                background: '#C2382E',
+                clipPath: 'polygon(0 0, 100% 0, 100% 100%, 50% 72%, 0 100%)',
+              }}
+            />
+          ) : null}
+          {ayahMemoColor ? (
+            <span
+              aria-hidden="true"
+              title="حالة الحفظ"
+              style={{
+                position: 'absolute',
+                bottom: -4,
+                left: '15%',
+                right: '15%',
+                height: 2.5,
+                borderRadius: 9999,
+                background: ayahMemoColor,
               }}
             />
           ) : null}
@@ -2969,6 +3222,18 @@ export default function Mushaf1441Viewer({
   function renderSurahBanner(surahNumber: number) {
     const name = surahNameByNumber.get(surahNumber) ?? `${surahNumber}`
     const ayahCount = surahAyahCountByNumber.get(surahNumber)
+    if (isIosUi) {
+      return (
+        <div className="flex h-full w-full items-center justify-center" role="heading" aria-level={2} aria-label={`سورة ${name}`}>
+          <SurahBanner
+            surahNumber={surahNumber}
+            surahName={name}
+            ayahCount={ayahCount ?? 0}
+            style={bannerStyle}
+          />
+        </div>
+      )
+    }
     const gradientId = `surah-gold-${surahNumber}`
     const panelId = `surah-panel-${surahNumber}`
     const latticeId = `surah-lattice-${surahNumber}`
@@ -3108,14 +3373,47 @@ export default function Mushaf1441Viewer({
       for (const word of line.words) wordOrder.set(word.id, wordOrder.size)
     }
 
-    return (
+    const isPageBookmarked = isIosUi && bookmarkedPagesSet.has(pageNo)
+    const iosSpreadWidth = isFoldableSpread
+      ? 'calc(50cqw - 10px)'
+      : 'min(calc(50cqw - 6px), calc((100cqh - 28px) * 1994 / 2850))'
+    const iosSpreadHeight = isFoldableSpread
+      ? 'calc(100cqh - 24px)'
+      : 'min(calc(100cqh - 28px), calc(min(calc(50cqw - 6px), calc((100cqh - 28px) * 1994 / 2850)) * 2850 / 1994))'
+    const iosSingleWidth = usesRails
+      ? 'min(100cqw, calc((100cqh - 28px) * 1994 / 2850))'
+      : 'min(100cqw, calc(100cqh * 1994 / 2850))'
+    const iosSingleHeight = usesRails
+      ? 'calc(100cqh - 28px)'
+      : '100cqh'
+
+    const pageLeaf = (
       <div
         dir="rtl"
-        className={`relative select-none overflow-visible sm:overflow-hidden ${currentThemeTokens.pageBorderClass} ${currentThemeTokens.pageShadowClass} [-webkit-touch-callout:none] sm:rounded-[10px] ${layout === 'right' ? 'sm:rounded-l-[3px]' : layout === 'left' ? 'sm:rounded-r-[3px]' : ''}`}
+        className={`relative select-none overflow-hidden [-webkit-touch-callout:none] ${
+          isIosUi
+            ? `${
+                layout === 'right'
+                  ? 'rounded-r-[6px] rounded-l-none'
+                  : layout === 'left'
+                    ? 'rounded-l-[6px] rounded-r-none'
+                    : usesRails
+                      ? 'rounded-[6px]'
+                      : 'rounded-none'
+              } shadow-[0_3px_12px_rgba(0,0,0,0.12)]`
+            : `overflow-visible sm:overflow-hidden ${currentThemeTokens.pageBorderClass} ${currentThemeTokens.pageShadowClass} sm:rounded-[10px] ${layout === 'right' ? 'sm:rounded-l-[3px]' : layout === 'left' ? 'sm:rounded-r-[3px]' : ''}`
+        }`}
         style={{
-          backgroundColor: currentThemeTokens.pageBg,
-          width: layout === 'single' ? MUSHAF_PAGE_WIDTH : MUSHAF_SPREAD_PAGE_WIDTH,
-          height: layout === 'single' ? MUSHAF_PAGE_HEIGHT : MUSHAF_SPREAD_PAGE_HEIGHT,
+          backgroundColor: isIosUi ? 'var(--mushaf-paper-tinted, var(--mushaf-paper))' : currentThemeTokens.pageBg,
+          border: isIosUi && (layout !== 'single' || usesRails)
+            ? '0.5px solid color-mix(in srgb, var(--mushaf-brown) 22%, transparent)'
+            : undefined,
+          width: isIosUi
+            ? (layout === 'single' ? iosSingleWidth : iosSpreadWidth)
+            : (layout === 'single' ? MUSHAF_PAGE_WIDTH : MUSHAF_SPREAD_PAGE_WIDTH),
+          height: isIosUi
+            ? (layout === 'single' ? iosSingleHeight : iosSpreadHeight)
+            : (layout === 'single' ? MUSHAF_PAGE_HEIGHT : MUSHAF_SPREAD_PAGE_HEIGHT),
           maxWidth: '100%',
           maxHeight: '100%',
           containerType: 'inline-size',
@@ -3124,35 +3422,52 @@ export default function Mushaf1441Viewer({
         data-page-no={pageNo}
         onClick={(event) => (layout === 'single' ? liveRef.current.handlePageClick(event) : liveRef.current.handleSpreadPageClick(event, layout))}
       >
+        {/* iOS Crimson Bookmark Ribbon on bookmarked pages (matches MushafPageView.swift) */}
+        {isPageBookmarked ? (
+          <div
+            aria-label="صفحة محفوظة كفاصل"
+            className={`pointer-events-none absolute top-0 z-20 h-9 w-5 shadow-xs ${
+              layout === 'left' ? 'left-4' : 'right-4'
+            }`}
+            style={{
+              background: '#C2382E',
+              clipPath: 'polygon(0 0, 100% 0, 100% 100%, 50% 76%, 0 100%)',
+            }}
+          />
+        ) : null}
+
         {/* Spine shading on the inner edge of a spread page */}
         {layout !== 'single' ? (
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-y-0 w-[7%]"
+            className="pointer-events-none absolute inset-y-0 w-[6%]"
             style={layout === 'right'
-              ? { left: 0, background: currentThemeTokens.spineGradientRight }
-              : { right: 0, background: currentThemeTokens.spineGradientLeft }}
+              ? { left: 0, background: isDarkAppearance ? 'linear-gradient(to right, rgba(0,0,0,0.45), transparent)' : 'linear-gradient(to right, rgba(23,23,23,0.12), transparent)' }
+              : { right: 0, background: isDarkAppearance ? 'linear-gradient(to left, rgba(0,0,0,0.45), transparent)' : 'linear-gradient(to left, rgba(23,23,23,0.12), transparent)' }}
           />
         ) : null}
 
-        {/* In-page top margin: juz / hizb / rub + surah name */}
-        <div
-          className={`pointer-events-none absolute inset-x-0 top-0 flex items-center justify-between gap-2 px-[5.5%] pt-[1.4%] font-bold ${currentThemeTokens.marginMetaClass}`}
-          style={{ fontSize: marginFontSize }}
-        >
-          <span className="tabular-nums">
-            الجزء {metadata?.juzNumber ?? '—'} · الحزب {metadata?.hizbNumber ?? '—'} · الربع {metadata ? `${metadata.rubInJuz}/8` : '—'}
-          </span>
-          <span className="truncate">{metadata?.surahNames.join(' · ') ?? ''}</span>
-        </div>
+        {/* Legacy web-only in-page top margin & right/left tabs (hidden in iOS UI — iOS shows them in top bar / left rail only) */}
+        {!isIosUi ? (
+          <>
+            <div
+              className={`pointer-events-none absolute inset-x-0 top-0 flex items-center justify-between gap-2 px-[5.5%] pt-[1.4%] font-bold ${currentThemeTokens.marginMetaClass}`}
+              style={{ fontSize: marginFontSize }}
+            >
+              <span className="tabular-nums">
+                الجزء {metadata?.juzNumber ?? '—'} · الحزب {metadata?.hizbNumber ?? '—'} · الربع {metadata ? `${metadata.rubInJuz}/8` : '—'}
+              </span>
+              <span className="truncate">{metadata?.surahNames.join(' · ') ?? ''}</span>
+            </div>
 
-        {/* Left / right page indicator tab on the outer edge */}
-        <span
-          className={`pointer-events-none absolute top-[3.5%] rounded-md px-2 py-0.5 font-bold ${currentThemeTokens.sideTabClass} ${isRightPage ? 'right-0 rounded-r-none' : 'left-0 rounded-l-none'}`}
-          style={{ fontSize: 'clamp(9px,1.7cqw,11px)' }}
-        >
-          {isRightPage ? 'يُمنى' : 'يُسرى'}
-        </span>
+            <span
+              className={`pointer-events-none absolute top-[3.5%] rounded-md px-2 py-0.5 font-bold ${currentThemeTokens.sideTabClass} ${isRightPage ? 'right-0 rounded-r-none' : 'left-0 rounded-l-none'}`}
+              style={{ fontSize: 'clamp(9px,1.7cqw,11px)' }}
+            >
+              {isRightPage ? 'يُمنى' : 'يُسرى'}
+            </span>
+          </>
+        ) : null}
 
         {!page && !isPageLoading && layout === 'single' ? (
           <div className="absolute inset-0 flex items-center justify-center px-6 text-center">
@@ -3218,13 +3533,15 @@ export default function Mushaf1441Viewer({
           </div>
         )}
 
-        {/* In-page bottom margin: page number */}
-        <div
-          className={`pointer-events-none absolute inset-x-0 bottom-0 flex items-center justify-center pb-[1.4%] font-black ${currentThemeTokens.marginPageNoClass}`}
-          style={{ fontSize: marginFontSize }}
-        >
-          <span className="tabular-nums">{pageNo}</span>
-        </div>
+        {/* In-page bottom margin: page number (legacy desktop only; iOS prints it under each page in spread/landscape and in top bar in portrait) */}
+        {!isIosUi ? (
+          <div
+            className={`pointer-events-none absolute inset-x-0 bottom-0 flex items-center justify-center pb-[1.4%] font-black ${currentThemeTokens.marginPageNoClass}`}
+            style={{ fontSize: marginFontSize }}
+          >
+            <span className="tabular-nums">{pageNo}</span>
+          </div>
+        ) : null}
 
         {fontFailed ? (
           <p className="absolute inset-x-2 bottom-6 rounded-md border border-[#c07662] bg-[#fff1ed] px-3 py-1 text-center text-[11px] font-bold text-[#8a2f1b]">
@@ -3233,6 +3550,23 @@ export default function Mushaf1441Viewer({
         ) : null}
       </div>
     )
+
+    if (isIosUi && usesRails) {
+      return (
+        <div className="flex flex-col items-center justify-center">
+          {pageLeaf}
+          <span
+            data-testid={`page-number-${pageNo}`}
+            className="mt-1 select-none text-[15px] font-bold leading-none tabular-nums text-[var(--mushaf-ink)]"
+            style={{ fontFamily: 'Geeza Pro, var(--font-cairo), system-ui' }}
+          >
+            {toArabicDigits(pageNo)}
+          </span>
+        </div>
+      )
+    }
+
+    return pageLeaf
   }
 
   // The group list for one linked ayah. Shared by the modal (phone / portrait) and the side
@@ -5082,19 +5416,44 @@ export default function Mushaf1441Viewer({
     )
   }
 
+  const visiblePagesForRecitation = useMemo<MushafPage[]>(() => {
+    const list: MushafPage[] = []
+    if (isSpread) {
+      const rightNo = pageNumber % 2 === 1 ? pageNumber : pageNumber - 1
+      const p1 = pageCache[rightNo]
+      const p2 = pageCache[rightNo + 1]
+      if (p1) list.push(p1)
+      if (p2) list.push(p2)
+    } else {
+      const p = pageCache[pageNumber] ?? currentPage
+      if (p) list.push(p)
+    }
+    return list
+  }, [isSpread, pageNumber, pageCache, currentPage])
+
+  const allLoadedRulings = useMemo<QiraatRuling[]>(() => {
+    const out: QiraatRuling[] = []
+    for (const arr of Object.values(qiraatRulingsByPage)) {
+      for (const r of arr) out.push(r)
+    }
+    return out
+  }, [qiraatRulingsByPage])
+
   return (
     <div
       dir="rtl"
-      data-mushaf-appearance={isPhone ? mushafAppearance : undefined}
-      data-qiraat-reader-color={isPhone ? qiraatReaderWashColor : undefined}
-      className={`mushaf-reader-root flex h-[100dvh] flex-col overflow-hidden ${currentThemeTokens.viewerBgClass}`}
+      data-mushaf-appearance={isIosUi ? mushafAppearance : undefined}
+      data-qiraat-reader-color={isIosUi ? qiraatReaderWashColor : undefined}
+      data-reader-layout={readerLayout}
+      data-foldable-spread={isFoldableSpread ? 'true' : undefined}
+      className={`mushaf-reader-root flex h-[100dvh] flex-col overflow-hidden ${isIosUi ? '' : currentThemeTokens.viewerBgClass}`}
       style={{
-        paddingTop: 'env(safe-area-inset-top)',
+        paddingTop: usesRails ? undefined : 'env(safe-area-inset-top)',
         ...(qiraatReaderWashColor ? { '--qiraat-reader-color': qiraatReaderWashColor } : {}),
       } as CSSProperties}
     >
       <h1 className="sr-only">المصحف الشريف — الصفحة {pageNumber}</h1>
-      {isPhone ? (
+      {isIosUi && !usesRails ? (
         <PhoneTopBar
           metadata={visiblePageMetadata}
           pageNumber={pageNumber}
@@ -5102,12 +5461,16 @@ export default function Mushaf1441Viewer({
           filterName={effectiveQiraatFilter.kind === 'all' ? undefined : filterLabel(effectiveQiraatFilter)}
           filterColor={phoneFilterColor}
           surahPickerOpen={isIndexOpen}
-          onOpenSurahPicker={() => setIsIndexOpen(true)}
+          memorizationMarks={headerMemorizationMarks}
+          onOpenMemorizationPage={() => router.push('/memorization')}
+          onOpenStatistics={() => setIsStatisticsSheetOpen(true)}
+          onOpenSurahPicker={() => openIndex('surahs')}
           onToggleChrome={phoneChrome.toggle}
           onOpenReaderPicker={() => openQiraatFeature('readerPicker')}
         />
       ) : null}
-      {/* Slim top bar — the main screen is the mushaf itself */}
+      {/* Legacy desktop header — hidden in iOS PWA mode */}
+      {!isIosUi ? (
       <header className={`mushaf-reader-header hidden shrink-0 items-center justify-between gap-2 border-b px-3 py-2 md:flex ${currentThemeTokens.headerBgClass}`}>
         <div className="flex min-w-0 items-center gap-2">
           <button
@@ -5237,17 +5600,40 @@ export default function Mushaf1441Viewer({
           </button>
         </div>
       </header>
-      {isPhone ? renderSurahPicker() : null}
+      ) : null}
+      {!isIosUi && isPhone ? renderSurahPicker() : null}
 
-      {/* On desktop / iPad landscape the Qiraat panel is a permanent sidebar beside the page
-          instead of living inside the burger drawer; the page re-fits itself via container queries. */}
-      <div className="flex min-h-0 flex-1">
-      {showReaderSidebar ? renderReaderSidebar() : null}
+      {/* Main workspace: in iOS landscape (iPhone Duo 951×669, iPad, Desktop) uses LTR order
+          matching ReaderView.swift: Left Info Rail | Mushaf Pages | [Learning Sidebar] | Right Action Rail */}
+      <div
+        dir={usesRails ? 'ltr' : 'rtl'}
+        className="flex min-h-0 flex-1 overflow-hidden"
+      >
+      {usesRails ? (
+        <ReaderLeftRail
+          width={viewport.railWidth}
+          metadata={visiblePageMetadata}
+          surahTitle={visiblePageMetadata?.surahNames.join(' · ') ?? 'مصحف المدينة'}
+          qiraatEnabled={qiraatMode !== 'normal'}
+          filterName={effectiveQiraatFilter.kind === 'all' ? undefined : filterLabel(effectiveQiraatFilter)}
+          filterColor={phoneFilterColor}
+          khatmaPercent={readingStore.activeKhatma?.percentComplete ?? 0}
+          khatmaLoading={readingStore.loading}
+          memorizationMarks={headerMemorizationMarks}
+          onOpenIndex={() => openIndex('surahs')}
+          onOpenReaderPicker={() => openQiraatFeature('readerPicker')}
+          onOpenStatistics={() => setIsStatisticsSheetOpen(true)}
+          onOpenMemorizationPage={() => router.push('/memorization')}
+          onToggleChrome={phoneChrome.toggle}
+          onSwipeTurn={(dir) => turnPage(dir)}
+        />
+      ) : null}
+      {!usesRails && showReaderSidebar ? renderReaderSidebar() : null}
 
       {/* The mushaf page fills the screen; drag a page to curl it over */}
       <main
         ref={pageMainRef}
-        className="relative min-h-0 min-w-0 flex-1 overflow-auto overscroll-contain"
+        className="relative min-h-0 min-w-0 flex-1 overflow-hidden overscroll-contain"
         style={{ containerType: 'size', touchAction: 'none' }}
         onPointerDown={(event) => { if (phoneChrome.visible) phoneChrome.reset(); handlePagePointerDown(event) }}
         onPointerMove={handlePagePointerMove}
@@ -5261,7 +5647,7 @@ export default function Mushaf1441Viewer({
         }}
         onWheel={handleWheel}
       >
-        <div ref={pageStageRef} className="absolute inset-0 grid grid-cols-1 grid-rows-1 p-0 sm:p-3">
+        <div ref={pageStageRef} className={`absolute inset-0 grid grid-cols-1 grid-rows-1 ${isIosUi ? (usesRails ? 'px-1.5 py-1.5' : 'p-0') : 'p-0 sm:p-3'}`}>
           {slotGroups.map((group) => {
             const isCurrent = group === slotGroupOf(pageNumber)
             const groupPages = isSpread ? [group, group + 1].filter((no) => no <= MAX_PAGE) : [group]
@@ -5273,7 +5659,11 @@ export default function Mushaf1441Viewer({
                 data-page-slot-current={isCurrent ? '' : undefined}
                 aria-hidden={isCurrent ? undefined : true}
                 inert={!isCurrent}
-                className={`flex min-h-0 min-w-0 max-md:items-start md:items-center justify-center [grid-area:1/1] ${isSpread ? 'gap-[3px]' : ''}`}
+                className={`flex min-h-0 min-w-0 items-center justify-center [grid-area:1/1] ${
+                  isSpread
+                    ? (isFoldableSpread ? 'gap-4' : 'gap-[3px]')
+                    : ''
+                }`}
                 style={{ visibility: isCurrent ? 'visible' : 'hidden' }}
               >
                 {groupPages.map((no) => {
@@ -5294,10 +5684,8 @@ export default function Mushaf1441Viewer({
                       // changed and the layer would only vanish when some other prop happened to move.
                       annotations={annotationsVisible ? annotations : EMPTY_ANNOTATIONS}
                       qiraat={qiraatView}
-                      // `readerLayer` rides along because renderQcfWord's click/press
-                      // routing reads it: without it a slot could keep a closure from the
-                      // previous layer and answer a press the way that layer used to.
-                      selection={`${readerLayer}|${selectedAyahKey ?? ''}|${selectedWord?.id ?? ''}|${qiraatSelection?.word.id ?? ''}`}
+                      // `readerLayer` and visual iOS state ride along so slots repaint immediately on changes.
+                      selection={`${readerLayer}|${selectedAyahKey ?? ''}|${selectedWord?.id ?? ''}|${qiraatSelection?.word.id ?? ''}|${bannerStyle}|${isDarkAppearance ? 1 : 0}|${readingStore.revision}|${memoStore.revision}|${memoShowsAyahMarker ? 1 : 0}|${isFoldableSpread ? 1 : 0}|${usesRails ? 1 : 0}`}
                       loading={isCurrent && isPageLoading}
                       theme={mushafTheme}
                       render={() => renderLineWords(slotPage, no, slotMetadata, layout)}
@@ -5343,15 +5731,83 @@ export default function Mushaf1441Viewer({
           </div>
         ) : null}
       </main>
+
+      {/* iOS Learning Mode Sidebar (1 page + Qiraat side bar beside it, matching ReaderView.swift) */}
+      {isLearning ? (
+        <aside
+          dir="rtl"
+          aria-label="الشريط الجانبي للتعلّم والقراءات"
+          style={{ width: viewport.sidebarWidth }}
+          className="flex h-full shrink-0 flex-col overflow-y-auto border-l-[0.5px] border-[var(--mushaf-rule-soft)] bg-[var(--mushaf-desk)] p-3 text-[var(--mushaf-ink)]"
+        >
+          <div className="mb-3 flex items-center justify-between border-b border-[var(--mushaf-rule-soft)] pb-2">
+            <span className="text-sm font-black">وضع التعلّم · القراءات</span>
+            <button
+              type="button"
+              onClick={() => {
+                setLandscapeView('reading')
+                saveLandscapeView('reading')
+              }}
+              className="rounded-lg border border-[var(--qiraat-card-stroke)] bg-[var(--qiraat-card-fill)] px-2.5 py-1 text-xs font-bold text-[var(--mushaf-ink)]"
+            >
+              عرض صفحتين
+            </button>
+          </div>
+          {qiraatMode === 'normal' ? (
+            <div className="flex flex-1 flex-col items-center justify-center gap-3 py-8 text-center">
+              <p className="text-sm font-bold text-[var(--mushaf-brown)]">فعّل طبقة القراءات العشر لاستعراض خلافات الصفحة والكلمات هنا.</p>
+              <button
+                type="button"
+                onClick={() => toggleLayer('qiraat')}
+                className="min-h-11 rounded-xl bg-[var(--mushaf-ink)] px-4 text-xs font-bold text-[var(--mushaf-paper)]"
+              >
+                تفعيل علامات القراءات
+              </button>
+            </div>
+          ) : qiraatSelection ? (
+            renderQiraatSelection()
+          ) : (
+            <div className="space-y-2">
+              <p className="text-xs font-bold text-[var(--mushaf-brown)]">اضغط على أي كلمة ملوّنة في الصفحة لعرض توجيه القراءات والأصول هنا، أو افتح ملخص الصفحة.</p>
+              <button
+                type="button"
+                onClick={() => openQiraatFeature('pageSummary')}
+                className="min-h-11 w-full rounded-xl border border-[var(--qiraat-card-stroke)] bg-[var(--qiraat-card-fill)] px-3 text-xs font-bold text-[var(--mushaf-ink)]"
+              >
+                عرض كل خلافات الصفحة
+              </button>
+            </div>
+          )}
+        </aside>
+      ) : null}
+
+      {/* iOS Right Action Rail (hinge-balanced with Left Info Rail so spread crease stays centered on iPhone Duo & iPad) */}
+      {usesRails ? (
+        <ReaderRightRail
+          visible={phoneChrome.visible}
+          floating={false}
+          width={viewport.railWidth}
+          qiraatEnabled={qiraatMode !== 'normal'}
+          farshOnly={usulPrefs.farshOnly}
+          filterName={filterLabel(effectiveQiraatFilter)}
+          onOpenIndex={() => openIndex('surahs')}
+          onOpenSearch={() => setIsQuranSearchOpen(true)}
+          onOpenBookmarks={() => setIsBookmarksSheetOpen(true)}
+          onToggleQiraat={() => toggleLayer('qiraat')}
+          onOpenQiraatFeature={openQiraatFeature}
+          onOpenMutshabehat={() => setIsMutshabehatOpen(true)}
+          onOpenMemorization={() => router.push('/memorization')}
+          onOpenRecitation={() => setIsRecitationOpen(true)}
+          onOpenMutoon={() => openQiraatFeature('mutoon')}
+          onOpenSettings={() => setIsSettingsOpen(true)}
+          onSwipeTurn={(dir) => turnPage(dir)}
+          onPopoverOpenChange={setPhonePopoverOpen}
+        />
+      ) : null}
       </div>
 
-      {/* Bottom quick page slider — preview page + surah/juz/hizb while dragging, navigate on
-          release. The thumb is drawn explicitly via CSS variable + ::-webkit-/::-moz- pseudo
-          rules (see below) rather than the `accentColor` inline style: once a thumb pseudo gets
-          `appearance-none` (required to size/round it consistently), desktop WebKit/Blink/Firefox
-          all stop honouring `accent-color` on it, so with no explicit fill the handle renders
-          fully transparent -- invisible, though still draggable. That is the bug this fixes. */}
-      {(() => {
+      {/* Legacy desktop bottom quick page slider — NEVER rendered in iOS UI */}
+      {!isIosUi ? (() => {
         const sliderValue = pageSliderPreview ?? pageNumber
         const previewSurah = surahStartForPage(sliderValue)
         const previewName = previewSurah?.name ?? ''
@@ -5410,9 +5866,9 @@ export default function Mushaf1441Viewer({
             />
           </div>
         )
-      })()}
+      })() : null}
 
-      {isPhone ? (
+      {isIosUi && !usesRails ? (
         <PhoneFooterBar
           visible={phoneChrome.visible}
           pageNumber={pageNumber}
@@ -5425,15 +5881,18 @@ export default function Mushaf1441Viewer({
           onGoToPage={(page) => { void goToPage(page) }}
           onOpenIndex={() => openIndex('surahs')}
           onOpenSearch={() => setIsQuranSearchOpen(true)}
-          onOpenBookmarks={() => openIndex('bookmarks')}
+          onOpenBookmarks={() => setIsBookmarksSheetOpen(true)}
           onToggleQiraat={() => toggleLayer('qiraat')}
           onOpenQiraatFeature={openQiraatFeature}
           onOpenMutoon={() => openQiraatFeature('mutoon')}
           onOpenSettings={() => setIsSettingsOpen(true)}
+          onOpenRecitation={() => setIsRecitationOpen(true)}
+          onOpenMutshabehat={() => setIsMutshabehatOpen(true)}
+          onOpenMemorization={() => router.push('/memorization')}
         />
       ) : null}
 
-      {isPhone ? (
+      {isIosUi ? (
         <QiraatFirstUseHint
           qiraatEnabled={qiraatMode !== 'normal'}
           footerVisible={phoneChrome.visible}
@@ -5644,8 +6103,8 @@ export default function Mushaf1441Viewer({
         </div>
       ) : null}
 
-      {/* Dedicated Qiraat bottom card on mobile & portrait screens */}
-      {!isSpread && qiraatSelection && qiraatMode !== 'normal' ? (
+      {/* Dedicated Qiraat bottom card (single page AND 2-page spread mode; learning mode uses the side bar) */}
+      {!showReaderSidebar && qiraatSelection && qiraatMode !== 'normal' ? (
         <div className="fixed inset-0 z-40 flex flex-col justify-end p-2 sm:p-4" dir="rtl">
           <button
             type="button"
@@ -5730,7 +6189,181 @@ export default function Mushaf1441Viewer({
         </div>
       ) : null}
 
-      {renderSettingsModal()}
+      {isIosUi ? (
+        <IosSettingsSheet
+          open={isSettingsOpen}
+          onClose={() => setIsSettingsOpen(false)}
+          appearance={mushafAppearance}
+          systemPrefersDark={systemPrefersDark}
+          onChangeAppearance={switchMushafAppearance}
+          bannerStyle={bannerStyle}
+          onChangeBannerStyle={(next) => { setBannerStyle(next); saveSurahBannerStyle(next) }}
+          pageTurnStyle={pageTurnStyle}
+          onChangePageTurnStyle={(next) => { setPageTurnStyle(next); savePageTurnStyle(next) }}
+          landscapeView={landscapeView}
+          onChangeLandscapeView={(next) => { setLandscapeView(next); saveLandscapeView(next) }}
+          supportsLandscapeOption={viewport.supportsLandscapeOption}
+          keepScreenAwake={readingPreferences.prefs.keepAwake}
+          onToggleKeepScreenAwake={(next) => readingPreferences.update({ ...readingPreferences.prefs, keepAwake: next })}
+          autoHidesFooter={readingPreferences.prefs.autoHideFooter}
+          onToggleAutoHidesFooter={(next) => readingPreferences.update({ ...readingPreferences.prefs, autoHideFooter: next })}
+          qiraatEnabled={qiraatMode !== 'normal'}
+          onToggleQiraat={(next) => {
+            if (next && qiraatMode === 'normal') toggleLayer('qiraat')
+            else if (!next && qiraatMode !== 'normal') toggleLayer('qiraat')
+          }}
+          filterName={filterLabel(effectiveQiraatFilter)}
+          onOpenReaderPicker={() => openQiraatFeature('readerPicker')}
+          usulPrefs={usulPrefs}
+          loadedRulings={allLoadedRulings}
+          onUpdateUsulPrefs={(next) => {
+            setUsulPrefs(next)
+            saveUsulPrefs(window.localStorage, next)
+          }}
+          showSubcategory={readingPreferences.prefs.showSubcategory}
+          onToggleShowSubcategory={(next) => readingPreferences.update({ ...readingPreferences.prefs, showSubcategory: next })}
+          memoShowsBannerMark={memoShowsBannerMark}
+          onToggleMemoBannerMark={(next) => {
+            setMemoShowsBannerMark(next)
+            try { window.localStorage.setItem('mushaf:memo:showBannerMark:v1', String(next)) } catch {}
+          }}
+          memoShowsAyahMarker={memoShowsAyahMarker}
+          onToggleMemoAyahMarker={(next) => {
+            setMemoShowsAyahMarker(next)
+            try { window.localStorage.setItem('mushaf:memo:showAyahMarker:v1', String(next)) } catch {}
+          }}
+          onOpenStatistics={() => setIsStatisticsSheetOpen(true)}
+          onOpenBookmarks={() => setIsBookmarksSheetOpen(true)}
+          onOpenMemorization={() => router.push('/memorization')}
+        />
+      ) : renderSettingsModal()}
+
+      {isRecitationOpen ? (
+        <RecitationSheet
+          pages={visiblePagesForRecitation}
+          surahName={(surah) => surahOptions.find((o) => o.surahNumber === surah)?.name ?? String(surah)}
+          onClose={() => setIsRecitationOpen(false)}
+        />
+      ) : null}
+
+      {isMutshabehatOpen ? (
+        <MutshabehatPwaView
+          onSelectPage={(p) => { void goToPage(p) }}
+          onClose={() => setIsMutshabehatOpen(false)}
+        />
+      ) : null}
+
+      {isBookmarksSheetOpen ? (
+        <div
+          dir="rtl"
+          role="dialog"
+          aria-modal="true"
+          aria-label="الفواصل والعلامات"
+          className="fixed inset-0 z-[80] flex items-end justify-center bg-black/45 sm:items-center sm:p-4"
+          onClick={(e) => { if (e.target === e.currentTarget) setIsBookmarksSheetOpen(false) }}
+        >
+          <div className="flex max-h-[88dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-[28px] border border-[var(--qiraat-card-stroke)] bg-[var(--mushaf-desk)] text-[var(--mushaf-ink)] shadow-2xl sm:rounded-[28px]">
+            <header className="flex h-13 shrink-0 items-center justify-between border-b border-[var(--mushaf-rule-soft)] px-4">
+              <span className="w-12" />
+              <h2 className="text-base font-black">الفواصل والعلامات</h2>
+              <button
+                type="button"
+                onClick={() => setIsBookmarksSheetOpen(false)}
+                className="min-h-10 rounded-lg px-2 text-sm font-black text-[var(--app-info)]"
+              >
+                تم
+              </button>
+            </header>
+            <div className="flex-1 overflow-y-auto">
+              <BookmarksView
+                onSelectPage={(targetPage) => {
+                  setIsBookmarksSheetOpen(false)
+                  void goToPage(targetPage)
+                }}
+              />
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {isStatisticsSheetOpen ? (
+        <div
+          dir="rtl"
+          role="dialog"
+          aria-modal="true"
+          aria-label="إحصائيات القراءة والختمة"
+          className="fixed inset-0 z-[80] flex items-end justify-center bg-black/45 sm:items-center sm:p-4"
+          onClick={(e) => { if (e.target === e.currentTarget) setIsStatisticsSheetOpen(false) }}
+        >
+          <div className="flex max-h-[90dvh] w-full max-w-xl flex-col overflow-hidden rounded-t-[28px] border border-[var(--qiraat-card-stroke)] bg-[var(--mushaf-desk)] text-[var(--mushaf-ink)] shadow-2xl sm:rounded-[28px]">
+            <header className="flex h-13 shrink-0 items-center justify-between border-b border-[var(--mushaf-rule-soft)] px-4">
+              <span className="w-12" />
+              <h2 className="text-base font-black">إحصائيات القراءة والختمة</h2>
+              <button
+                type="button"
+                onClick={() => setIsStatisticsSheetOpen(false)}
+                className="min-h-10 rounded-lg px-2 text-sm font-black text-[var(--app-info)]"
+              >
+                تم
+              </button>
+            </header>
+            <div className="flex-1 overflow-y-auto">
+              <ReadingStatisticsView onOpenAddSession={() => setIsAddSessionOpen(true)} />
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {isAddSessionOpen ? (
+        <AddReadingSessionSheet
+          isOpen={isAddSessionOpen}
+          onClose={() => setIsAddSessionOpen(false)}
+        />
+      ) : null}
+
+      <AyahBookmarkDialog
+        target={bookmarkDialogTarget}
+        isAyahBookmarked={bookmarkDialogTarget ? bookmarkedAyahKeysSet.has(`${bookmarkDialogTarget.surahNumber}:${bookmarkDialogTarget.ayahNumber}`) : false}
+        isPageBookmarked={bookmarkDialogTarget ? bookmarkedPagesSet.has(bookmarkDialogTarget.pageNumber) : false}
+        onToggleAyahBookmark={() => {
+          if (!bookmarkDialogTarget) return
+          const existing = readingStore.bookmarks.find(
+            (b) => b.type === 'ayah' && b.surah === bookmarkDialogTarget.surahNumber && b.ayah === bookmarkDialogTarget.ayahNumber,
+          )
+          if (existing) {
+            void readingStore.removeBookmark(existing.id)
+            setToast('تمت إزالة فاصل الآية')
+          } else {
+            void readingStore.addBookmark({
+              type: 'ayah',
+              surah: bookmarkDialogTarget.surahNumber,
+              ayah: bookmarkDialogTarget.ayahNumber,
+              page: bookmarkDialogTarget.pageNumber,
+            })
+            setToast('تم حفظ فاصل الآية')
+          }
+        }}
+        onTogglePageBookmark={() => {
+          if (!bookmarkDialogTarget) return
+          const existing = readingStore.bookmarks.find(
+            (b) => b.type === 'page' && b.page === bookmarkDialogTarget.pageNumber,
+          )
+          if (existing) {
+            void readingStore.removeBookmark(existing.id)
+            setToast('تمت إزالة فاصل الصفحة')
+          } else {
+            void readingStore.addBookmark({
+              type: 'page',
+              surah: bookmarkDialogTarget.surahNumber,
+              ayah: bookmarkDialogTarget.ayahNumber,
+              page: bookmarkDialogTarget.pageNumber,
+            })
+            setToast('تم حفظ فاصل الصفحة')
+          }
+        }}
+        onUpdateMemorization={() => router.push('/memorization')}
+        onClose={() => setBookmarkDialogTarget(null)}
+      />
       <QiraatFeaturesHost
         usulPrefs={usulPrefs}
         active={qiraatFeature}
