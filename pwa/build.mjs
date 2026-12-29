@@ -23,7 +23,7 @@ const css = await postcss([tailwind({base:root})]).process(await readFile(cssPat
 const style = css.css + '\n' + await readFile('pwa/style.css','utf8')
 const cssName=`assets/app-${createHash('sha256').update(style).digest('hex').slice(0,12)}.css`
 await mkdir(resolve(dist,'assets'),{recursive:true}); await writeFile(resolve(dist,cssName),style)
-const result = await build({entryPoints:['pwa/main.tsx'], absWorkingDir:root, bundle:true, splitting:true, format:'esm', target:['ios16','es2020'], platform:'browser', minify:true, outdir:resolve(dist,'assets'), entryNames:'[name]-[hash]', chunkNames:'chunk-[hash]', metafile:true, jsx:'automatic', define:{'process.env.NODE_ENV':'"production"','process.env.NEXT_PUBLIC_STATIC_PWA':'"1"','process.env.NEXT_PUBLIC_APP_VERSION':'"Firebase PWA"'}, plugins:[{name:'static-adapters',setup(b){
+const result = await build({entryPoints:['pwa/main.tsx'], absWorkingDir:root, bundle:true, splitting:true, format:'esm', target:['ios16','es2020'], platform:'browser', minify:true, outdir:resolve(dist,'assets'), entryNames:'[name]-[hash]', chunkNames:'chunk-[hash]', metafile:true, jsx:'automatic', define:{'process.env':'{}','process.env.NODE_ENV':'"production"','process.env.NEXT_PUBLIC_STATIC_PWA':'"1"','process.env.NEXT_PUBLIC_APP_VERSION':'"Firebase PWA"'}, plugins:[{name:'static-adapters',setup(b){
   b.onResolve({filter:/^next\/(link|navigation)$/},()=>({path:resolve('pwa/router.tsx')}))
   b.onResolve({filter:/^@\/lib\/reader-api$/},()=>({path:resolve('pwa/static-api.ts')}))
 }}]})

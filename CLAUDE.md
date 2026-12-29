@@ -38,6 +38,11 @@ React 19, Supabase (SSR + RLS), Tailwind v4, D3 (network graph only).
 
 # Changelog
 
+## 2026-12-29 — Fix blank Firebase PWA on startup
+- The shared reader feature flag accessed `process.env` at runtime. Static Firebase builds now replace unknown environment values with an empty compile-time object, preserving explicit public defines, without bundling server credentials. Added a startup message and React error boundary with retry rather than a blank screen.
+- Set revalidation for routed HTML, keep immutable hashed assets, and strengthened the Playwright smoke test to assert the real reader (pages 1 and 302), memorization and reading screens render instead of accepting HTTP 200 alone.
+- Reproduced the original crash with the emitted JS in a DOM test without a Node `process` global; rebuilt JS rendered all four routes with zero runtime errors in the same harness. Typecheck passed. Real Safari/physical iPhone verification remains outstanding. No changes to Firestore or Vercel.
+
 ## 2026-11-25 — Web security hardening (dependencies, XSS, CSRF, BOLA, headers)
 - **Dependencies:** Upgraded `next` & `eslint-config-next` (`16.2.6` → `16.4.6`) and ran `npm audit fix` to clear the critical Next.js advisories along with `postcss`, `sharp`, `sanitize-html`, `undici`, `nanoid`, `brace-expansion`, `source-map-js`, and `baseline-browser-mapping` (only transitive `uuid < 11.1.1` inside `exceljs` remains, intentionally avoiding a breaking `exceljs` downgrade).
 - **XSS (`src/components/RichEditor.tsx`):** Sanitized external `value` through `sanitizeNote()` before assigning `el.innerHTML`.

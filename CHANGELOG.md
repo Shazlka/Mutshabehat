@@ -1,3 +1,8 @@
+## 2026-12-29 — Fix blank Firebase PWA on startup
+- The shared reader feature flag accessed `process.env` at runtime. Static Firebase builds now replace unknown environment values with an empty compile-time object, preserving explicit public defines, without bundling server credentials. Added a startup message and React error boundary with retry rather than a blank screen.
+- Set revalidation for routed HTML, keep immutable hashed assets, and strengthened the Playwright smoke test to assert the real reader (pages 1 and 302), memorization and reading screens render instead of accepting HTTP 200 alone.
+- Reproduced the original crash with the emitted JS in a DOM test without a Node `process` global; rebuilt JS rendered all four routes with zero runtime errors in the same harness. Typecheck passed. Real Safari/physical iPhone verification remains outstanding. No changes to Firestore or Vercel.
+
 ## 2026-12-29 — Firebase Hosting static PWA migration foundation
 - New static build target (`npm run build:pwa`) in the existing web repository, using the same Quran reader, data, appearance system and native font/icon assets. Includes standalone install manifest, offline public asset caching, and local annotations adapter; no Vercel API dependency in static mode.
 - Native-style RTL swipe-to-reveal bookmark actions and actual reading-progress chip in the mobile header. Browser crypto-compatible memorization backup hashes.

@@ -14,7 +14,7 @@ npm run build:pwa
 node pwa/preview-server.mjs
 ```
 
-Open `http://127.0.0.1:4179/mushaf-1441/`. `pwa/dist` contains the generated app, all 604 QCF fonts, and immutable data bundles. It must not be committed. The manifest starts directly at the Mushaf, installs with the native icon, and uses safe-area insets. Only shell and public resources are cached; visiting pages once makes their assets eligible for offline reuse, subject to browser storage eviction. It does not promise all 604 pages are downloaded automatically.
+Open `http://127.0.0.1:4179/mushaf-1441/`. Run `npx playwright install chromium` once, then `node pwa/smoke.mjs` to verify the emitted app actually renders; set `PWA_URL` to the Firebase preview origin to smoke-test the deployment. `pwa/dist` contains the generated app, all 604 QCF fonts, and immutable data bundles. It must not be committed. The manifest starts directly at the Mushaf, installs with the native icon, and uses safe-area insets. Only shell and public resources are cached; visiting pages once makes their assets eligible for offline reuse, subject to browser storage eviction. It does not promise all 604 pages are downloaded automatically.
 
 ## Firebase migration (free Hosting)
 
@@ -25,7 +25,7 @@ Before deploying: reauthenticate the Firebase CLI, verify project/site and its e
 ```sh
 npx -y firebase-tools@latest login --reauth
 npx -y firebase-tools@latest hosting:sites:list --project qiraat-mobile-sync
-npx -y firebase-tools@latest hosting:channel:deploy qiraat-pwa-preview --project qiraat-mobile-sync --expires 7d
+FIREBASE_HOSTING_UPLOAD_CONCURRENCY=12 npx -y firebase-tools@latest hosting:channel:deploy qiraat-pwa-preview --project qiraat-mobile-sync --expires 7d
 # Only after preview acceptance:
 npx -y firebase-tools@latest deploy --only hosting --project qiraat-mobile-sync
 ```

@@ -1,5 +1,5 @@
 import { createRoot } from 'react-dom/client'
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { Component, lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
 import { useLocation } from './router'
 import { loadMushaf1441Page } from '../packages/quran-data/mushaf1441/pageLoader'
 import { loadMushaf1441PageDecorations } from '../packages/quran-data/mushaf1441/pageDecorations'
@@ -18,6 +18,14 @@ const getPage = () => {
   return Number.isInteger(value) && value >= 1 && value <= 604 ? value : 1
 }
 const Loading = () => <div className="pwa-loading" role="status">جارٍ تحميل المصحف…</div>
+class AppErrorBoundary extends Component<{children: ReactNode}, {failed: boolean}> {
+  state = {failed: false}
+  static getDerivedStateFromError() { return {failed: true} }
+  componentDidCatch(error: unknown) { console.error('Qiraat startup/render error', error) }
+  render() {
+    return this.state.failed ? <div className="pwa-loading" role="alert">تعذر فتح التطبيق. أعد تحميل الصفحة للمحاولة مرة أخرى.<button onClick={() => location.reload()}>إعادة المحاولة</button></div> : this.props.children
+  }
+}
 function Reader() {
   const [initialPage] = useState(getPage)
   const [data, setData] = useState<{page: MushafPage; metadata: Mushaf1441PageMetadata} | null>(null)
@@ -46,7 +54,7 @@ function App() {
     {path === '' || path === '/mushaf-1441' ? <Reader key={locationKey} /> : path === '/memorization' ? <Memorization /> : path === '/reading' ? <Reading /> : <Pending />}
   </Suspense>
 }
-createRoot(document.getElementById('root')!).render(<App />)
+createRoot(document.getElementById('root')!).render(<AppErrorBoundary><App /></AppErrorBoundary>)
 if ('serviceWorker' in navigator) window.addEventListener('load', () => {
   void navigator.serviceWorker.register('/sw.js').then(() => navigator.serviceWorker.ready).then(registration => {
     // The first visit begins before the worker controls the page. Warm only same-origin public
