@@ -1,6 +1,7 @@
 ## 2026-12-29 — Firebase Hosting static PWA migration foundation
 - New static build target (`npm run build:pwa`) in the existing web repository, using the same Quran reader, data, appearance system and native font/icon assets. Includes standalone install manifest, offline public asset caching, and local annotations adapter; no Vercel API dependency in static mode.
 - Native-style RTL swipe-to-reveal bookmark actions and actual reading-progress chip in the mobile header. Browser crypto-compatible memorization backup hashes.
+- Clear local-only progress status in the reader settings, memorization and reading screens; return 404 for missing ayah lookups. Static build, typecheck and 251 automated tests passed. Browser smoke blocked by macOS process permissions.
 - Firebase Hosting configuration for the existing `qiraat-mobile-sync` Spark project. Firebase progress sync, live database-backed features, physical iPhone validation and hosting rollout are not complete. No database changes.
 
 ## 2026-11-25 — Web security hardening (dependencies, XSS, CSRF, BOLA, headers)
