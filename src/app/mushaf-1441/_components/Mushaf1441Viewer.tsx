@@ -4863,6 +4863,10 @@ export default function Mushaf1441Viewer({
 
           {/* Body: Theme Options */}
           <div className="flex-1 space-y-5 overflow-y-auto p-4 sm:p-5 max-md:text-[var(--mushaf-ink)]">
+            {process.env.NEXT_PUBLIC_STATIC_PWA === '1' ? <section className="space-y-1 rounded-xl border border-[var(--qiraat-card-stroke)] p-3 text-sm" aria-label="المزامنة">
+              <h3 className="font-bold">المزامنة — Firebase</h3>
+              <p className="text-[var(--mushaf-brown)]">الحفظ والختمة والملاحظات محفوظة على هذا الجهاز فقط. المزامنة بين الأجهزة لم تُفعّل بعد.</p>
+            </section> : null}
             <section aria-labelledby="qiraat-settings-title" className="space-y-3">
               <h3 id="qiraat-settings-title" className="text-sm font-black max-md:text-[var(--mushaf-ink)]">القراءات العشر</h3>
               <label className="flex min-h-11 items-center gap-3 text-sm font-bold max-md:text-[var(--mushaf-ink)]">

@@ -24,7 +24,8 @@ export async function readerFetch(input: string, init?: RequestInit): Promise<Re
   }
   if (u.pathname === '/api/mushaf-1441/page-metadata') {
     const ayahKey = u.searchParams.get('ayahKey')
-    const data = ayahKey ? {pageNumber: getMushaf1441PageForAyahKey(ayahKey)} : getMushaf1441PageMetadata(page)
+    if (ayahKey) { const pageNumber = getMushaf1441PageForAyahKey(ayahKey); return pageNumber ? json({ayahKey,pageNumber}) : json({error:'Not found'},404) }
+    const data = getMushaf1441PageMetadata(page)
     return data ? json(data) : json({error:'Not found'},404)
   }
   if (u.pathname === '/api/mushaf-1441/qiraat' || u.pathname === '/api/public/v1/qiraat') {

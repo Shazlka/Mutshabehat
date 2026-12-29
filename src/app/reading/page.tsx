@@ -232,6 +232,7 @@ export default function ReadingPage() {
 
       {/* Content Area */}
       <main className="mx-auto w-full max-w-2xl flex-1 pb-12">
+        {process.env.NEXT_PUBLIC_STATIC_PWA === '1' ? <p role="status" className="mx-4 mt-3 rounded-xl border border-[var(--qiraat-card-stroke)] bg-[var(--qiraat-card-fill)] p-3 text-sm text-[var(--mushaf-brown)]">البيانات على هذا الجهاز فقط. مزامنة Firebase مع iOS وAndroid لم تُفعّل بعد.</p> : null}
         {activeTab === 'stats' ? (
           <ReadingStatisticsView onOpenAddSession={() => setIsAddSessionOpen(true)} />
         ) : (
