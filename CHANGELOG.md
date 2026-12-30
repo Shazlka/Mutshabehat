@@ -602,6 +602,13 @@
 
 # Changelog
 
+## 2026-12-30 — iOS visual parity pass 3 (index filters and local progress, search layout)
+- **Index:** filter chips «الكل / المتبقي / المكتمل / قيد القراءة» and a per-surah progress bar with status text, computed from this device's active-khatma read ayahs only (`listReadAyahs`, no sync, no network); the current surah shows iOS's blue check and a light-blue row instead of the green chip. PWA build only.
+- **Search:** iOS layout: title row with ✕, «كيفية استخدام البحث المتقدم» with three help cards (phrase, logical operators, partial word, each tappable), the mode switch and the search field pinned at the bottom as a pill with a blue submit button.
+- **Not verified against iOS:** the colour key, page summary, usul index, Qiraat search, compare, filter grid, Mutoon, Mutshabehat and statistics sheets. They now share the iOS form-sheet shell, but I could not open them on the simulator reliably to compare inner layouts.
+- Verification: `tsc --noEmit` clean, `test:qiraat:features` 156/156. DB migration: none.
+
+
 ## 2026-12-30 — iOS visual parity pass 2 (form-sheet shell for index, search and all feature sheets)
 - Every PWA feature sheet (`FeatureSheet`: colour key, usul index, compare, page summary, Qiraat search, Mutoon, reader picker, …) now uses the iOS form-sheet shell: 900pt wide, top-aligned, 46pt top radius, centred title, glass «إغلاق» pill, 1.5x content scale. The index and Qur'an search dialogs use the same shell (index: no title bar, segmented tabs on top, plain grey row numbers, no search box or slider, row sub-text hidden).
 - Gated on the PWA build flag so the Vercel site is unchanged. Still different from iOS: index filter chips and progress bars (no progress data on the web), the search sheet's help cards and bottom search field.
