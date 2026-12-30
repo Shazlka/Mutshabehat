@@ -29,6 +29,20 @@ interface ReaderLeftRailProps {
   onSwipeTurn: (direction: 1 | -1) => void
 }
 
+/** The hizb quarter as iOS draws it: a ring with a wedge filled counter-clockwise from the top (right-to-left reading). */
+function RubDisc({ quarter }: { quarter: number | null }) {
+  const a = ((quarter ?? 0) * Math.PI) / 2
+  const x = 12 - 10 * Math.sin(a)
+  const y = 12 - 10 * Math.cos(a)
+  const wedge = quarter && quarter >= 4 ? 'M12 2a10 10 0 1 0 .01 0Z' : quarter ? `M12 12V2A10 10 0 ${a > Math.PI ? 1 : 0} 0 ${x.toFixed(2)} ${y.toFixed(2)}Z` : ''
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" className="h-[30px] w-[30px] text-[color-mix(in_srgb,var(--mushaf-ink)_75%,transparent)]">
+      <circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" strokeWidth="1.8" />
+      {wedge ? <path d={wedge} fill="currentColor" /> : null}
+    </svg>
+  )
+}
+
 /**
  * Exact port of iOS `ReaderTopBar` with `axis == .vertical` (the left information rail
  * in iPad landscape and iPhone Duo unfolded landscape).
@@ -53,14 +67,13 @@ export function ReaderLeftRail({
   const dragStartRef = useRef<{ x: number; y: number } | null>(null)
   const percent = Math.max(0, Math.min(100, khatmaPercent))
   const rubQuarter = metadata ? ((metadata.rubInJuz - 1) % 4) + 1 : null
-  const rubDisc = rubQuarter ? ['◔', '◑', '◕', '●'][rubQuarter - 1] : '○'
 
   return (
     <aside
       dir="rtl"
       aria-label="معلومات الصفحة"
       style={{ width }}
-      className="flex h-full shrink-0 flex-col items-stretch justify-between gap-2 border-r-[0.5px] border-[var(--mushaf-rule-soft)] bg-[var(--mushaf-desk)] px-1.5 py-3 text-[var(--mushaf-ink)] select-none"
+      className="flex h-full shrink-0 flex-col items-stretch justify-between gap-2 bg-[var(--mushaf-desk)] px-[11px] pb-[62px] pt-[18px] text-[var(--mushaf-ink)] select-none"
       onPointerDown={(e) => {
         dragStartRef.current = { x: e.clientX, y: e.clientY }
       }}
@@ -78,48 +91,43 @@ export function ReaderLeftRail({
         if (!(e.target as HTMLElement).closest('button,a')) onToggleChrome()
       }}
     >
-      {/* Top: Surah title, Juz, Hizb + Rub disc */}
-      <div className="flex flex-col items-center gap-2 text-center">
+      {/* Top: Surah title, Juz, Hizb + Rub disc (iOS ReaderTopBar, vertical axis) */}
+      <div className="flex flex-col items-start gap-[14px] text-start">
         <button
           type="button"
           onClick={onOpenIndex}
-          className="w-full rounded-xl px-1 py-1.5 text-center text-[14px] font-black leading-tight text-[var(--mushaf-ink)] transition-opacity active:opacity-70"
+          className="mb-[18px] w-full text-start text-[22px] font-medium leading-tight text-[var(--mushaf-ink)] transition-opacity active:opacity-70"
           title="فتح الفهرس"
         >
-          <span className="line-clamp-3">{surahTitle}</span>
+          <span className="line-clamp-3">{surahTitle.startsWith('سورة') ? surahTitle : `سورة ${surahTitle}`}</span>
         </button>
 
         {metadata ? (
-          <div className="flex flex-col items-center gap-0.5 text-[12px] font-semibold leading-4 text-[var(--mushaf-brown)]">
-            <span>ج {toArabicDigits(metadata.juzNumber)}</span>
-            <span className="flex items-center justify-center gap-1">
-              <span>ح {toArabicDigits(metadata.hizbNumber)}</span>
-              <span aria-hidden="true" className="text-[13px] text-[var(--mushaf-gold)]">{rubDisc}</span>
-            </span>
+          <div className="flex flex-col items-start gap-[16px] text-[23px] font-semibold leading-none text-[color-mix(in_srgb,var(--mushaf-ink)_78%,transparent)]">
+            <span>جزء {toArabicDigits(metadata.juzNumber)}</span>
+            <span>حزب {toArabicDigits(metadata.hizbNumber)}</span>
+            <RubDisc quarter={rubQuarter} />
           </div>
         ) : null}
 
-        <div className="my-0.5 h-px w-10 rounded-full bg-[var(--mushaf-ink)]/15" aria-hidden="true" />
+        <div className="my-[10px] h-px w-full bg-[var(--mushaf-ink)]/15" aria-hidden="true" />
 
         {/* Memorization page-status marks */}
         {memorizationMarks.length > 0 ? (
-          <div className="flex w-full flex-col items-center gap-1.5">
+          <div className="flex w-full flex-col items-stretch gap-[12px]">
             {memorizationMarks.map((mark) => (
               <button
                 key={mark.page}
                 type="button"
                 onClick={() => onOpenMemorizationPage(mark.page)}
-                className="flex w-full flex-col items-center justify-center rounded-xl border px-1 py-1 text-[10px] font-bold leading-tight transition-transform active:scale-95"
-                style={{
-                  borderColor: mark.color,
-                  backgroundColor: mark.bg,
-                  color: mark.color,
-                }}
+                className="flex min-h-[66px] w-full flex-col items-center justify-center gap-[7px] rounded-[15px] border-2 px-1 py-1.5 text-[15px] font-semibold leading-none transition-transform active:scale-95"
+                style={{ borderColor: `color-mix(in srgb, ${mark.color} 45%, transparent)`, backgroundColor: mark.bg, color: mark.color }}
               >
-                {memorizationMarks.length > 1 ? (
-                  <span className="text-[9px] opacity-85">{toArabicDigits(mark.page)}</span>
-                ) : null}
-                <span className="line-clamp-2 text-center">{mark.label}</span>
+                <span className="flex items-center gap-1.5 text-[16px] text-[var(--mushaf-ink)]">
+                  <svg aria-hidden="true" viewBox="0 0 20 20" className="h-[17px] w-[17px] shrink-0"><circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" strokeWidth="2.4" /></svg>
+                  <span>{toArabicDigits(mark.page)}</span>
+                </span>
+                <span className="text-center">{mark.label}</span>
               </button>
             ))}
           </div>
@@ -131,38 +139,29 @@ export function ReaderLeftRail({
             type="button"
             onClick={onOpenReaderPicker}
             aria-label={`القراءات العشر: ${filterName}`}
-            className="mt-1 w-full truncate rounded-full border px-1.5 py-1 text-[10px] font-bold text-[var(--mushaf-ink)] transition-transform active:scale-95"
-            style={{
-              borderColor: filterColor,
-              background: `color-mix(in srgb, ${filterColor} 18%, var(--qiraat-card-fill))`,
-            }}
+            className="mt-1 w-full truncate rounded-full border px-2 py-1.5 text-[12px] font-bold text-[var(--mushaf-ink)] transition-transform active:scale-95"
+            style={{ borderColor: filterColor, background: `color-mix(in srgb, ${filterColor} 18%, var(--qiraat-card-fill))` }}
           >
             {filterName}
           </button>
         ) : null}
       </div>
 
-      {/* Bottom: Vertical Khatma progress bar filling from bottom up (matches iOS ReaderTopBar.khatmaBar) */}
+      {/* Bottom: vertical Khatma bar, fills from the bottom (iOS ReaderTopBar.khatmaBar) */}
       <button
         type="button"
         onClick={onOpenStatistics}
         aria-label={khatmaLoading ? 'الختمة' : `الختمة ${Math.round(percent)}٪`}
-        className="mt-auto flex flex-col items-center gap-1.5 rounded-2xl py-2 transition-transform active:scale-95"
+        className="mt-auto flex h-[min(462px,52vh)] w-full flex-col items-center gap-2 rounded-[22px] border-2 border-[color-mix(in_srgb,var(--mushaf-gold)_75%,transparent)] bg-[color-mix(in_srgb,var(--mushaf-gold)_14%,var(--mushaf-paper))] px-0 py-3 transition-transform active:scale-95"
       >
-        <div
-          className="relative h-24 w-3 overflow-hidden rounded-full border border-[var(--mushaf-rule-soft)] bg-[var(--mushaf-rule-soft)]/50"
-          aria-hidden="true"
-        >
+        <div className="relative w-[17px] flex-1 overflow-hidden rounded-full bg-[color-mix(in_srgb,var(--mushaf-gold)_26%,var(--mushaf-paper))]" aria-hidden="true">
           <div
             className="absolute inset-x-0 bottom-0 rounded-full transition-all duration-300"
-            style={{
-              height: `${Math.max(percent, percent > 0 ? 6 : 0)}%`,
-              background: 'var(--app-progress, #1A7340)',
-            }}
+            style={{ height: `${Math.max(percent, percent > 0 ? 6 : 0)}%`, background: 'var(--mushaf-gold)' }}
           />
         </div>
-        <span className="text-[11px] font-bold tabular-nums text-[var(--mushaf-ink)]">
-          {khatmaLoading ? '—' : `${toArabicDigits(Math.round(percent))}٪`}
+        <span className="text-[17px] font-bold tabular-nums text-[var(--mushaf-ink)]">
+          {khatmaLoading ? '—' : <bdi dir="ltr">{`${toArabicDigits(Math.round(percent))}٪`}</bdi>}
         </span>
       </button>
     </aside>

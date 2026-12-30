@@ -44,8 +44,25 @@ function featureFor(row: QiraatPopoverRowId): FeatureName | null {
   return null
 }
 
-function MenuIcon({ children }: { children: ReactNode }) {
-  return <span aria-hidden="true" className="ms-auto text-base text-[var(--mushaf-brown)]">{children}</span>
+type IconName = 'check' | 'filter' | 'palette' | 'summary' | 'search' | 'usul' | 'layers' | 'book' | 'mic' | 'library'
+const ICONS: Record<IconName, ReactNode> = {
+  check: <path d="m4 12.5 5.2 5.3L20 6.5" />,
+  filter: <><circle cx="12" cy="12" r="9.5" /><path d="M7.5 9.5h9M8.8 12.5h6.4M10.3 15.5h3.4" /></>,
+  palette: <><path d="M12 3a9 9 0 1 0 0 18c1.4 0 2-.9 2-1.8 0-1.2-.9-1.4-.9-2.5 0-.9.7-1.5 1.7-1.5H17a4 4 0 0 0 4-4C21 6.7 17 3 12 3Z" /><circle cx="7.5" cy="11" r="1.1" fill="currentColor" stroke="none" /><circle cx="10" cy="7.3" r="1.1" fill="currentColor" stroke="none" /><circle cx="14.5" cy="7.3" r="1.1" fill="currentColor" stroke="none" /></>,
+  summary: <><rect x="3" y="4.5" width="18" height="15" rx="2.5" /><path d="M7 9h10M7 12h10M7 15h6" /></>,
+  search: <><circle cx="10.5" cy="10.5" r="6.5" /><path d="m15.5 15.5 5 5" /></>,
+  usul: <path d="M4 20V5.5M8 20V9M12 20V4M16.5 20l-1-14.5M20.5 20l-2.3-13" />,
+  layers: <><path d="m12 3 9 5-9 5-9-5 9-5Z" fill="currentColor" /><path d="m3 12.5 9 5 9-5M3 16.5l9 5 9-5" /></>,
+  book: <path d="M6 3h12a1 1 0 0 1 1 1v14.5a1 1 0 0 1-1 1H7a2 2 0 0 0 0 2h11M6 3a2 2 0 0 0-2 2v14.5A2 2 0 0 0 6 21" fill="currentColor" />,
+  mic: <><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor" /><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" /></>,
+  library: <path d="M4 4h3v16H4zM9 7h3v13H9zM14.2 6l2.9-.7 3.2 13.8-2.9.7z" fill="currentColor" />,
+}
+function MenuIcon({ name }: { name: IconName }) {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" className="ms-auto h-[34px] w-[34px] shrink-0 text-[var(--mushaf-ink)]">
+      {ICONS[name]}
+    </svg>
+  )
 }
 
 /**
@@ -118,7 +135,7 @@ export function ReaderRightRail({
     else if (id === 'more') setMenu(openMenu === 'more' ? null : 'more')
   }
 
-  const rowClass = 'flex min-h-11 w-full items-center gap-2 rounded-xl px-3 py-2 text-start text-sm font-bold text-[var(--mushaf-ink)] hover:bg-[var(--qiraat-badge-fill)] active:opacity-80 disabled:opacity-45'
+  const rowClass = 'ios-popover-row flex min-h-[81px] w-full items-center gap-3 px-1 text-start text-[23px] font-semibold text-[var(--mushaf-ink)] active:opacity-70 disabled:opacity-45'
 
   const railContent = (
     <div
@@ -126,8 +143,8 @@ export function ReaderRightRail({
       role="toolbar"
       aria-label="أدوات قارئ المصحف"
       style={{ width }}
-      className={`flex flex-col items-stretch justify-center gap-2 px-1.5 py-2 text-[var(--mushaf-ink)] select-none transition-all duration-200 ${
-        floating ? 'rounded-2xl' : 'h-full border-l-[0.5px] border-[var(--mushaf-rule-soft)] bg-[var(--mushaf-desk)]'
+      className={`flex flex-col items-stretch justify-center gap-[9px] ps-0 pe-[8px] py-2 text-[var(--mushaf-ink)] select-none transition-all duration-200 ${
+        floating ? 'rounded-2xl' : 'h-full bg-[var(--mushaf-desk)]'
       } ${visible ? 'translate-x-0 opacity-100' : 'pointer-events-none translate-x-4 opacity-0'}`}
       onPointerDown={(e) => {
         dragStartRef.current = { x: e.clientX, y: e.clientY }
@@ -156,7 +173,7 @@ export function ReaderRightRail({
             aria-haspopup={isMenu ? 'menu' : undefined}
             aria-expanded={isMenu ? expanded : undefined}
             onClick={() => handleItem(item.id)}
-            className={`ios-rail-glass flex min-h-[54px] w-full flex-col items-center justify-center gap-1 rounded-2xl px-0.5 text-[10px] font-semibold leading-none transition-transform duration-150 active:scale-95 ${
+            className={`ios-rail-glass flex min-h-[77px] w-full flex-col items-center justify-center gap-[9px] rounded-[34px] px-0.5 text-[15px] font-medium leading-none [&_svg]:h-[34px] [&_svg]:w-[34px] [&_svg]:[stroke-width:2] transition-transform duration-150 active:scale-95 ${
               expanded ? 'ring-1 ring-[var(--mushaf-gold)]' : ''
             }`}
           >
@@ -172,7 +189,7 @@ export function ReaderRightRail({
     <>
       {floating ? (
         <div
-          className="pointer-events-none fixed inset-y-0 right-2 z-40 flex items-center"
+          className="pointer-events-none fixed inset-y-0 right-[8px] z-40 flex items-center"
           style={{ paddingRight: 'env(safe-area-inset-right, 0px)' }}
         >
           <div className={visible ? 'pointer-events-auto' : 'pointer-events-none'}>
@@ -193,7 +210,7 @@ export function ReaderRightRail({
           style={{
             right: `calc(${width + (floating ? 16 : 8)}px + env(safe-area-inset-right, 0px))`,
           }}
-          className="phone-chrome-surface fixed top-1/2 z-50 w-[min(268px,calc(100vw-110px))] -translate-y-1/2 rounded-2xl border p-1.5 shadow-[0_14px_38px_color-mix(in_srgb,var(--mushaf-ink)_22%,transparent)]"
+          className="ios-popover-glass fixed bottom-[100px] z-50 w-[min(455px,calc(100vw-130px))] rounded-[42px] px-[26px] py-[10px] shadow-[0_18px_50px_color-mix(in_srgb,var(--mushaf-ink)_20%,transparent)]"
         >
           {openMenu === 'qiraat'
             ? qiraatPopoverRows({ enabled: qiraatEnabled, farshOnly, filterName }).map((row) => (
@@ -215,19 +232,7 @@ export function ReaderRightRail({
                   className={rowClass}
                 >
                   <span>{row.label}</span>
-                  <MenuIcon>
-                    {row.id === 'toggle'
-                      ? row.checked ? '✓' : ''
-                      : row.id === 'filter'
-                        ? '☷'
-                        : row.id === 'legend'
-                          ? '◐'
-                          : row.id === 'pageSummary'
-                            ? '▤'
-                            : row.id === 'search'
-                              ? '⌕'
-                              : '☰'}
-                  </MenuIcon>
+                  <MenuIcon name={row.id === 'toggle' ? 'check' : row.id === 'filter' ? 'filter' : row.id === 'legend' ? 'palette' : row.id === 'pageSummary' ? 'summary' : row.id === 'search' ? 'search' : 'usul'} />
                 </button>
               ))
             : morePopoverRows(PHONE_MEMORIZATION_READY).map((row) => (
@@ -247,15 +252,7 @@ export function ReaderRightRail({
                   className={rowClass}
                 >
                   <span>{row.label}</span>
-                  <MenuIcon>
-                    {row.id === 'mutshabehat'
-                      ? '◫'
-                      : row.id === 'memorization'
-                        ? '▣'
-                        : row.id === 'recitation'
-                          ? '🎙'
-                          : '☷'}
-                  </MenuIcon>
+                  <MenuIcon name={row.id === 'mutshabehat' ? 'layers' : row.id === 'memorization' ? 'book' : row.id === 'recitation' ? 'mic' : 'library'} />
                 </button>
               ))}
         </div>

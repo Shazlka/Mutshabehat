@@ -49,3 +49,6 @@ body {
     color: #ebe8db;
   }
 }
+
+/* iOS parity: chrome text uses the system Arabic face (SF Arabic on Apple devices), like the native app. */
+:root { --font-sans: -apple-system, BlinkMacSystemFont, "SF Arabic", system-ui, sans-serif; }

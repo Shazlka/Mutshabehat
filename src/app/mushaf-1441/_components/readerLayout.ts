@@ -96,7 +96,7 @@ export function resolveReaderLayout(
 }
 
 export function getRailWidth(width: number): number {
-  return width >= 1024 ? 80 : 68
+  return width >= 1024 ? 108 : 68
 }
 
 export function getLearningSidebarWidth(width: number): number {

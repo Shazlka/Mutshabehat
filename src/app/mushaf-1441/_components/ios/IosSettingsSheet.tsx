@@ -63,7 +63,7 @@ function IosToggle({ checked, onChange, label, disabled = false }: {
       <span
         aria-hidden="true"
         className="relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors duration-200"
-        style={{ background: checked ? 'var(--app-progress-fill, #1A7340)' : 'color-mix(in srgb, var(--mushaf-ink) 22%, transparent)' }}
+        style={{ background: checked ? '#34C759' : 'rgba(120,120,128,0.32)' }}
       >
         <span
           className={`inline-block size-6 rounded-full bg-white shadow-sm transition-transform duration-200 ${
@@ -86,7 +86,7 @@ function SectionCard({ title, children }: { title?: string; children: React.Reac
   return (
     <section className="space-y-1.5">
       {title ? <h3 className="px-3 text-xs font-bold text-[var(--mushaf-brown)]">{title}</h3> : null}
-      <div className="divide-y divide-[var(--mushaf-rule-soft)] overflow-hidden rounded-2xl border border-[var(--qiraat-card-stroke)] bg-[var(--qiraat-card-fill)]">
+      <div className="divide-y divide-[var(--mushaf-rule-soft)] overflow-hidden rounded-[20px] bg-[color-mix(in_srgb,white_55%,var(--qiraat-card-fill))]">
         {children}
       </div>
     </section>
@@ -120,19 +120,19 @@ export function IosSettingsSheet(props: IosSettingsSheetProps) {
       role="dialog"
       aria-modal="true"
       aria-label="الإعدادات"
-      className="fixed inset-0 z-[80] flex items-end justify-center bg-black/45 sm:items-center sm:p-4"
+      className="fixed inset-0 z-[80] flex items-end justify-center bg-black/35 sm:items-start sm:p-0"
       onClick={(e) => {
         if (e.target === e.currentTarget) closeAll()
       }}
     >
-      <div className="flex max-h-[90dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-[28px] border border-[var(--qiraat-card-stroke)] bg-[var(--mushaf-desk)] text-[var(--mushaf-ink)] shadow-2xl sm:rounded-[28px]">
+      <div className="ios-settings-sheet flex max-h-[90dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-[28px] bg-[color-mix(in_srgb,#7c7c8a_9%,var(--mushaf-paper))] text-[var(--mushaf-ink)] shadow-2xl sm:mt-[10px] sm:max-h-none sm:h-[calc(100dvh-10px)] sm:max-w-[900px] sm:rounded-b-none sm:rounded-t-[46px]">
         {/* Drag indicator */}
-        <div className="flex justify-center pt-2 sm:hidden" aria-hidden="true">
-          <span className="h-1 w-10 rounded-full bg-[var(--mushaf-brown)]/30" />
+        <div className="flex justify-center pt-2" aria-hidden="true">
+          <span className="h-[5px] w-[66px] rounded-full bg-[color-mix(in_srgb,var(--mushaf-ink)_28%,transparent)]" />
         </div>
 
         {/* Navigation bar */}
-        <header className="flex h-13 shrink-0 items-center justify-between border-b border-[var(--mushaf-rule-soft)] px-4">
+        <header className="ios-settings-head flex h-13 shrink-0 items-center justify-between px-4">
           {subpage !== 'main' ? (
             <button
               type="button"
@@ -156,14 +156,14 @@ export function IosSettingsSheet(props: IosSettingsSheetProps) {
           <button
             type="button"
             onClick={closeAll}
-            className="min-h-10 rounded-lg px-2 text-sm font-black text-[var(--app-info)]"
+            className="min-h-10 rounded-full bg-[color-mix(in_srgb,var(--qiraat-card-fill)_85%,transparent)] px-5 text-sm font-black text-[var(--mushaf-ink)] shadow-[0_1px_8px_rgba(0,0,0,0.12)] ring-1 ring-[color-mix(in_srgb,var(--mushaf-ink)_10%,transparent)]"
           >
             تم
           </button>
         </header>
 
         {/* Scrollable body */}
-        <div className="flex-1 space-y-5 overflow-y-auto p-4 pb-[max(24px,env(safe-area-inset-bottom))]">
+        <div className="ios-settings-body flex-1 space-y-5 overflow-y-auto p-4 pb-[max(24px,env(safe-area-inset-bottom))]">
           {subpage === 'main' ? (
             <>
               <SectionCard title="قراءة القرآن والختمة">

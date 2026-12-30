@@ -164,7 +164,7 @@ function readReaderLayer(): ReaderLayer {
   } catch {
     // Storage unavailable — fall through to the default.
   }
-  return process.env.NEXT_PUBLIC_STATIC_PWA === '1' ? 'none' : 'mutshabehat'
+  return process.env.NEXT_PUBLIC_STATIC_PWA === '1' ? 'qiraat' : 'mutshabehat'
 }
 
 function readMushafTheme(): MushafTheme {
@@ -384,7 +384,14 @@ const MUSHAF_SPREAD_PAGE_WIDTH = 'min(calc(50cqw - 4px), calc(100cqh * 1994 / 28
 const MUSHAF_SPREAD_PAGE_HEIGHT = 'min(100cqh, calc(min(calc(50cqw - 4px), calc(100cqh * 1994 / 2850)) * 2850 / 1994))'
 const MUSHAF_PAGE_PRINT_PADDING_X = '7.2%'
 const MUSHAF_PAGE_PRINT_PADDING_Y = '5.8%'
+// iOS MushafPageView prints closer to the paper edge than the web's original page.
+// Pause / ayah-end signs that follow a word in the text; the iOS sheet shows the bare word.
+const SHEET_WORD_MARKS = /[\u06D6-\u06DE\u06E9\u06ED]/g
+const IOS_PAGE_PRINT_PADDING_X = '3.6%'
+const IOS_PAGE_PRINT_PADDING_Y = '3%'
 const MUSHAF_QCF_FONT_SIZE = '4.35cqw'
+// iOS prints the same glyphs larger on its narrower paper (page width is 0.645 of height).
+const IOS_QCF_FONT_SIZE = '5.3cqw'
 const MUSHAF_QCF_LINE_HEIGHT = 1.04
 // Word box = line height + vertical padding; gaps use the same height so highlight bands are flush.
 const MUSHAF_WORD_BAND_PADDING = '0.08em'
@@ -694,7 +701,7 @@ export default function Mushaf1441Viewer({
   // Which of the three colour systems owns the page right now. `readReaderLayer` is not used as
   // the initial value: it touches localStorage, which the server render cannot, so it is read in
   // an effect after mount (same pattern as the other reader preferences below).
-  const [readerLayer, setReaderLayer] = useState<ReaderLayer>(process.env.NEXT_PUBLIC_STATIC_PWA === '1' ? 'none' : 'mutshabehat')
+  const [readerLayer, setReaderLayer] = useState<ReaderLayer>(process.env.NEXT_PUBLIC_STATIC_PWA === '1' ? 'qiraat' : 'mutshabehat')
   const readerLayerRef = useRef<ReaderLayer>('mutshabehat')
   useEffect(() => { readerLayerRef.current = readerLayer }, [readerLayer])
   const annotationsVisible = readerLayer === 'annotations'
@@ -1212,7 +1219,10 @@ export default function Mushaf1441Viewer({
         else if (rec.status === MemorizationStatus.memorizedWithErrors) withErrors += 1
         else if (rec.status === MemorizationStatus.needsMushaf) needsMushaf += 1
       }
-      if (mastered === 0 && withErrors === 0 && needsMushaf === 0) continue
+      if (mastered === 0 && withErrors === 0 && needsMushaf === 0) {
+        marks.push({ page: pNo, label: 'غير محفوظ', color: '#6B6B6B', bg: 'color-mix(in srgb, #6B6B6B 12%, var(--qiraat-card-fill))' })
+        continue
+      }
       if (mastered === keys.size) {
         marks.push({ page: pNo, label: 'متقن', color: '#1A7340', bg: 'color-mix(in srgb, #1A7340 14%, var(--qiraat-card-fill))' })
       } else if (withErrors > 0) {
@@ -1221,7 +1231,7 @@ export default function Mushaf1441Viewer({
         marks.push({ page: pNo, label: 'جاري الحفظ', color: '#1B5FC1', bg: 'color-mix(in srgb, #1B5FC1 14%, var(--qiraat-card-fill))' })
       }
     }
-    return marks
+    return isSpread ? marks.reverse() : marks
   }, [isIosUi, memoShowsBannerMark, isSpread, pageNumber, pageCache, memoStore.records])
 
   // The ONE place the active layer changes. Switching layers also drops whatever the previous one
@@ -3302,7 +3312,7 @@ export default function Mushaf1441Viewer({
     return (
       <div
         className={`flex h-full items-center justify-center ${currentThemeTokens.basmalaTextClass}`}
-        style={{ fontSize: MUSHAF_QCF_FONT_SIZE, lineHeight: MUSHAF_QCF_LINE_HEIGHT }}
+        style={{ fontSize: isIosUi ? IOS_QCF_FONT_SIZE : MUSHAF_QCF_FONT_SIZE, lineHeight: MUSHAF_QCF_LINE_HEIGHT }}
       >
         <span style={{ fontFamily: 'var(--font-amiri-quran), "Times New Roman", serif', fontSize: '0.9em' }}>{BASMALA_TEXT}</span>
       </div>
@@ -3372,13 +3382,13 @@ export default function Mushaf1441Viewer({
     const isPageBookmarked = isIosUi && bookmarkedPagesSet.has(pageNo)
     const iosSpreadWidth = isFoldableSpread
       ? 'calc(50cqw - 10px)'
-      : 'min(calc(50cqw - 6px), calc((100cqh - 28px) * 1994 / 2850))'
+      : 'min(calc(50cqw - 6px), calc((100cqh - 28px) * 925 / 1435))'
     const iosSpreadHeight = isFoldableSpread
       ? 'calc(100cqh - 24px)'
-      : 'min(calc(100cqh - 28px), calc(min(calc(50cqw - 6px), calc((100cqh - 28px) * 1994 / 2850)) * 2850 / 1994))'
+      : 'min(calc(100cqh - 28px), calc(min(calc(50cqw - 6px), calc((100cqh - 28px) * 925 / 1435)) * 1435 / 925))'
     const iosSingleWidth = usesRails
-      ? 'min(100cqw, calc((100cqh - 28px) * 1994 / 2850))'
-      : 'min(100cqw, calc(100cqh * 1994 / 2850))'
+      ? 'min(100cqw, calc((100cqh - 28px) * 925 / 1435))'
+      : 'min(100cqw, calc(100cqh * 925 / 1435))'
     const iosSingleHeight = usesRails
       ? 'calc(100cqh - 28px)'
       : '100cqh'
@@ -3483,8 +3493,8 @@ export default function Mushaf1441Viewer({
               : {
                   inset: 0,
                   gridTemplateRows: 'repeat(15, minmax(0, 1fr))',
-                  paddingBlock: MUSHAF_PAGE_PRINT_PADDING_Y,
-                  paddingInline: MUSHAF_PAGE_PRINT_PADDING_X,
+                  paddingBlock: isIosUi ? IOS_PAGE_PRINT_PADDING_Y : MUSHAF_PAGE_PRINT_PADDING_Y,
+                  paddingInline: isIosUi ? IOS_PAGE_PRINT_PADDING_X : MUSHAF_PAGE_PRINT_PADDING_X,
                 }}
           >
             {lines.map((line) => {
@@ -3501,7 +3511,7 @@ export default function Mushaf1441Viewer({
                 <div
                   key={`${line.pageNumber}-${line.lineNumber}`}
                   className="flex items-center justify-center overflow-visible"
-                  style={{ fontSize: MUSHAF_QCF_FONT_SIZE, lineHeight: MUSHAF_QCF_LINE_HEIGHT }}
+                  style={{ fontSize: isIosUi ? IOS_QCF_FONT_SIZE : MUSHAF_QCF_FONT_SIZE, lineHeight: MUSHAF_QCF_LINE_HEIGHT }}
                   aria-label={`صفحة ${line.pageNumber} سطر ${line.lineNumber}`}
                 >
                   {decoration?.surahHeader ? (
@@ -3553,7 +3563,7 @@ export default function Mushaf1441Viewer({
           {pageLeaf}
           <span
             data-testid={`page-number-${pageNo}`}
-            className="mt-1 select-none text-[15px] font-bold leading-none tabular-nums text-[var(--mushaf-ink)]"
+            className="mt-[9px] select-none text-[22px] font-bold leading-none tabular-nums text-[var(--mushaf-ink)]"
             style={{ fontFamily: 'Geeza Pro, var(--font-cairo), system-ui' }}
           >
             {toArabicDigits(pageNo)}
@@ -4525,7 +4535,8 @@ export default function Mushaf1441Viewer({
     const faceNumbers = variantWajhNumbers(variants)
     const markedIndex = selection === qiraatSelection ? qiraatMarkedList.findIndex((entry) => entry.id === word.id) : -1
     return (
-      <div className="space-y-2.5">
+      <div className={isIosUi ? 'ios-qsel flex flex-col gap-3' : 'space-y-2.5'}>
+        <div data-sheet="actions">
         {selection === qiraatSelection ? (
           <button
             type="button"
@@ -4536,8 +4547,10 @@ export default function Mushaf1441Viewer({
             <Glyph>⇄</Glyph> قارن قارئين في هذه الكلمة
           </button>
         ) : null}
+        {selection === qiraatSelection ? <WordNotes surah={word.surahNumber} ayah={word.ayahNumber} token={word.wordIndexInAyah} /> : null}
+        </div>
         {selection === qiraatSelection ? (
-          <ReportErrorButton
+          <div data-sheet="report"><ReportErrorButton
             page={word.pageNumber}
             surah={word.surahNumber}
             ayah={word.ayahNumber}
@@ -4545,11 +4558,10 @@ export default function Mushaf1441Viewer({
             word={word.textUthmani}
             variantIds={variants.map((v) => v.id)}
             rulingIds={selection.rulings.map((r) => r.id)}
-          />
+          /></div>
         ) : null}
-        {selection === qiraatSelection ? <WordNotes surah={word.surahNumber} ayah={word.ayahNumber} token={word.wordIndexInAyah} /> : null}
         {markedIndex >= 0 ? (
-          <WordSheetNav
+          <div data-sheet="nav"><WordSheetNav
             position={markedIndex + 1}
             total={qiraatMarkedList.length}
             canPrev={previousMarked(qiraatMarkedList, qiraatMarkedList[markedIndex]) !== null}
@@ -4562,20 +4574,21 @@ export default function Mushaf1441Viewer({
               const target = nextMarked(qiraatMarkedList, qiraatMarkedList[markedIndex])
               if (target) goToMarkedQiraatWord(target.word)
             }}
-          />
+          /></div>
         ) : null}
-        <div className="flex items-baseline justify-between gap-2 border-b border-[var(--mushaf-rule-soft)] pb-2">
+        <div data-sheet="header" className="flex items-baseline justify-between gap-2 border-b border-[var(--mushaf-rule-soft)] pb-2">
           <span className="text-[11px] font-bold text-[var(--qx-muted)]" dir="ltr">{word.ayahKey}</span>
           <span className="font-[family-name:var(--font-amiri-quran)] text-2xl font-bold text-[var(--mushaf-ink)]">
-            {word.textUthmani}
+            {isIosUi ? word.textUthmani.replace(SHEET_WORD_MARKS, '').trim() : word.textUthmani}
           </span>
         </div>
 
+        {isIosUi && variants.length > 0 ? <h3 data-sheet="farsh-title">فرش الحروف</h3> : null}
         {variants.map((variant) => {
           const isPerformanceOnly = variant.variantText === variant.hafsText && Boolean(variant.performanceNote)
           const label = variant.performanceNote ?? DIFFERENCE_TYPE_LABELS_AR[variant.differenceType]
           return (
-            <div key={variant.id} className="rounded-lg border border-[#e3d6b4] bg-white p-2.5">
+            <div key={variant.id} data-sheet="variant" className="rounded-lg border border-[#e3d6b4] bg-white p-2.5">
               <ClassificationChips segments={classificationSegments(variant).filter((segment) => readingPreferences.prefs.showSubcategory || segment.kind !== 'sub')} />
               <div className="mb-1.5 flex items-center justify-between gap-2">
                 <span className="flex items-center gap-1.5">
@@ -4603,6 +4616,7 @@ export default function Mushaf1441Viewer({
           )
         })}
 
+        {isIosUi && rulings.length > 0 ? <h3 data-sheet="usul-title">الأصول</h3> : null}
         {rulings.map((ruling) => {
           // Group by action so "أمالها حمزة والكسائي وخلف، وقلّلها ورش" reads as two lines, not one
           // flattened list that loses which group does which.
@@ -4614,7 +4628,7 @@ export default function Mushaf1441Viewer({
           }
           const alternates = ruling.readings.filter((r) => !r.isDefault)
           return (
-            <div key={ruling.id} className="rounded-lg border p-2.5" style={{ borderColor: ruling.color, background: `color-mix(in srgb, ${ruling.color} 5%, white)` }}>
+            <div key={ruling.id} data-sheet="ruling" className="rounded-lg border p-2.5" style={{ borderColor: ruling.color, background: `color-mix(in srgb, ${ruling.color} 5%, white)` }}>
               <ClassificationChips segments={classificationSegments(ruling)} />
               <div className="mb-1.5 flex items-center justify-between gap-2">
                 <span className="flex flex-wrap items-center gap-1">
@@ -4631,6 +4645,8 @@ export default function Mushaf1441Viewer({
                   <span className="text-[11px] font-bold text-[var(--qx-muted)]">{ruling.condition}</span>
                 ) : null}
               </div>
+              <div className={isIosUi ? 'flex flex-row items-center gap-3' : undefined}>
+              <div className={isIosUi ? 'min-w-0 flex-1' : undefined}>
               {Array.from(byAction.entries()).map(([action, list]) => {
                 const pills = rollupAuthorityPills(list.map((a) => a.authorityId))
                 return (
@@ -4647,6 +4663,13 @@ export default function Mushaf1441Viewer({
                   </div>
                 )
               })}
+              </div>
+              {isIosUi ? (
+                <p data-sheet="ruling-word" className="shrink-0 border-s border-[var(--mushaf-rule-soft)] ps-4 text-center font-[family-name:var(--font-amiri-quran)] text-[26px] font-bold leading-tight" style={{ color: ruling.color }}>
+                  {ruling.baseText.replace(SHEET_WORD_MARKS, '').trim()}<span aria-hidden="true" className="ms-1 inline-block h-[11px] w-[11px] rounded-full align-middle" style={{ background: ruling.color }} />
+                </p>
+              ) : null}
+              </div>
               {(() => { const t = distinctRulingText(ruling.text, ruling.categoryAr, ruling.attribution.map((a) => a.action)); return t ? <p className="mt-1.5 text-[11px] leading-6 text-[var(--mushaf-brown)]">{t}</p> : null })()}
               {alternates.length > 0 ? (
                 <p className="mt-1.5 rounded bg-[#fdf3d8] px-2 py-1 text-[11px] font-bold text-[#7a5a10]">
@@ -5607,7 +5630,7 @@ export default function Mushaf1441Viewer({
       >
       {usesRails ? (
         <ReaderLeftRail
-          width={viewport.railWidth}
+          width={viewport.railWidth + 12}
           metadata={visiblePageMetadata}
           surahTitle={visiblePageMetadata?.surahNames.join(' · ') ?? 'مصحف المدينة'}
           qiraatEnabled={qiraatMode !== 'normal'}
@@ -5656,7 +5679,7 @@ export default function Mushaf1441Viewer({
                 data-page-slot-current={isCurrent ? '' : undefined}
                 aria-hidden={isCurrent ? undefined : true}
                 inert={!isCurrent}
-                className={`flex min-h-0 min-w-0 items-center justify-center [grid-area:1/1] ${
+                className={`flex min-h-0 min-w-0 justify-center [grid-area:1/1] ${isIosUi && isSpread && !isFoldableSpread ? 'items-start pt-[5px]' : 'items-center'} ${
                   isSpread
                     ? (isFoldableSpread ? 'gap-4' : 'gap-[3px]')
                     : ''
@@ -6100,8 +6123,41 @@ export default function Mushaf1441Viewer({
         </div>
       ) : null}
 
+      {/* iOS QiraatSheet: a large form sheet (grabber, centred title, «إغلاق»), shown for a tapped marked word */}
+      {isIosUi && !showReaderSidebar && qiraatSelection && qiraatMode !== 'normal' ? (
+        <div className="fixed inset-0 z-40 flex justify-center" dir="rtl">
+          <button
+            type="button"
+            aria-label="إغلاق بطاقة القراءات"
+            onClick={() => { setQiraatSelection(null); updateHoveredQiraatWord(null) }}
+            className="fixed inset-0 bg-black/30 transition-opacity"
+          />
+          <div
+            role="dialog"
+            aria-label="القراءات العشر"
+            className="ios-sheet relative z-10 mt-[10px] flex w-[min(900px,100%)] flex-col overflow-hidden rounded-t-[46px] bg-[var(--mushaf-paper)] shadow-[0_-4px_60px_rgba(0,0,0,0.18)]"
+            style={{ height: 'calc(100% - 10px)' }}
+          >
+            <div className="mx-auto mt-[9px] h-[5px] w-[66px] shrink-0 rounded-full bg-[color-mix(in_srgb,var(--mushaf-ink)_28%,transparent)]" aria-hidden="true" />
+            <div className="relative flex h-[84px] shrink-0 items-center justify-center px-[22px]">
+              <button
+                type="button"
+                onClick={() => { setQiraatSelection(null); updateHoveredQiraatWord(null) }}
+                className="absolute end-auto start-auto right-[22px] top-[14px] flex h-[56px] items-center rounded-full bg-[color-mix(in_srgb,var(--qiraat-card-fill)_80%,transparent)] px-[26px] text-[22px] font-semibold text-[var(--mushaf-ink)] shadow-[0_1px_8px_rgba(0,0,0,0.12)] ring-1 ring-[color-mix(in_srgb,var(--mushaf-ink)_10%,transparent)] active:opacity-70"
+              >
+                إغلاق
+              </button>
+              <h2 className="text-[24px] font-bold text-[var(--mushaf-ink)]">القراءات العشر</h2>
+            </div>
+            <div className="min-h-0 flex-1 overflow-y-auto px-[22px] pb-[40px] ios-sheet-body">
+              {renderQiraatSelection()}
+            </div>
+          </div>
+        </div>
+      ) : null}
+
       {/* Dedicated Qiraat bottom card (single page AND 2-page spread mode; learning mode uses the side bar) */}
-      {!showReaderSidebar && qiraatSelection && qiraatMode !== 'normal' ? (
+      {!(isIosUi) && !showReaderSidebar && qiraatSelection && qiraatMode !== 'normal' ? (
         <div className="fixed inset-0 z-40 flex flex-col justify-end p-2 sm:p-4" dir="rtl">
           <button
             type="button"

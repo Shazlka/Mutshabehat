@@ -602,6 +602,17 @@
 
 # Changelog
 
+## 2026-12-30 — iOS visual parity pass 1 (reader, rails, popovers, word sheet, settings) — branch fix/ios-visual-parity
+- **Method:** built the native app (Duo simulator, Arabic) and captured iOS and web screens at the same viewport (1314x924 @2.17x); pairs are saved side by side under `~/Backups/visual-parity/pairs`. Fixes follow measured differences, not code or labels.
+- **Reader:** Qiraat colours are on by default in the static PWA (as in iOS); iOS page aspect (925:1435), print padding (3.6%/3%), larger glyphs (5.3cqw), pages top-aligned with larger page numbers; system Arabic font (SF Arabic) for chrome.
+- **Rails:** right rail 108pt with 100pt capsules (77pt tall, 34px icons, 15px labels, iOS squircle and hairline), no separator; left rail with «سورة …», full «جزء/حزب» words, drawn hizb-quarter disc, «غير محفوظ» page marks, tall gold Khatma box with correct Arabic percent.
+- **Popovers:** 455pt glass cards, 81pt rows, SVG icons, anchored above the rail (Qiraat and More).
+- **Word sheet (iOS QiraatSheet):** 900pt form sheet with grabber, centred title, «إغلاق», stepper first, big word, one actions row, «الأصول» heading, two-column ruling card; pause marks stripped from the displayed word.
+- **Settings:** form sheet with grey grouped background, 1.5x sizes, green toggles, «تم» pill.
+- **Not yet done:** index, search, bookmarks, colour key, usul index, compare, Mutoon, statistics, the five appearances, phone/portrait pairs, the account row in Settings.
+- **Verification:** `tsc --noEmit` clean, `pwa/static-api.test.ts`, `test:qiraat:features`. DB migration: none.
+
+
 ## 2026-12-30 — PWA serves the live Qiraat export instead of the old repo fixtures
 - **Problem:** the Firebase PWA bundled the old `packages/qiraat-core` fixtures (11,318 rulings), while the native app uses the live export (31,751 rulings); the preview lacked USUL_SAKT, USUL_MIM_JAM, USUL_TAHQIQ, USUL_IBDAL and much of IMALAH_TAQLIL.
 - **Change:** new build option `QIRAAT_QIRAAT_DIR` in `pwa/build.mjs` validates and copies the 604 iOS `Generated/Qiraat/page-NNN.json` files into `pwa/dist/reference/qiraat/` (never committed). `pwa/static-api.ts` serves `/api/mushaf-1441/qiraat` and `/api/public/v1/qiraat` from them (header `x-qiraat-source: bundled-export`) and falls back to the old fixtures only when a file is missing or invalid. Test added in `pwa/static-api.test.ts`.
