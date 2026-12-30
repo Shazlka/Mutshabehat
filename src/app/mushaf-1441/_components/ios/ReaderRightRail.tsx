@@ -178,7 +178,7 @@ export function ReaderRightRail({
             }`}
           >
             <FooterIcon id={item.id} filled={item.id === 'qiraat' && qiraatEnabled} />
-            <span className="w-full truncate text-center">{item.label}</span>
+            <span className="w-full whitespace-nowrap text-center text-[clamp(12px,1.6vh,15px)]">{item.label}</span>
           </button>
         )
       })}

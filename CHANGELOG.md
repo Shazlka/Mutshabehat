@@ -602,6 +602,12 @@
 
 # Changelog
 
+## 2026-12-30 — Real Safari check on the iPhone Duo simulator (rails, release id, updates)
+- **Finding:** in Safari the visible height is about 830pt (address bar and tab bar take 100-200pt) instead of the 924pt of the native app, so the left rail (title, juz/hizb, memo marks, Khatma box) overflowed and was cut off, and the right-rail label «الإعدادات» was truncated by Safari's wider system Arabic font.
+- **Fix:** rails shrink to the available height (overflow hidden, Khatma box can shrink to 72px, memo marks drop first); right-rail labels no longer truncate (nowrap, size follows viewport height).
+- **Release id:** Settings > معلومات > الإصدار now shows `Firebase PWA <git sha>-<MMDDHHMM>`. The service worker calls skipWaiting, and the page reloads once when a new worker takes over; `index.html` and `sw.js` are already `no-cache`, so a normal reload gets the new release.
+- Verification: `tsc --noEmit` clean; Duo simulator Safari captures in `~/Backups/visual-parity/safari/`. DB migration: none.
+
 ## 2026-12-30 — iOS visual parity pass 5 (phone portrait header and hint banner)
 - Phone-portrait pair captured against an iPhone 17 simulator (402x874pt): top bar now uses iOS sizes (page number 22px, «سورة …» title, two-line grey «غير محفوظ» pill, juz/hizb text with the quarter disc on the left), and the Qiraat first-use hint is a larger banner under the bar in the PWA build.
 - **Not done yet:** closed-Duo (905x1316) single-page pair, the five appearances, dotted underline for two-reading words, Settings account row and row icons, banners, Qiraat sheets, Mutshabehat card grid.

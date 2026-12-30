@@ -62,6 +62,10 @@ const cssName = `assets/app-${createHash('sha256').update(style).digest('hex').s
 await mkdir(resolve(dist, 'assets'), { recursive: true })
 await writeFile(resolve(dist, cssName), style)
 
+let gitSha = 'dev'
+try { gitSha = execFileSync('git', ['rev-parse', '--short', 'HEAD']).toString().trim() } catch {}
+const buildId = `${gitSha}-${new Date().toISOString().slice(5, 16).replace(/[-T:]/g, '')}`
+
 const result = await build({
   entryPoints: ['pwa/main.tsx'],
   absWorkingDir: root,
@@ -80,7 +84,7 @@ const result = await build({
     'process.env': '{}',
     'process.env.NODE_ENV': '"production"',
     'process.env.NEXT_PUBLIC_STATIC_PWA': '"1"',
-    'process.env.NEXT_PUBLIC_APP_VERSION': '"Firebase PWA"',
+    'process.env.NEXT_PUBLIC_APP_VERSION': JSON.stringify(`Firebase PWA ${buildId}`),
   },
   plugins: [
     {
@@ -118,7 +122,8 @@ for (const [key, info] of Object.entries(outputs)) {
   if (info.entryPoint?.endsWith('Mushaf1441Viewer.tsx')) includeStatic(key)
 }
 
-const sw = `const CACHE='qiraat-static-${version}';
+const sw = `self.addEventListener('install',()=>self.skipWaiting());
+const CACHE='qiraat-static-${version}';
 const SHELL=${JSON.stringify([...shellFiles])};
 self.addEventListener('install', e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL))));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('qiraat-static-')&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));

@@ -375,7 +375,7 @@ export function IosSettingsSheet(props: IosSettingsSheetProps) {
               <SectionCard title="معلومات">
                 <div className="flex min-h-11 items-center justify-between px-4 py-2 text-sm">
                   <span className="font-semibold">الإصدار</span>
-                  <span className="text-xs text-[var(--mushaf-brown)]">Firebase PWA · نسخة مطابقة لـ iOS</span>
+                  <span className="text-xs text-[var(--mushaf-brown)]">{process.env.NEXT_PUBLIC_APP_VERSION ?? 'Firebase PWA'}</span>
                 </div>
               </SectionCard>
             </>

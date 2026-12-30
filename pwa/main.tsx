@@ -107,6 +107,8 @@ function App() {
 createRoot(document.getElementById('root')!).render(<AppErrorBoundary><App /></AppErrorBoundary>)
 
 if ('serviceWorker' in navigator) window.addEventListener('load', () => {
+  const hadController = Boolean(navigator.serviceWorker.controller)
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController) window.location.reload() })
   void navigator.serviceWorker.register('/sw.js').then(() => navigator.serviceWorker.ready).then(registration => {
     const names = performance.getEntriesByType('resource').map(entry => entry.name)
     registration.active?.postMessage({ type: 'warm-public-assets', names })

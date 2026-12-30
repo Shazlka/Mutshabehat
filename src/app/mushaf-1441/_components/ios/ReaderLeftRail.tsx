@@ -73,7 +73,7 @@ export function ReaderLeftRail({
       dir="rtl"
       aria-label="معلومات الصفحة"
       style={{ width }}
-      className="flex h-full shrink-0 flex-col items-stretch justify-between gap-2 bg-[var(--mushaf-desk)] px-[11px] pb-[62px] pt-[18px] text-[var(--mushaf-ink)] select-none"
+      className="flex h-full min-h-0 shrink-0 flex-col items-stretch justify-between gap-2 overflow-hidden bg-[var(--mushaf-desk)] px-[11px] pb-[62px] pt-[18px] text-[var(--mushaf-ink)] select-none"
       onPointerDown={(e) => {
         dragStartRef.current = { x: e.clientX, y: e.clientY }
       }}
@@ -92,7 +92,7 @@ export function ReaderLeftRail({
       }}
     >
       {/* Top: Surah title, Juz, Hizb + Rub disc (iOS ReaderTopBar, vertical axis) */}
-      <div className="flex flex-col items-start gap-[14px] text-start">
+      <div className="flex min-h-0 shrink flex-col items-start gap-[14px] overflow-hidden text-start">
         <button
           type="button"
           onClick={onOpenIndex}
@@ -152,7 +152,7 @@ export function ReaderLeftRail({
         type="button"
         onClick={onOpenStatistics}
         aria-label={khatmaLoading ? 'الختمة' : `الختمة ${Math.round(percent)}٪`}
-        className="mt-auto flex h-[min(462px,52vh)] w-full flex-col items-center gap-2 rounded-[22px] border-2 border-[color-mix(in_srgb,var(--mushaf-gold)_75%,transparent)] bg-[color-mix(in_srgb,var(--mushaf-gold)_14%,var(--mushaf-paper))] px-0 py-3 transition-transform active:scale-95"
+        className="mt-auto flex h-[min(462px,52vh)] min-h-[72px] shrink w-full flex-col items-center gap-2 rounded-[22px] border-2 border-[color-mix(in_srgb,var(--mushaf-gold)_75%,transparent)] bg-[color-mix(in_srgb,var(--mushaf-gold)_14%,var(--mushaf-paper))] px-0 py-3 transition-transform active:scale-95"
       >
         <div className="relative w-[17px] flex-1 overflow-hidden rounded-full bg-[color-mix(in_srgb,var(--mushaf-gold)_26%,var(--mushaf-paper))]" aria-hidden="true">
           <div
