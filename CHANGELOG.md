@@ -602,6 +602,11 @@
 
 # Changelog
 
+## 2026-12-30 — Rails use the native point values at 951 wide; hint banner in page flow
+- Below 1024 CSS px wide the right rail is 68px with 6px padding, 56px-tall capsules (radius 16, gap 6), 22px icons and 11px medium labels; the left rail follows `ReaderTopBar` vertical values (padding 14/8/12, gap 12, surah title 19px, juz/hizb 15px semibold, 18px hizb disc, Khatma percent 15px) with smaller memorization marks. The earlier 0.7 zoom is gone.
+- The first-use Qiraat hint is part of the page flow under the top bar on single-page layouts instead of floating over the first lines (fixed only on the spread layouts).
+- Verification: `tsc --noEmit` clean; deployed preview checked in Safari on the iPhone Duo and iPhone 17 simulators (pictures in `~/Backups/visual-parity/safari/`). DB migration: none.
+
 ## 2026-12-30 — Rails sized for the real Duo width (951pt), viewport shown in Settings
 - **Cause found in Safari on the Duo simulator:** the native app lays out at 951pt wide (the simulator shows it scaled 1.38x), and Safari reports 951x537 CSS px. The rail sizes I had tuned against 1314px captures were therefore 1.38x too large in Safari.
 - **Fix:** below 1024 CSS px wide the two rails keep their iOS proportions at 0.7 scale (rail 74px, left rail 86px), so capsules, icons, labels, juz/hizb text, memo marks and the Khatma box match the native app at the same width. Settings > الإصدار also shows `width×height@DPR`.

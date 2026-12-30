@@ -5488,6 +5488,14 @@ export default function Mushaf1441Viewer({
           onOpenReaderPicker={() => openQiraatFeature('readerPicker')}
         />
       ) : null}
+      {isIosUi && !usesRails ? (
+        <QiraatFirstUseHint
+          inFlow
+          qiraatEnabled={qiraatMode !== 'normal'}
+          footerVisible={phoneChrome.visible}
+          onInteraction={phoneChrome.reset}
+        />
+      ) : null}
       {/* Legacy desktop header — hidden in iOS PWA mode */}
       {!isIosUi ? (
       <header className={`mushaf-reader-header hidden shrink-0 items-center justify-between gap-2 border-b px-3 py-2 md:flex ${currentThemeTokens.headerBgClass}`}>
@@ -5630,7 +5638,7 @@ export default function Mushaf1441Viewer({
       >
       {usesRails ? (
         <ReaderLeftRail
-          width={viewport.railWidth + 12}
+          width={viewport.railWidth + (viewport.railWidth >= 100 ? 12 : 0)}
           metadata={visiblePageMetadata}
           surahTitle={visiblePageMetadata?.surahNames.join(' · ') ?? 'مصحف المدينة'}
           qiraatEnabled={qiraatMode !== 'normal'}
@@ -5912,7 +5920,7 @@ export default function Mushaf1441Viewer({
         />
       ) : null}
 
-      {isIosUi ? (
+      {isIosUi && usesRails ? (
         <QiraatFirstUseHint
           qiraatEnabled={qiraatMode !== 'normal'}
           footerVisible={phoneChrome.visible}

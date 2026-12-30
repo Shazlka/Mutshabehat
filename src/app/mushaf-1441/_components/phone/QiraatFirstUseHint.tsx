@@ -12,8 +12,9 @@ export function QiraatFirstUseHint(props: {
   qiraatEnabled: boolean
   footerVisible: boolean
   onInteraction?: () => void
+  inFlow?: boolean
 }) {
-  const { footerVisible, onInteraction, qiraatEnabled } = props
+  const { inFlow, footerVisible, onInteraction, qiraatEnabled } = props
   const [hintSeen, setHintSeen] = useState<boolean>(() => readQiraatHintSeen())
 
   const visible = shouldShowQiraatHint({ qiraatEnabled, hintSeen })
@@ -45,8 +46,8 @@ export function QiraatFirstUseHint(props: {
       aria-live="polite"
       dir="rtl"
       data-testid="qiraat-first-use-hint"
-      className="fixed inset-x-3 z-[55] mx-auto flex max-w-sm items-center justify-between gap-2.5 rounded-2xl border-[0.5px] border-[var(--qiraat-card-stroke)] bg-[var(--qiraat-badge-fill)] px-3.5 py-1.5 text-[var(--qiraat-badge-ink)] [&_span]:text-[16px] [&_svg]:size-6 shadow-[0_8px_24px_color-mix(in_srgb,var(--mushaf-ink)_14%,transparent)] transition-[bottom,opacity,transform] duration-200 ease-out md:hidden"
-      style={process.env.NEXT_PUBLIC_STATIC_PWA === '1' ? { top: 'calc(env(safe-area-inset-top, 0px) + 74px)', maxWidth: 'none', paddingBlock: 12, borderRadius: 18 } : { bottom: bottomOffset }}
+      className={`${inFlow ? "mx-3 mt-2 shrink-0" : "fixed inset-x-3 z-[55] mx-auto max-w-sm"} flex items-center justify-between gap-2.5 rounded-2xl border-[0.5px] border-[var(--qiraat-card-stroke)] bg-[var(--qiraat-badge-fill)] px-3.5 py-1.5 text-[var(--qiraat-badge-ink)] [&_span]:text-[16px] [&_svg]:size-6 shadow-[0_8px_24px_color-mix(in_srgb,var(--mushaf-ink)_14%,transparent)] transition-[bottom,opacity,transform] duration-200 ease-out md:hidden`}
+      style={inFlow ? undefined : process.env.NEXT_PUBLIC_STATIC_PWA === '1' ? { top: 'calc(env(safe-area-inset-top, 0px) + 74px)', maxWidth: 'none', paddingBlock: 12, borderRadius: 18 } : { bottom: bottomOffset }}
     >
       <div className="flex min-w-0 flex-1 items-center gap-2.5">
         <svg

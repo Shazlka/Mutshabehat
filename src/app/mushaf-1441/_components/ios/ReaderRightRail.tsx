@@ -142,8 +142,8 @@ export function ReaderRightRail({
       dir="rtl"
       role="toolbar"
       aria-label="أدوات قارئ المصحف"
-      style={{ width: width / (width < 100 ? 0.7 : 1), zoom: width < 100 ? 0.7 : undefined }}
-      className={`flex flex-col items-stretch justify-center gap-[9px] ps-0 pe-[8px] py-2 text-[var(--mushaf-ink)] select-none transition-all duration-200 ${
+      style={{ width }}
+      className={`flex flex-col items-stretch justify-center ${width < 100 ? 'gap-[6px] px-[6px] py-1' : 'gap-[9px] ps-0 pe-[8px] py-2'} text-[var(--mushaf-ink)] select-none transition-all duration-200 ${
         floating ? 'rounded-2xl' : 'h-full bg-[var(--mushaf-desk)]'
       } ${visible ? 'translate-x-0 opacity-100' : 'pointer-events-none translate-x-4 opacity-0'}`}
       onPointerDown={(e) => {
@@ -173,12 +173,12 @@ export function ReaderRightRail({
             aria-haspopup={isMenu ? 'menu' : undefined}
             aria-expanded={isMenu ? expanded : undefined}
             onClick={() => handleItem(item.id)}
-            className={`ios-rail-glass flex min-h-[77px] w-full flex-col items-center justify-center gap-[9px] rounded-[34px] px-0.5 text-[15px] font-medium leading-none [&_svg]:h-[34px] [&_svg]:w-[34px] [&_svg]:[stroke-width:2] transition-transform duration-150 active:scale-95 ${
+            className={`ios-rail-glass flex w-full flex-col items-center justify-center px-0.5 font-medium leading-none [&_svg]:[stroke-width:2] transition-transform ${width < 100 ? 'min-h-[56px] gap-[4px] rounded-[16px] text-[11px] [&_svg]:h-[22px] [&_svg]:w-[22px]' : 'min-h-[77px] gap-[9px] rounded-[34px] text-[15px] [&_svg]:h-[34px] [&_svg]:w-[34px]'} duration-150 active:scale-95 ${
               expanded ? 'ring-1 ring-[var(--mushaf-gold)]' : ''
             }`}
           >
             <FooterIcon id={item.id} filled={item.id === 'qiraat' && qiraatEnabled} />
-            <span className="w-full whitespace-nowrap text-center text-[clamp(12px,1.6vh,15px)]">{item.label}</span>
+            <span className="w-full whitespace-nowrap text-center">{item.label}</span>
           </button>
         )
       })}
