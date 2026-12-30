@@ -5,6 +5,8 @@ import { useEffect, useRef, type ReactNode } from 'react'
 // Shared frame of every iOS-parity sheet: a dialog that is full-screen on phones and a wide panel on
 // larger screens, closed by the button, Escape or a click on the backdrop. RTL, Mushaf tokens, 44 px close
 // target on touch.
+const IOS_SHEET = process.env.NEXT_PUBLIC_STATIC_PWA === '1'
+
 export function FeatureSheet(props: { title: string; onClose: () => void; children: ReactNode; testId?: string }) {
   const { title, onClose, children, testId } = props
   const dialog = useRef<HTMLElement>(null)
@@ -31,7 +33,7 @@ export function FeatureSheet(props: { title: string; onClose: () => void; childr
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
   return (
-    <div className="fixed inset-0 z-[80] flex items-end justify-center bg-black/40 sm:items-center" onClick={onClose}>
+    <div className={`fixed inset-0 z-[80] flex items-end justify-center bg-black/40 ${IOS_SHEET ? 'ios-feature-overlay sm:items-start' : 'sm:items-center'}`} onClick={onClose}>
       <section
         ref={dialog}
         role="dialog"
@@ -39,7 +41,7 @@ export function FeatureSheet(props: { title: string; onClose: () => void; childr
         aria-label={title}
         data-testid={testId}
         dir="rtl"
-        className="flex max-h-full w-full flex-col overflow-hidden bg-[var(--mushaf-cream)] text-[var(--mushaf-ink)] sm:max-h-[88vh] sm:max-w-2xl sm:rounded-xl sm:border sm:border-[var(--mushaf-rule)]"
+        className={`flex max-h-full w-full flex-col overflow-hidden bg-[var(--mushaf-cream)] text-[var(--mushaf-ink)] sm:max-h-[88vh] sm:max-w-2xl sm:rounded-xl sm:border sm:border-[var(--mushaf-rule)] ${IOS_SHEET ? 'ios-feature-sheet' : ''}`}
         onClick={(event) => event.stopPropagation()}
       >
         <header className="flex items-center justify-between gap-2 border-b border-[var(--mushaf-rule)] px-4 py-3">

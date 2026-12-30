@@ -602,6 +602,12 @@
 
 # Changelog
 
+## 2026-12-30 — iOS visual parity pass 2 (form-sheet shell for index, search and all feature sheets)
+- Every PWA feature sheet (`FeatureSheet`: colour key, usul index, compare, page summary, Qiraat search, Mutoon, reader picker, …) now uses the iOS form-sheet shell: 900pt wide, top-aligned, 46pt top radius, centred title, glass «إغلاق» pill, 1.5x content scale. The index and Qur'an search dialogs use the same shell (index: no title bar, segmented tabs on top, plain grey row numbers, no search box or slider, row sub-text hidden).
+- Gated on the PWA build flag so the Vercel site is unchanged. Still different from iOS: index filter chips and progress bars (no progress data on the web), the search sheet's help cards and bottom search field.
+- Verification: `tsc --noEmit` clean, `test:qiraat:features` 156/156.
+
+
 ## 2026-12-30 — iOS visual parity pass 1 (reader, rails, popovers, word sheet, settings) — branch fix/ios-visual-parity
 - **Method:** built the native app (Duo simulator, Arabic) and captured iOS and web screens at the same viewport (1314x924 @2.17x); pairs are saved side by side under `~/Backups/visual-parity/pairs`. Fixes follow measured differences, not code or labels.
 - **Reader:** Qiraat colours are on by default in the static PWA (as in iOS); iOS page aspect (925:1435), print padding (3.6%/3%), larger glyphs (5.3cqw), pages top-aligned with larger page numbers; system Arabic font (SF Arabic) for chrome.

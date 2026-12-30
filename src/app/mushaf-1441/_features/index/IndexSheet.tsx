@@ -225,7 +225,7 @@ export function IndexSheet({
 
   return (
     <div
-      className="fixed inset-0 z-[80] flex items-end justify-center bg-black/50 backdrop-blur-xs motion-reduce:backdrop-blur-none sm:items-center"
+      className={`${process.env.NEXT_PUBLIC_STATIC_PWA === '1' ? 'ios-index-overlay' : ''} fixed inset-0 z-[80] flex items-end justify-center bg-black/35 sm:items-center`}
       onClick={onClose}
     >
       <section
@@ -234,7 +234,7 @@ export function IndexSheet({
         aria-modal="true"
         aria-label={STRINGS.sheetTitle}
         dir="rtl"
-        className="flex h-[92vh] max-h-full w-full flex-col overflow-hidden bg-[var(--mushaf-cream,#fff7df)] text-[var(--mushaf-ink,#171717)] sm:h-[88vh] sm:max-w-2xl sm:rounded-2xl sm:border sm:border-[var(--mushaf-rule,#d7c7a7)] sm:shadow-2xl"
+        className={`${process.env.NEXT_PUBLIC_STATIC_PWA === '1' ? 'ios-index-sheet' : ''} flex h-[92vh] max-h-full w-full flex-col overflow-hidden bg-[var(--mushaf-cream,#fff7df)] text-[var(--mushaf-ink,#171717)] sm:h-[88vh] sm:max-w-2xl sm:rounded-2xl sm:border sm:border-[var(--mushaf-rule,#d7c7a7)] sm:shadow-2xl`}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}

@@ -642,3 +642,30 @@ aside[aria-label^="محرر القراءات"] input[type="checkbox"] { width: 2
   [data-mushaf-appearance] .ios-settings-sheet .ios-settings-body { zoom: 1.5; padding: 12px 18px 30px; }
   [data-mushaf-appearance] .ios-settings-sheet .ios-settings-body h3 { font-size: 13px; font-weight: 600; color: color-mix(in srgb, var(--mushaf-ink) 50%, transparent); }
 }
+
+/* PWA: every feature sheet (index, search, usul index, compare, colour key, …) is the iOS form sheet. */
+@media (min-width: 640px) {
+  [data-mushaf-appearance] .ios-feature-sheet { width: min(900px, 100%); max-width: 900px; height: calc(100% - 10px); max-height: none; margin-top: 10px; border: 0; border-radius: 46px 46px 0 0; background: var(--mushaf-paper); box-shadow: 0 -4px 60px rgba(0,0,0,0.18); }
+  [data-mushaf-appearance] .ios-feature-sheet > header { position: relative; justify-content: center; height: 84px; border-bottom: 0; padding: 0 22px; }
+  [data-mushaf-appearance] .ios-feature-sheet > header h2 { font-size: 24px; font-weight: 700; }
+  [data-mushaf-appearance] .ios-feature-sheet > header button { position: absolute; right: 22px; top: 14px; height: 56px; padding: 0 26px; border: 0; border-radius: 9999px; font-size: 22px; font-weight: 600; background: color-mix(in srgb, var(--qiraat-card-fill) 80%, transparent); box-shadow: 0 1px 8px rgba(0,0,0,0.12); color: var(--mushaf-ink); }
+  [data-mushaf-appearance] .ios-feature-sheet > div { zoom: 1.5; padding: 6px 18px 30px; }
+}
+
+/* PWA index: iOS IndexView form sheet (segmented tabs on top, plain rows). */
+@media (min-width: 640px) {
+  [data-mushaf-appearance] .ios-index-overlay { align-items: flex-start; }
+  [data-mushaf-appearance] .ios-index-sheet { width: min(900px, 100%); max-width: 900px; height: calc(100% - 10px); margin-top: 10px; border: 0; border-radius: 46px 46px 0 0; background: var(--mushaf-paper); box-shadow: 0 -4px 60px rgba(0,0,0,0.18); }
+  [data-mushaf-appearance] .ios-index-sheet > header { display: none; }
+  [data-mushaf-appearance] .ios-index-sheet > div:not(header) { zoom: 1.5; }
+  [data-mushaf-appearance] .ios-index-sheet [role="tablist"] { border-radius: 9999px; background: color-mix(in srgb, white 55%, var(--mushaf-paper)); padding: 4px; margin-top: 6px; }
+  [data-mushaf-appearance] .ios-index-sheet [role="tab"] { border-radius: 9999px; }
+  [data-mushaf-appearance] .ios-index-sheet [role="tab"][aria-selected="true"] { background: color-mix(in srgb, var(--mushaf-ink) 8%, transparent); border: 0; box-shadow: none; color: var(--mushaf-ink); }
+  [data-mushaf-appearance] .ios-index-sheet ul .h-9.w-9 { border: 0; background: none; width: 26px; font-size: 15px; font-family: inherit; font-weight: 500; color: color-mix(in srgb, var(--mushaf-ink) 55%, transparent); }
+  [data-mushaf-appearance] .ios-index-sheet ul li button > div:first-child > div > span:first-child { font-size: 17px; font-weight: 600; }
+  [data-mushaf-appearance] .ios-index-sheet ul li button > div:first-child > div > span:last-child { font-size: 11px; }
+  [data-mushaf-appearance] .ios-index-sheet [role="tab"] { font-size: 14px; font-weight: 500; min-height: 40px; }
+  [data-mushaf-appearance] .ios-index-sheet .sticky.top-0 { display: none; }
+  [data-mushaf-appearance] .ios-index-sheet > :has(input[type="range"]) { display: none; }
+  [data-mushaf-appearance] .ios-index-sheet ul li button > div:first-child > div > span:last-child { display: none; }
+}
