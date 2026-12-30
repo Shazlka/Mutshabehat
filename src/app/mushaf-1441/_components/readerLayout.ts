@@ -59,9 +59,15 @@ export function savePageTurnStyle(mode: PageTurnStyleMode): void {
  * Exact port of iOS MushafCore `Spread.isSpread(width:height:)`:
  * iPad / desktop landscape (`width >= 1024`) OR unfolded foldable display in landscape
  * (`width >= 820 && height >= 580`, e.g. iPhone Duo 951×669).
+ *
+ * Web difference: a browser tab loses 70-130pt of height to the address bar and toolbars, so the
+ * Duo's 951×669 inner screen reports ~540-600 in Safari and the native 580 floor wrongly dropped it
+ * to one page. The web floor is 480, still far above a regular phone in landscape (<=450).
  */
+export const WEB_FOLDABLE_MIN_HEIGHT = 480
+
 export function isSpreadSize(width: number, height: number): boolean {
-  return width > height && (width >= 1024 || (width >= 820 && height >= 580))
+  return width > height && (width >= 1024 || (width >= 820 && height >= WEB_FOLDABLE_MIN_HEIGHT))
 }
 
 /**
@@ -69,7 +75,7 @@ export function isSpreadSize(width: number, height: number): boolean {
  * True for iPad, desktop, and unfolded foldables (short edge >= 580pt, e.g. iPhone Duo 669×951).
  */
 export function supportsLandscapeSpread(width: number, height: number): boolean {
-  return Math.min(width, height) >= 580
+  return Math.min(width, height) >= WEB_FOLDABLE_MIN_HEIGHT
 }
 
 /**
@@ -77,7 +83,7 @@ export function supportsLandscapeSpread(width: number, height: number): boolean 
  * uses floating right action rail, hinge crease gutter, and stretched full-half pages.
  */
 export function isFoldableLandscape(width: number, height: number): boolean {
-  return width > height && width >= 820 && width < 1024 && height >= 580
+  return width > height && width >= 820 && width < 1024 && height >= WEB_FOLDABLE_MIN_HEIGHT
 }
 
 export function resolveReaderLayout(

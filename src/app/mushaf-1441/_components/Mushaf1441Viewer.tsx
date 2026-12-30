@@ -5647,7 +5647,8 @@ export default function Mushaf1441Viewer({
         }}
         onWheel={handleWheel}
       >
-        <div ref={pageStageRef} className={`absolute inset-0 grid grid-cols-1 grid-rows-1 ${isIosUi ? (usesRails ? 'px-1.5 py-1.5' : 'p-0') : 'p-0 sm:p-3'}`}>
+        <div ref={pageStageRef} className={`absolute inset-0 grid grid-cols-1 grid-rows-1 ${isIosUi ? (usesRails ? 'px-1.5 py-1.5' : 'p-0') : 'p-0 sm:p-3'}`}
+          style={isIosUi && !usesRails ? { paddingBottom: 'calc(84px + env(safe-area-inset-bottom))' } : undefined}>
           {slotGroups.map((group) => {
             const isCurrent = group === slotGroupOf(pageNumber)
             const groupPages = isSpread ? [group, group + 1].filter((no) => no <= MAX_PAGE) : [group]
