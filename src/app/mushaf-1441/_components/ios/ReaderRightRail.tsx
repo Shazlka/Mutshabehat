@@ -142,7 +142,7 @@ export function ReaderRightRail({
       dir="rtl"
       role="toolbar"
       aria-label="أدوات قارئ المصحف"
-      style={{ width }}
+      style={{ width: width / (width < 100 ? 0.7 : 1), zoom: width < 100 ? 0.7 : undefined }}
       className={`flex flex-col items-stretch justify-center gap-[9px] ps-0 pe-[8px] py-2 text-[var(--mushaf-ink)] select-none transition-all duration-200 ${
         floating ? 'rounded-2xl' : 'h-full bg-[var(--mushaf-desk)]'
       } ${visible ? 'translate-x-0 opacity-100' : 'pointer-events-none translate-x-4 opacity-0'}`}

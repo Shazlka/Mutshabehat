@@ -602,6 +602,12 @@
 
 # Changelog
 
+## 2026-12-30 — Rails sized for the real Duo width (951pt), viewport shown in Settings
+- **Cause found in Safari on the Duo simulator:** the native app lays out at 951pt wide (the simulator shows it scaled 1.38x), and Safari reports 951x537 CSS px. The rail sizes I had tuned against 1314px captures were therefore 1.38x too large in Safari.
+- **Fix:** below 1024 CSS px wide the two rails keep their iOS proportions at 0.7 scale (rail 74px, left rail 86px), so capsules, icons, labels, juz/hizb text, memo marks and the Khatma box match the native app at the same width. Settings > الإصدار also shows `width×height@DPR`.
+- **Still open:** the first-use hint still floats over the first page lines on phone-size screens (native pushes the page down).
+- Verification: `tsc --noEmit` clean; Safari on the Duo simulator compared with native. DB migration: none.
+
 ## 2026-12-30 — Real Safari check on the iPhone Duo simulator (rails, release id, updates)
 - **Finding:** in Safari the visible height is about 830pt (address bar and tab bar take 100-200pt) instead of the 924pt of the native app, so the left rail (title, juz/hizb, memo marks, Khatma box) overflowed and was cut off, and the right-rail label «الإعدادات» was truncated by Safari's wider system Arabic font.
 - **Fix:** rails shrink to the available height (overflow hidden, Khatma box can shrink to 72px, memo marks drop first); right-rail labels no longer truncate (nowrap, size follows viewport height).

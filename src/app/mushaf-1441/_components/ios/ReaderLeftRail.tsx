@@ -72,7 +72,7 @@ export function ReaderLeftRail({
     <aside
       dir="rtl"
       aria-label="معلومات الصفحة"
-      style={{ width }}
+      style={{ width: width / (width < 100 ? 0.7 : 1), zoom: width < 100 ? 0.7 : undefined }}
       className="flex h-full min-h-0 shrink-0 flex-col items-stretch justify-between gap-2 overflow-hidden bg-[var(--mushaf-desk)] px-[11px] pb-[62px] pt-[18px] text-[var(--mushaf-ink)] select-none"
       onPointerDown={(e) => {
         dragStartRef.current = { x: e.clientX, y: e.clientY }
