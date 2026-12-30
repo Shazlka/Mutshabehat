@@ -121,10 +121,10 @@ export function ReaderLeftRail({
                 key={mark.page}
                 type="button"
                 onClick={() => onOpenMemorizationPage(mark.page)}
-                className={`flex w-full flex-col items-center justify-center rounded-[12px] border font-semibold leading-none transition-transform active:scale-95 ${compact ? "min-h-[44px] gap-[3px] px-0.5 py-1 text-[10px]" : "min-h-[66px] gap-[7px] rounded-[15px] border-2 px-1 py-1.5 text-[15px]"}`}
+                className={`flex w-full flex-col items-center justify-center rounded-[12px] border font-semibold leading-none transition-transform active:scale-95 ${compact ? "min-h-[44px] gap-[2px] px-[5px] py-[5px] text-[11px]" : "min-h-[66px] gap-[7px] rounded-[15px] border-2 px-1 py-1.5 text-[15px]"}`}
                 style={{ borderColor: `color-mix(in srgb, ${mark.color} 45%, transparent)`, backgroundColor: mark.bg, color: mark.color }}
               >
-                <span className={`flex items-center gap-1.5 text-[var(--mushaf-ink)] ${compact ? "text-[12px]" : "text-[16px]"}`}>
+                <span className={`flex items-center gap-1.5 text-[var(--mushaf-ink)] ${compact ? "text-[15px] font-bold" : "text-[16px]"}`}>
                   <svg aria-hidden="true" viewBox="0 0 20 20" className={compact ? "h-[12px] w-[12px] shrink-0" : "h-[17px] w-[17px] shrink-0"}><circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" strokeWidth="2.4" /></svg>
                   <span>{toArabicDigits(mark.page)}</span>
                 </span>

@@ -692,3 +692,19 @@ aside[aria-label^="محرر القراءات"] input[type="checkbox"] { width: 2
   [data-mushaf-appearance] .ios-search-sheet form input:focus { outline: none; box-shadow: none; border-color: color-mix(in srgb, var(--mushaf-ink) 15%, transparent); }
   [data-mushaf-appearance] .ios-search-sheet form button[type="submit"] { border-radius: 9999px; background: #0A84FF; }
 }
+
+/* Real iPhone Duo (951pt wide): the sheet sizes above were tuned on a 1314px capture, where the native app is shown
+   1.38x larger. Below 1100px wide every sheet is scaled by 1/1.38 so it matches the native point sizes. */
+@media (min-width: 640px) and (max-width: 1100px) {
+  [data-mushaf-appearance] .ios-sheet { width: min(651px, 100%) !important; border-top-left-radius: 33px !important; border-top-right-radius: 33px !important; }
+  [data-mushaf-appearance] .ios-sheet-body { zoom: 1.27; }
+  [data-mushaf-appearance] .ios-settings-sheet { max-width: 651px !important; border-top-left-radius: 33px !important; border-top-right-radius: 33px !important; }
+  [data-mushaf-appearance] .ios-settings-sheet .ios-settings-head, [data-mushaf-appearance] .ios-settings-sheet .ios-settings-body { zoom: 1.09; }
+  [data-mushaf-appearance] .ios-feature-sheet, [data-mushaf-appearance] .ios-index-sheet { width: min(651px, 100%); max-width: 651px; border-radius: 33px 33px 0 0; }
+  [data-mushaf-appearance] .ios-feature-sheet > header { height: 61px; }
+  [data-mushaf-appearance] .ios-feature-sheet > header h2 { font-size: 17px; }
+  [data-mushaf-appearance] .ios-feature-sheet > header button { right: 16px; top: 10px; height: 41px; padding: 0 19px; font-size: 16px; }
+  [data-mushaf-appearance] .ios-feature-sheet > div, [data-mushaf-appearance] .ios-index-sheet > div:not(header) { zoom: 1.09; }
+  [data-mushaf-appearance] .ios-search-sheet > div { zoom: 0.81; }
+  [data-mushaf-appearance] .ios-search-sheet > header { height: 55px; }
+}

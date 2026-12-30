@@ -34,6 +34,12 @@ React 19, Supabase (SSR + RLS), Tailwind v4, D3 (network graph only).
 - **📋 CHANGELOG IS MANDATORY:** every bug fix, feature, or performance improvement **MUST** be
   recorded — dated, newest-first — in **both** the `# Changelog
 
+## 2026-12-30 — Sheets scaled to native point sizes on the 951pt Duo; native memorization-mark sizes
+- Below 1100px wide the Qiraat word sheet, settings, index, search and feature sheets are 651px wide (radius 33) with their contents scaled by 1/1.38, because their sizes had been tuned on a 1314px capture where the native app is shown 1.38x larger. Verified on the deployed preview in Safari on the Duo simulator (word card for 2:25).
+- Memorization marks in the left rail use `PageStatusMark` constants (5/5 padding, radius 12, 1px border, 15pt bold shape row, 11pt label, 44pt minimum height).
+- Not compared numerically: page glyph size and line positions (they look equal in the pair).
+- Verification: `tsc --noEmit` clean. DB migration: none.
+
 ## 2026-12-30 — Rails use the native point values at 951 wide; hint banner in page flow
 - Below 1024 CSS px wide the right rail is 68px with 6px padding, 56px-tall capsules (radius 16, gap 6), 22px icons and 11px medium labels; the left rail follows `ReaderTopBar` vertical values (padding 14/8/12, gap 12, surah title 19px, juz/hizb 15px semibold, 18px hizb disc, Khatma percent 15px) with smaller memorization marks. The earlier 0.7 zoom is gone.
 - The first-use Qiraat hint is part of the page flow under the top bar on single-page layouts instead of floating over the first lines (fixed only on the spread layouts).
