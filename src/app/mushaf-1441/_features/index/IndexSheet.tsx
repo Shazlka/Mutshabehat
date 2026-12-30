@@ -24,6 +24,17 @@ import {
 } from '../../../../../packages/quran-data/mushaf1441/pageMetadata'
 import { MUSHAF_1441_PAGE_COUNT } from '../../../../../packages/quran-data/mushaf1441/pageLoader'
 import { toLatinDigits } from '@/lib/quran-search'
+import { defaultReadingStore, useReadingStore } from '@/lib/hooks/useReadingStore'
+import { toArabicDigits } from '@/lib/reading-view'
+
+const IOS_INDEX = process.env.NEXT_PUBLIC_STATIC_PWA === '1'
+type ReadFilter = 'all' | 'remaining' | 'complete' | 'reading'
+const READ_FILTERS: ReadonlyArray<{ id: ReadFilter; label: string }> = [
+  { id: 'all', label: 'الكل' },
+  { id: 'remaining', label: 'المتبقي' },
+  { id: 'complete', label: 'المكتمل' },
+  { id: 'reading', label: 'قيد القراءة' },
+]
 
 export interface IndexBookmark {
   id: string
@@ -103,6 +114,21 @@ export function IndexSheet({
 }: IndexSheetProps) {
   const [activeTab, setActiveTab] = useState<IndexTab>(initialTab ?? 'surahs')
   const [searchQuery, setSearchQuery] = useState('')
+  const [readFilter, setReadFilter] = useState<ReadFilter>('all')
+  const [readBySurah, setReadBySurah] = useState<Record<number, number>>({})
+  const activeKhatmaId = useReadingStore().activeKhatma?.id ?? null
+  // Local reading progress (this device only): ayahs of the active khatma counted per surah.
+  useEffect(() => {
+    if (!IOS_INDEX || !open || !activeKhatmaId) return
+    let cancelled = false
+    void defaultReadingStore.getRepository().then((repo) => repo.listReadAyahs(activeKhatmaId)).then((rows) => {
+      if (cancelled) return
+      const counts: Record<number, number> = {}
+      for (const row of rows) counts[row.surah] = (counts[row.surah] ?? 0) + 1
+      setReadBySurah(counts)
+    }).catch(() => undefined)
+    return () => { cancelled = true }
+  }, [open, activeKhatmaId])
   const [sliderPreview, setSliderPreview] = useState<number | null>(null)
 
   const dialogRef = useRef<HTMLElement>(null)
@@ -183,6 +209,15 @@ export function IndexSheet({
       return sNorm.includes(normQ) || sNormNoAl.includes(normQ)
     })
   }, [searchQuery])
+  const surahPercent = (surah: Mushaf1441SurahOption) => Math.min(100, Math.round(((readBySurah[surah.surahNumber] ?? 0) / Math.max(1, surah.ayahCount)) * 100))
+  const visibleSurahs = useMemo(() => {
+    if (!IOS_INDEX || readFilter === 'all') return filteredSurahs
+    return filteredSurahs.filter((surah) => {
+      const pct = surahPercent(surah)
+      return readFilter === 'complete' ? pct >= 100 : readFilter === 'remaining' ? pct < 100 : pct > 0 && pct < 100
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filteredSurahs, readFilter, readBySurah])
 
   // Precomputed juz metadata
   const juzList = useMemo(() => {
@@ -357,7 +392,22 @@ export function IndexSheet({
               </div>
 
               {/* Surahs List */}
-              {filteredSurahs.length === 0 ? (
+              {IOS_INDEX ? (
+                <div role="group" aria-label="تصفية السور" className="flex gap-2 px-4 py-3" data-index-chips>
+                  {READ_FILTERS.map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => setReadFilter(f.id)}
+                      aria-pressed={readFilter === f.id}
+                      className={`rounded-full px-4 py-1.5 text-sm font-semibold ${readFilter === f.id ? 'bg-[#1a7340] text-white' : 'bg-[color-mix(in_srgb,var(--mushaf-ink)_7%,transparent)] text-[var(--mushaf-ink)]'}`}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+              {visibleSurahs.length === 0 ? (
                 <div className="flex flex-col items-center justify-center p-12 text-center text-[var(--mushaf-brown,#665b48)]">
                   <svg className="mb-3 h-10 w-10 opacity-60" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
@@ -366,7 +416,7 @@ export function IndexSheet({
                 </div>
               ) : (
                 <ul className="divide-y divide-[var(--mushaf-rule,#d7c7a7)]/40">
-                  {filteredSurahs.map((surah) => {
+                  {visibleSurahs.map((surah) => {
                     const isCurrent = surah.surahNumber === currentSurah
                     return (
                       <li key={surah.surahNumber}>
@@ -396,7 +446,10 @@ export function IndexSheet({
                           </div>
 
                           <div className="flex items-center gap-2">
-                            {isCurrent && (
+                            {isCurrent && IOS_INDEX ? (
+                              <svg aria-label={STRINGS.currentSurah} className="h-6 w-6 text-[#0A84FF]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" /></svg>
+                            ) : null}
+                            {isCurrent && !IOS_INDEX && (
                               <span className="inline-flex items-center gap-1 rounded-full border border-[var(--app-progress,#1A7340)]/30 bg-[var(--app-progress,#1A7340)]/10 px-2.5 py-0.5 text-xs font-bold text-[var(--app-progress,#1A7340)]">
                                 <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" />
@@ -408,6 +461,12 @@ export function IndexSheet({
                               {STRINGS.pageLabel(surah.firstPage ?? 1)}
                             </span>
                           </div>
+                          {IOS_INDEX ? (
+                            <div data-index-progress className="mt-2 flex w-full items-center gap-3 text-xs font-semibold text-[#1a7340]">
+                              <span className="shrink-0 whitespace-nowrap">{surahPercent(surah) >= 100 ? 'مكتملة' : surahPercent(surah) > 0 ? 'قيد القراءة' : 'لم تُقرأ'} · {toArabicDigits(surahPercent(surah))}٪</span>
+                              <span className="h-[5px] flex-1 overflow-hidden rounded-full bg-[color-mix(in_srgb,var(--mushaf-ink)_10%,transparent)]"><span className="block h-full rounded-full bg-[#1a7340]" style={{ width: `${surahPercent(surah)}%` }} /></span>
+                            </div>
+                          ) : null}
                         </button>
                       </li>
                     )

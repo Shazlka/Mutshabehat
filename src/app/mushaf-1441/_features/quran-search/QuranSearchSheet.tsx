@@ -34,6 +34,12 @@ export interface QuranSearchSheetProps {
 }
 
 const PAGE_SIZE = 50
+const IOS_SEARCH = process.env.NEXT_PUBLIC_STATIC_PWA === '1'
+const SEARCH_HELP: ReadonlyArray<{ title: string; example: string; note: string }> = [
+  { title: 'البحث بالعبارة', example: '"رب العالمين"', note: 'سيتم البحث عن العبارة كاملة لأن الكلمات محاطة بعلامات اقتباس.' },
+  { title: 'المعاملات المنطقية', example: 'الصلاة و الزكاة', note: "استخدام المعامل المنطقي 'و' سيعرض الآيات التي تحتوي على كل هذه الكلمات معاً." },
+  { title: 'جزء من كلمة', example: '*نبي*', note: 'استخدم النجمة * للبحث عن جزء من كلمة، مثل *نبي* لكل كلمة تحتوي على «نبي».' },
+]
 
 const STRINGS = {
   sheetTitle: 'البحث في القرآن',
@@ -319,7 +325,7 @@ export function QuranSearchSheet({ open, onClose, onGoToAyah }: QuranSearchSheet
         aria-modal="true"
         aria-label={STRINGS.sheetTitle}
         dir="rtl"
-        className={`${process.env.NEXT_PUBLIC_STATIC_PWA === '1' ? 'ios-feature-sheet' : ''} flex h-[92vh] max-h-full w-full flex-col overflow-hidden bg-[var(--mushaf-cream,#fff7df)] text-[var(--mushaf-ink,#171717)] sm:h-[88vh] sm:max-w-2xl sm:rounded-2xl sm:border sm:border-[var(--mushaf-rule,#d7c7a7)] sm:shadow-2xl`}
+        className={`${process.env.NEXT_PUBLIC_STATIC_PWA === '1' ? 'ios-feature-sheet ios-search-sheet' : ''} flex h-[92vh] max-h-full w-full flex-col overflow-hidden bg-[var(--mushaf-cream,#fff7df)] text-[var(--mushaf-ink,#171717)] sm:h-[88vh] sm:max-w-2xl sm:rounded-2xl sm:border sm:border-[var(--mushaf-rule,#d7c7a7)] sm:shadow-2xl`}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -473,7 +479,23 @@ export function QuranSearchSheet({ open, onClose, onGoToAyah }: QuranSearchSheet
           )}
 
           {/* Initial State / Search Guide */}
-          {!loadingData && !loadError && !hasSearched && !query.trim() && (
+          {!loadingData && !loadError && !hasSearched && !query.trim() && IOS_SEARCH && (
+            <div data-search-help className="space-y-5 text-right">
+              <p className="text-base text-[color-mix(in_srgb,var(--mushaf-ink)_55%,transparent)]">كيفية استخدام البحث المتقدم:</p>
+              {SEARCH_HELP.map((card) => (
+                <div key={card.title} className="rounded-[24px] bg-[color-mix(in_srgb,white_60%,var(--qiraat-card-fill))] p-5">
+                  <h3 className="mb-3 text-xl font-bold text-[var(--mushaf-ink)]">{card.title}</h3>
+                  <button type="button" onClick={() => handleSelectExample(card.example)} className="flex min-h-[56px] w-full items-center justify-between rounded-2xl bg-[#efe7d9] px-5 text-start text-xl font-semibold text-[var(--mushaf-ink)]">
+                    <span>{card.example}</span>
+                    <svg aria-hidden="true" className="h-5 w-5 opacity-40" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
+                  </button>
+                  <p className="mt-3 text-base text-[color-mix(in_srgb,var(--mushaf-ink)_55%,transparent)]">{card.note}</p>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {!loadingData && !loadError && !hasSearched && !query.trim() && !IOS_SEARCH && (
             <div className="flex flex-col items-center p-6 text-center">
               <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-full border border-[var(--mushaf-rule,#d7c7a7)] bg-[var(--mushaf-cream-2,#fffaf0)] text-[var(--mushaf-gold-ink,#80662c)]">
                 <svg className="h-7 w-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">

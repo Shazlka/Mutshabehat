@@ -669,3 +669,26 @@ aside[aria-label^="محرر القراءات"] input[type="checkbox"] { width: 2
   [data-mushaf-appearance] .ios-index-sheet > :has(input[type="range"]) { display: none; }
   [data-mushaf-appearance] .ios-index-sheet ul li button > div:first-child > div > span:last-child { display: none; }
 }
+@media (min-width: 640px) {
+  [data-mushaf-appearance] .ios-index-sheet ul li button { flex-wrap: wrap; }
+  [data-mushaf-appearance] .ios-index-sheet [data-index-progress] { flex-basis: 100%; }
+  [data-mushaf-appearance] .ios-index-sheet ul li button[class*="bg-[var(--mushaf-paper"] { background: #dff0fd; }
+}
+
+/* PWA Qur'an search: iOS layout — title row, help cards, mode switch and field pinned at the bottom. */
+@media (min-width: 640px) {
+  [data-mushaf-appearance] .ios-search-sheet > header { order: 1; justify-content: flex-start; height: 76px; padding-inline-start: 34px; }
+  [data-mushaf-appearance] .ios-search-sheet > header h2 { font-size: 22px; }
+  [data-mushaf-appearance] .ios-search-sheet > header button { right: auto; left: 24px; width: 52px; height: 52px; padding: 0; font-size: 0; background: none; box-shadow: none; }
+  [data-mushaf-appearance] .ios-search-sheet > header button::before { content: "✕"; font-size: 26px; font-weight: 400; color: var(--mushaf-ink); }
+  [data-mushaf-appearance] .ios-search-sheet > div:nth-of-type(2) { order: 2; background: color-mix(in srgb, #7c7c8a 7%, var(--mushaf-paper)); }
+  [data-mushaf-appearance] .ios-search-sheet > div:nth-of-type(1) { order: 3; border: 0; background: transparent; padding: 8px 14px 18px; }
+  [data-mushaf-appearance] .ios-search-sheet [role="tablist"] { border-radius: 9999px; border: 0; background: color-mix(in srgb, var(--mushaf-ink) 9%, transparent); }
+  [data-mushaf-appearance] .ios-search-sheet [role="tab"][aria-selected="true"] { background: white; border: 0; color: var(--mushaf-ink); }
+  [data-mushaf-appearance] .ios-search-sheet form input { border-radius: 9999px; background: color-mix(in srgb, white 70%, var(--mushaf-paper)); }
+}
+@media (min-width: 640px) {
+  [data-mushaf-appearance] .ios-search-sheet > div { zoom: 1.12; }
+  [data-mushaf-appearance] .ios-search-sheet form input:focus { outline: none; box-shadow: none; border-color: color-mix(in srgb, var(--mushaf-ink) 15%, transparent); }
+  [data-mushaf-appearance] .ios-search-sheet form button[type="submit"] { border-radius: 9999px; background: #0A84FF; }
+}
