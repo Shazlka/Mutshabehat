@@ -602,6 +602,12 @@
 
 # Changelog
 
+## 2026-12-30 — iOS visual parity pass 4 (statistics and bookmarks sheets)
+- Statistics and bookmarks dialogs use the iOS form-sheet shell (900pt, top-aligned, grey grouped background, 1.5x scale, «تم» pill), compared with iOS captures taken through the app's debug launch arguments (`-open-statistics`, `-open-bookmarks`).
+- **Known gaps:** Mutshabehat is an iOS card grid with a colour legend and personal/automatic tabs, while the web shows a list (not rebuilt yet); the statistics headline is a ring on the web and a bar on iOS; the Qiraat-menu sheets could not be opened on the simulator (no launch argument exists for them), so their inner layouts are unverified.
+- Verification: `tsc --noEmit` clean. DB migration: none.
+
+
 ## 2026-12-30 — iOS visual parity pass 3 (index filters and local progress, search layout)
 - **Index:** filter chips «الكل / المتبقي / المكتمل / قيد القراءة» and a per-surah progress bar with status text, computed from this device's active-khatma read ayahs only (`listReadAyahs`, no sync, no network); the current surah shows iOS's blue check and a light-blue row instead of the green chip. PWA build only.
 - **Search:** iOS layout: title row with ✕, «كيفية استخدام البحث المتقدم» with three help cards (phrase, logical operators, partial word, each tappable), the mode switch and the search field pinned at the bottom as a pill with a blue submit button.

@@ -6312,11 +6312,11 @@ export default function Mushaf1441Viewer({
           role="dialog"
           aria-modal="true"
           aria-label="الفواصل والعلامات"
-          className="fixed inset-0 z-[80] flex items-end justify-center bg-black/45 sm:items-center sm:p-4"
+          className="fixed inset-0 z-[80] flex items-end justify-center bg-black/35 sm:items-start sm:p-0"
           onClick={(e) => { if (e.target === e.currentTarget) setIsBookmarksSheetOpen(false) }}
         >
-          <div className="flex max-h-[88dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-[28px] border border-[var(--qiraat-card-stroke)] bg-[var(--mushaf-desk)] text-[var(--mushaf-ink)] shadow-2xl sm:rounded-[28px]">
-            <header className="flex h-13 shrink-0 items-center justify-between border-b border-[var(--mushaf-rule-soft)] px-4">
+          <div className="ios-settings-sheet flex max-h-[88dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-[28px] bg-[color-mix(in_srgb,#7c7c8a_9%,var(--mushaf-paper))] text-[var(--mushaf-ink)] shadow-2xl sm:mt-[10px] sm:max-h-none sm:h-[calc(100dvh-10px)] sm:max-w-[900px] sm:rounded-b-none sm:rounded-t-[46px]">
+            <header className="ios-settings-head flex h-13 shrink-0 items-center justify-between px-4">
               <span className="w-12" />
               <h2 className="text-base font-black">الفواصل والعلامات</h2>
               <button
@@ -6327,7 +6327,7 @@ export default function Mushaf1441Viewer({
                 تم
               </button>
             </header>
-            <div className="flex-1 overflow-y-auto">
+            <div className="ios-settings-body flex-1 overflow-y-auto">
               <BookmarksView
                 onSelectPage={(targetPage) => {
                   setIsBookmarksSheetOpen(false)
@@ -6345,11 +6345,11 @@ export default function Mushaf1441Viewer({
           role="dialog"
           aria-modal="true"
           aria-label="إحصائيات القراءة والختمة"
-          className="fixed inset-0 z-[80] flex items-end justify-center bg-black/45 sm:items-center sm:p-4"
+          className="fixed inset-0 z-[80] flex items-end justify-center bg-black/35 sm:items-start sm:p-0"
           onClick={(e) => { if (e.target === e.currentTarget) setIsStatisticsSheetOpen(false) }}
         >
-          <div className="flex max-h-[90dvh] w-full max-w-xl flex-col overflow-hidden rounded-t-[28px] border border-[var(--qiraat-card-stroke)] bg-[var(--mushaf-desk)] text-[var(--mushaf-ink)] shadow-2xl sm:rounded-[28px]">
-            <header className="flex h-13 shrink-0 items-center justify-between border-b border-[var(--mushaf-rule-soft)] px-4">
+          <div className="ios-settings-sheet flex max-h-[90dvh] w-full max-w-xl flex-col overflow-hidden rounded-t-[28px] bg-[color-mix(in_srgb,#7c7c8a_9%,var(--mushaf-paper))] text-[var(--mushaf-ink)] shadow-2xl sm:mt-[10px] sm:max-h-none sm:h-[calc(100dvh-10px)] sm:max-w-[900px] sm:rounded-b-none sm:rounded-t-[46px]">
+            <header className="ios-settings-head flex h-13 shrink-0 items-center justify-between px-4">
               <span className="w-12" />
               <h2 className="text-base font-black">إحصائيات القراءة والختمة</h2>
               <button
@@ -6360,7 +6360,7 @@ export default function Mushaf1441Viewer({
                 تم
               </button>
             </header>
-            <div className="flex-1 overflow-y-auto">
+            <div className="ios-settings-body flex-1 overflow-y-auto">
               <ReadingStatisticsView onOpenAddSession={() => setIsAddSessionOpen(true)} />
             </div>
           </div>
