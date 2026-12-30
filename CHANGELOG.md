@@ -602,6 +602,11 @@
 
 # Changelog
 
+## 2026-12-30 — iOS visual parity pass 5 (phone portrait header and hint banner)
+- Phone-portrait pair captured against an iPhone 17 simulator (402x874pt): top bar now uses iOS sizes (page number 22px, «سورة …» title, two-line grey «غير محفوظ» pill, juz/hizb text with the quarter disc on the left), and the Qiraat first-use hint is a larger banner under the bar in the PWA build.
+- **Not done yet:** closed-Duo (905x1316) single-page pair, the five appearances, dotted underline for two-reading words, Settings account row and row icons, banners, Qiraat sheets, Mutshabehat card grid.
+- Verification: `tsc --noEmit` clean. DB migration: none.
+
 ## 2026-12-30 — iOS visual parity pass 4 (statistics and bookmarks sheets)
 - Statistics and bookmarks dialogs use the iOS form-sheet shell (900pt, top-aligned, grey grouped background, 1.5x scale, «تم» pill), compared with iOS captures taken through the app's debug launch arguments (`-open-statistics`, `-open-bookmarks`).
 - **Known gaps:** Mutshabehat is an iOS card grid with a colour legend and personal/automatic tabs, while the web shows a list (not rebuilt yet); the statistics headline is a ring on the web and a bar on iOS; the Qiraat-menu sheets could not be opened on the simulator (no launch argument exists for them), so their inner layouts are unverified.

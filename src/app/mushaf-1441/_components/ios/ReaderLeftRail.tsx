@@ -30,7 +30,7 @@ interface ReaderLeftRailProps {
 }
 
 /** The hizb quarter as iOS draws it: a ring with a wedge filled counter-clockwise from the top (right-to-left reading). */
-function RubDisc({ quarter }: { quarter: number | null }) {
+export function RubDisc({ quarter }: { quarter: number | null }) {
   const a = ((quarter ?? 0) * Math.PI) / 2
   const x = 12 - 10 * Math.sin(a)
   const y = 12 - 10 * Math.cos(a)
