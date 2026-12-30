@@ -259,7 +259,7 @@ export function IosSettingsSheet(props: IosSettingsSheetProps) {
 
                 {/* Page turn style: تقليب / انزلاق */}
                 <div className="flex min-h-12 items-center justify-between gap-3 px-4 py-2.5">
-                  <span className="text-sm font-semibold">طريقة تقليب الصفحات</span>
+                  <span className="text-sm font-semibold">طريقة تقليب الصفحة</span>
                   <div className="flex rounded-xl border border-[var(--mushaf-rule-soft)] p-0.5 text-xs font-bold">
                     {(['curl', 'slide'] as const).map((mode) => (
                       <button
@@ -278,10 +278,14 @@ export function IosSettingsSheet(props: IosSettingsSheetProps) {
                   </div>
                 </div>
 
+                <p className="px-4 py-2 text-xs leading-5 text-[var(--mushaf-brown)]">
+                  التقليب كصفحة الكتاب، والانزلاق يحرّك الصفحة جانبًا. الصفحتان المتقابلتان تُقلَّبان دائمًا. ومع تقليل الحركة تنزلق الصفحة المفردة دائمًا.
+                </p>
+
                 {/* Landscape view: قراءة (2 pages) / تعلّم (1 page + Qiraat sidebar) */}
                 {props.supportsLandscapeOption ? (
                   <div className="flex min-h-12 items-center justify-between gap-3 px-4 py-2.5">
-                    <span className="text-sm font-semibold">العرض بالوضع الأفقي</span>
+                    <span className="text-sm font-semibold">العرض الأفقي</span>
                     <div className="flex rounded-xl border border-[var(--mushaf-rule-soft)] p-0.5 text-xs font-bold">
                       {(['reading', 'learning'] as const).map((mode) => (
                         <button
@@ -294,11 +298,16 @@ export function IosSettingsSheet(props: IosSettingsSheetProps) {
                               : 'text-[var(--mushaf-brown)]'
                           }`}
                         >
-                          {mode === 'reading' ? 'قراءة (صفحتان)' : 'تعلّم'}
+                          {mode === 'reading' ? 'قراءة' : 'تعلّم'}
                         </button>
                       ))}
                     </div>
                   </div>
+                ) : null}
+                {props.supportsLandscapeOption ? (
+                  <p className="px-4 py-2 text-xs leading-5 text-[var(--mushaf-brown)]">
+                    القراءة: صفحتان متقابلتان. التعلّم: صفحة واحدة، وقراءات الكلمة التي تضغطها في شريط جانبي.
+                  </p>
                 ) : null}
               </SectionCard>
 
@@ -321,6 +330,27 @@ export function IosSettingsSheet(props: IosSettingsSheetProps) {
                   checked={props.memoShowsAyahMarker}
                   onChange={props.onToggleMemoAyahMarker}
                 />
+              </SectionCard>
+
+              <SectionCard title="الخصوصية والدعم">
+                <a
+                  href="https://mutshabehat-v2.vercel.app/privacy"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex min-h-12 items-center justify-between px-4 py-2.5 text-sm font-semibold"
+                >
+                  <span>سياسة الخصوصية</span>
+                  <span className="text-xs text-[var(--mushaf-brown)]">يفتح في المتصفح</span>
+                </a>
+                <a
+                  href="https://mutshabehat-v2.vercel.app/support"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex min-h-12 items-center justify-between px-4 py-2.5 text-sm font-semibold"
+                >
+                  <span>الدعم</span>
+                  <span className="text-xs text-[var(--mushaf-brown)]">يفتح في المتصفح</span>
+                </a>
               </SectionCard>
 
               <SectionCard title="معلومات">
