@@ -41,7 +41,7 @@ test('Qiraat menu disables its filter while off and hides Usul in Farsh-only mod
 
 test('More menu keeps memorization visible but disabled until its flag is ready', () => {
   const rows = morePopoverRows(false)
-  assert.deepEqual(rows.map((row) => row.label), ['المتشابهات', 'الحفظ', 'المتون'])
+  assert.deepEqual(rows.map((row) => row.label), ['المتشابهات', 'الحفظ', 'التسميع', 'المتون'])
   assert.equal(rows[1]?.disabled, true)
   assert.equal(rows[1]?.hint, 'قريبًا')
 })
