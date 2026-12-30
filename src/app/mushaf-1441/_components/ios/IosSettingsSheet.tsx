@@ -75,6 +75,13 @@ function IosToggle({ checked, onChange, label, disabled = false }: {
   )
 }
 
+const ACKNOWLEDGEMENTS: readonly string[] = [
+  "نص المصحف وخطوط صفحاته (QCF V2) وخط «KFGQPC Uthmanic Script HAFS»: مجمع الملك فهد لطباعة المصحف الشريف، المدينة المنورة. حقوق الخطوط محفوظة للمجمع.",
+  "بيانات الكلمات وتخطيط الصفحات وخطوط الصفحات عبر Quran Foundation (Quran.com). Quran data provided by Quran.Foundation.",
+  "متن الشاطبية «حرز الأماني ووجه التهاني» للإمام الشاطبي (ت ٥٩٠هـ)، ومتنا «الدرة المضية» و«طيبة النشر» للإمام ابن الجزري (ت ٨٣٣هـ)، من نسخة المكتبة الشاملة (shamela.ws).",
+  "شرحا «الوافي» لعبد الفتاح القاضي و«الهادي» لمحمد سالم محيسن."
+]
+
 function SectionCard({ title, children }: { title?: string; children: React.ReactNode }) {
   return (
     <section className="space-y-1.5">
@@ -351,6 +358,18 @@ export function IosSettingsSheet(props: IosSettingsSheetProps) {
                   <span>الدعم</span>
                   <span className="text-xs text-[var(--mushaf-brown)]">يفتح في المتصفح</span>
                 </a>
+              </SectionCard>
+
+              <SectionCard>
+                <details className="group">
+                  <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between px-4 py-2.5 text-sm font-semibold">
+                    <span>شكر وتراخيص</span>
+                    <span aria-hidden className="text-[var(--mushaf-brown)] transition-transform group-open:rotate-90">‹</span>
+                  </summary>
+                  <div className="space-y-3 px-4 pb-4 text-xs leading-6 text-[var(--mushaf-brown)]">
+                    {ACKNOWLEDGEMENTS.map((item) => <p key={item}>{item}</p>)}
+                  </div>
+                </details>
               </SectionCard>
 
               <SectionCard title="معلومات">

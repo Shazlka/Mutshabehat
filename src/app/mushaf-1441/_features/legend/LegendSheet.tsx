@@ -8,9 +8,9 @@ import { FeatureSheet } from '../host/FeatureSheet'
 
 type Tab = 'readers' | 'abwab' | 'marks'
 const TABS: { id: Tab; label: string }[] = [
-  { id: 'readers', label: 'القرّاء' },
-  { id: 'abwab', label: 'الأبواب' },
-  { id: 'marks', label: 'العلامات' },
+  { id: 'marks', label: 'علامات الكلمة' },
+  { id: 'readers', label: 'ألوان القرّاء والرواة' },
+  { id: 'abwab', label: 'أبواب الأصول' },
 ]
 
 /** The word «كلمة» drawn the way the page draws that mark, so a mark row shows its shape, not only words about it. */
@@ -63,7 +63,7 @@ export function LegendSheet(props: {
   rulingsByPage: Record<number, readonly QiraatRuling[]>
   onClose: () => void
 }) {
-  const [tab, setTab] = useState<Tab>('readers')
+  const [tab, setTab] = useState<Tab>('marks')
   const rows = useMemo(() => legendRows(props.variantsByPage, props.rulingsByPage), [props.variantsByPage, props.rulingsByPage])
   return (
     <FeatureSheet title="مفتاح الألوان" onClose={props.onClose} testId="legend-sheet">

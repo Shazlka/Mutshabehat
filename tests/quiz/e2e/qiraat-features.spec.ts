@@ -175,11 +175,12 @@ test.describe('colour key', () => {
     await page.getByTestId('hub-legend').first().click()
     const sheet = page.getByTestId('legend-sheet')
     await expect(sheet).toBeVisible()
+    await sheet.getByRole('tab', { name: 'ألوان القرّاء والرواة' }).click()
     await expect(sheet.getByTestId('legend-row-Q01')).toContainText('نافع المدني')
     await expect(sheet.getByTestId('legend-row-Q01-R02')).toContainText('ورش عن نافع')
-    await sheet.getByRole('tab', { name: 'الأبواب' }).click()
+    await sheet.getByRole('tab', { name: 'أبواب الأصول' }).click()
     await expect(sheet.getByTestId('legend-row-IMALAH_TAQLIL')).toBeVisible()
-    await sheet.getByRole('tab', { name: 'العلامات' }).click()
+    await sheet.getByRole('tab', { name: 'علامات الكلمة' }).click()
     await expect(sheet.getByTestId('legend-row-mark-dotted')).toContainText('ذو وجهين')
     await sheet.getByRole('button', { name: 'إغلاق' }).click()
     await expect(sheet).toBeHidden()
@@ -478,7 +479,7 @@ test.describe('deferred minors', () => {
     await openHub(page)
     await page.getByTestId('hub-legend').first().click()
     const sheet = page.getByTestId('legend-sheet')
-    await sheet.getByRole('tab', { name: 'العلامات' }).click()
+    await sheet.getByRole('tab', { name: 'علامات الكلمة' }).click()
     for (const key of ['mark-solid', 'mark-dotted', 'mark-imalah', 'mark-taqlil']) {
       await expect(sheet.getByTestId(`legend-row-${key}`).getByText('كلمة', { exact: true })).toBeVisible()
     }

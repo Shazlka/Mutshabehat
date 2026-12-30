@@ -444,7 +444,7 @@ const MushafPageSlot = memo(
     && prev.loading === next.loading
     && prev.theme === next.theme,
 )
-const LONG_PRESS_MS = 480
+const LONG_PRESS_MS = 450 // iOS PageController minimumPressDuration 0.45
 const SIGN_IN_HREF = '/login?next=/mushaf-1441'
 const BASMALA_TEXT = 'بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ'
 
@@ -2119,9 +2119,9 @@ export default function Mushaf1441Viewer({
     const rect = event.currentTarget.getBoundingClientRect()
     const x = event.clientX - rect.left
     if (isIosUi) {
-      if (x < rect.width / 3) turnPage(1)
-      else if (x > rect.width * 2 / 3) turnPage(-1)
-      else phoneChrome.toggle()
+      // iOS PageController: tap-to-turn is disabled, a tap anywhere toggles the chrome and pages
+      // turn only by swiping.
+      phoneChrome.toggle()
       return
     }
     if (x < rect.width / 2) turnPage(1)
@@ -2140,11 +2140,7 @@ export default function Mushaf1441Viewer({
     const target = event.target as HTMLElement
     if (target.closest('button') || target.closest('a')) return
     if (isIosUi) {
-      const rect = event.currentTarget.getBoundingClientRect()
-      const relX = (event.clientX - rect.left) / Math.max(1, rect.width)
-      // Outer 28% of each facing page turns the spread; center area toggles the action rail (matches iOS ReaderView).
-      if (side === 'left' && relX < 0.28) { turnPage(1); return }
-      if (side === 'right' && relX > 0.72) { turnPage(-1); return }
+      // iOS: no tap zones in a spread either; a tap toggles the rails, swiping turns the spread.
       phoneChrome.toggle()
       return
     }

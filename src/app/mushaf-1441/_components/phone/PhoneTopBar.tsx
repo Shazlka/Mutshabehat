@@ -69,6 +69,7 @@ export function PhoneTopBar(props: {
           type="button"
           onClick={props.onOpenReaderPicker}
           aria-label={`القراءات العشر: ${props.filterName}`}
+          title="لتغيير القارئ أو الراوي"
           className="min-h-9 max-w-[5.5rem] shrink-0 truncate rounded-full border px-2 py-0.5 text-xs font-bold text-[var(--mushaf-ink)]"
           style={{
             borderColor: props.filterColor,
@@ -83,7 +84,8 @@ export function PhoneTopBar(props: {
         <button
           type="button"
           onClick={props.onOpenStatistics}
-          aria-label={loading ? 'الختمة' : `الختمة ${Math.round(percent)}٪`}
+          aria-label={loading ? 'الختمة' : `ختمة ${toArabicDigits(Math.round(percent))}٪`}
+          title="يفتح إحصائيات القراءة"
           className="phone-chrome-surface flex min-h-9 shrink-0 items-center gap-1 rounded-full border px-2 text-xs font-semibold transition-transform active:scale-95"
         >
           <span className="grid size-5 place-items-center rounded-full" style={{ background: `conic-gradient(var(--app-progress, #1A7340) ${percent}%, var(--mushaf-rule-soft) 0)` }} aria-hidden="true"><span className="size-3.5 rounded-full bg-[var(--mushaf-paper)]" /></span>
