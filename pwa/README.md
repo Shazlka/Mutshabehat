@@ -10,6 +10,7 @@ Use Node 22 and the native app's generated, authoritative font & mutoon assets, 
 npm ci
 QIRAAT_FONT_DIR="$HOME/Projects/qiraat-base/apps/ios/Generated/Fonts" \
 QIRAAT_MUTOON_FILE="$HOME/Projects/qiraat-base/apps/ios/Generated/QiraatMutoon/mutoon.json" \
+QIRAAT_QIRAAT_DIR="$HOME/Projects/qiraat-base/apps/ios/Generated/Qiraat" \
 npm run build:pwa
 node pwa/preview-server.mjs
 ```

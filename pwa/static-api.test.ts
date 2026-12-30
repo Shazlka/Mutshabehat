@@ -25,3 +25,22 @@ test('local annotation CRUD, cross-page listing and unsupported APIs never use a
   await readerFetch(`/api/mushaf-1441/annotations?id=${annotation.id}`,request('DELETE'));assert.equal((await (await readerFetch('/api/mushaf-1441/annotations?all=1')).json()).annotations.length,0)
   assert.equal((await readerFetch('/api/mushaf-1441/mutshabehat')).status,503)
 })
+
+test('Qiraat route serves the bundled live export and falls back to fixtures when a file is missing',async()=>{
+  const realFetch=globalThis.fetch
+  const page={pageNumber:7,variants:[{id:'v1'}],rules:[],rulings:[{id:'r1',category:'USUL_SAKT'},{id:'r2',category:'USUL_MIM_JAM'}]}
+  globalThis.fetch=(async(input:RequestInfo|URL)=>{
+    const url=String(input)
+    if(url.endsWith('/reference/qiraat/page-007.json'))return new Response(JSON.stringify(page),{status:200,headers:{'content-type':'application/json'}})
+    if(url.endsWith('/reference/qiraat/page-008.json'))return new Response('<html></html>',{status:200,headers:{'content-type':'text/html'}})
+    return new Response('',{status:404})
+  }) as typeof fetch
+  try{
+    const live=await readerFetch('/api/mushaf-1441/qiraat?page=7');assert.equal(live.headers.get('x-qiraat-source'),'bundled-export')
+    const body=await live.json();assert.deepEqual(body.rulings.map((r:{category:string})=>r.category),['USUL_SAKT','USUL_MIM_JAM']);assert.equal(body.variants.length,1)
+    assert.equal((await readerFetch('/api/public/v1/qiraat?page=7')).headers.get('x-qiraat-source'),'bundled-export')
+    for(const missing of [2,8]){
+      const res=await readerFetch(`/api/mushaf-1441/qiraat?page=${missing}&debug=1`);assert.equal(res.headers.get('x-qiraat-source'),'fixtures');assert.ok(Array.isArray((await res.json()).rulings))
+    }
+  }finally{globalThis.fetch=realFetch}
+})

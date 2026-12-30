@@ -1,7 +1,7 @@
 import { build } from 'esbuild'
 import postcss from 'postcss'
 import tailwind from '@tailwindcss/postcss'
-import { mkdir, cp, readFile, writeFile, rm } from 'node:fs/promises'
+import { mkdir, cp, readFile, writeFile, rm, readdir } from 'node:fs/promises'
 import { resolve, relative } from 'node:path'
 import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
@@ -28,6 +28,23 @@ if (process.env.QIRAAT_MUTOON_FILE) {
   }
   await mkdir(resolve(dist, 'reference'), { recursive: true })
   await writeFile(resolve(dist, 'reference/mutoon.json'), JSON.stringify({ seq: 0, document: { mutoon } }))
+}
+
+// Live Qiraat export (same shape as GET /api/public/v1/qiraat?page=N). Copied at build time, never committed.
+if (process.env.QIRAAT_QIRAAT_DIR) {
+  const src = process.env.QIRAAT_QIRAAT_DIR
+  const out = resolve(dist, 'reference/qiraat')
+  await mkdir(out, { recursive: true })
+  const names = (await readdir(src)).filter((n) => /^page-\d{3}\.json$/.test(n))
+  if (names.length !== 604) throw new Error(`Expected 604 Qiraat page files in ${src}, found ${names.length}`)
+  for (let i = 1; i <= 604; i++) {
+    const name = `page-${String(i).padStart(3, '0')}.json`
+    const page = JSON.parse(await readFile(resolve(src, name), 'utf8'))
+    if (page.pageNumber !== i || !Array.isArray(page.variants) || !Array.isArray(page.rulings) || !Array.isArray(page.rules)) {
+      throw new Error(`Invalid Qiraat export file ${name}`)
+    }
+    await writeFile(resolve(out, name), JSON.stringify(page))
+  }
 }
 
 if (process.env.QIRAAT_MUTSHABEHAT_DB) {

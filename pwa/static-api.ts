@@ -14,6 +14,17 @@ function annotations(): MushafAnnotation[] {
   if (!Array.isArray(data)) throw new Error('Invalid annotation store')
   return data as MushafAnnotation[]
 }
+interface QiraatExport { variants: unknown[]; rules: unknown[]; rulings: unknown[] }
+/** The native app's live Qiraat export, copied into /reference/qiraat at build time. Null when absent or invalid, so the old fixtures stay the fallback. */
+async function bundledQiraatExport(page: number): Promise<QiraatExport | null> {
+  if (!Number.isInteger(page) || page < 1 || page > 604) return null
+  try {
+    const res = await fetch(`/reference/qiraat/page-${String(page).padStart(3, '0')}.json`)
+    if (!res.ok || (res.headers.get('content-type') ?? '').includes('text/html')) return null
+    const data = (await res.json()) as Partial<QiraatExport>
+    return Array.isArray(data.variants) && Array.isArray(data.rules) && Array.isArray(data.rulings) ? (data as QiraatExport) : null
+  } catch { return null }
+}
 export async function readerFetch(input: string, init?: RequestInit): Promise<Response> {
   const u = new URL(input, location.origin)
   const page = Number(u.searchParams.get('page'))
@@ -29,6 +40,8 @@ export async function readerFetch(input: string, init?: RequestInit): Promise<Re
     return data ? json(data) : json({error:'Not found'},404)
   }
   if (u.pathname === '/api/mushaf-1441/qiraat' || u.pathname === '/api/public/v1/qiraat') {
+    const exported = await bundledQiraatExport(page)
+    if (exported) return json({ variants: exported.variants, rules: exported.rules, rulings: exported.rulings }, 200, {'x-qiraat-source':'bundled-export'})
     const options = {includeUnpublished: u.searchParams.get('debug') === '1' || u.pathname.includes('/public/')}
     const [variants, rules, rulings] = await Promise.all([
       defaultQiraatRepository.getVariantsForPage(page, options), defaultQiraatRepository.getRulesForPage(page, options), defaultQiraatRepository.getRulingsForPage(page, options),

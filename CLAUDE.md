@@ -32,7 +32,13 @@ React 19, Supabase (SSR + RLS), Tailwind v4, D3 (network graph only).
   -v ON_ERROR_STOP=1 --single-transaction < file.sql` from `/Volumes/External Mini/Projects/apps/mutshabehat-selfhost`,
   then `NOTIFY pgrst, 'reload schema'` (PROJECT_MASTER.md §8). The `supabase` CLI and host `psql` are not installed.
 - **📋 CHANGELOG IS MANDATORY:** every bug fix, feature, or performance improvement **MUST** be
-  recorded — dated, newest-first — in **both** the `# Changelog` section below **and** the root
+  recorded — dated, newest-first — in **both** the `# Changelog
+
+## 2026-12-30 — PWA serves the live Qiraat export instead of the old repo fixtures
+- **Problem:** the Firebase PWA bundled the old `packages/qiraat-core` fixtures (11,318 rulings), while the native app uses the live export (31,751 rulings); the preview lacked USUL_SAKT, USUL_MIM_JAM, USUL_TAHQIQ, USUL_IBDAL and much of IMALAH_TAQLIL.
+- **Change:** new build option `QIRAAT_QIRAAT_DIR` in `pwa/build.mjs` validates and copies the 604 iOS `Generated/Qiraat/page-NNN.json` files into `pwa/dist/reference/qiraat/` (never committed). `pwa/static-api.ts` serves `/api/mushaf-1441/qiraat` and `/api/public/v1/qiraat` from them (header `x-qiraat-source: bundled-export`) and falls back to the old fixtures only when a file is missing or invalid. Test added in `pwa/static-api.test.ts`.
+- **Verification:** `tsc --noEmit` clean, `pwa/static-api.test.ts` 4/4, `test:qiraat:features` 156/156, real-data build. No change to Firestore, sync or production.
+` section below **and** the root
   `CHANGELOG.md` (keep the two in sync), before the work is considered done. This is the running
   history/log of all changes for future reference.
 
