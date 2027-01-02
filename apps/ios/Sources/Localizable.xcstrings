@@ -6692,6 +6692,26 @@
         }
       }
     },
+    "لا خلاف يُذكر في هذه الكلمة" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No notable variants in this word"
+          }
+        }
+      }
+    },
+    "تفاصيل" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Details"
+          }
+        }
+      }
+    },
     "لا خلاف في هذه الصفحة" : {
       "localizations" : {
         "en" : {
