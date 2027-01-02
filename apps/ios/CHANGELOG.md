@@ -1,6 +1,6 @@
 # Qiraat iOS app — changelog
 
-## 2027-01-02 -- feat: word window style «شكل نافذة الكلمة» (مفصّل / مبسّط), branch `feat/word-popup` (local, not pushed, not installed)
+## 2027-01-02 -- feat: word window style «شكل نافذة الكلمة» (مفصّل / مبسّط), branch `feat/word-popup` — build 1.0 (7), merged into qiraat/base
 
 - **What:** Settings > القراءات العشر has a new choice, «شكل نافذة الكلمة». «مفصّل» is the existing sheet, unchanged, and stays the default. «مبسّط» is new: a tap on a coloured word shows a small popup pointing at the word (below it on the upper half of the page, above it on the lower half, flipped when there is no room). The Mushaf page never moves and the tapped word and its line stay visible; a tap outside closes it.
 - **Simple popup content:** only what differs from Hafs (no «like Hafs» rows): the reading in red, its readers as coloured dots with names, the performance note, and the أصول rulings with their actions. Links: تفاصيل, قارن, ملاحظة.
