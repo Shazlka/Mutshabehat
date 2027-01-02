@@ -24,7 +24,7 @@ final class PageController: UIViewController, UIGestureRecognizerDelegate {
     /// Inner gutter on each side of the fold crease in landscape spread.
     private let hingeInset: CGFloat
     private let onTapCentre: () -> Void
-    private let onTapWord: (MushafPage, MushafWord) -> Void
+    private let onTapWord: (MushafPage, MushafWord, CGRect?) -> Void
     private let onLongPressAyah: ((MushafPage, AyahKey) -> Void)?
     private let tap = UITapGestureRecognizer()
     /// Begins only on a Qiraat-marked word; while it can still succeed, the chrome tap waits for it.
@@ -52,7 +52,7 @@ final class PageController: UIViewController, UIGestureRecognizerDelegate {
          hingeInset: CGFloat = 0,
          bannerStyle: SurahBannerStyle = .current,
          onTapCentre: @escaping () -> Void,
-         onTapWord: @escaping (MushafPage, MushafWord) -> Void,
+         onTapWord: @escaping (MushafPage, MushafWord, CGRect?) -> Void,
          onLongPressAyah: ((MushafPage, AyahKey) -> Void)? = nil) {
         self.page = page
         self.pageView = MushafPageView(page: page, library: library, appearance: appearance)
@@ -304,8 +304,23 @@ final class PageController: UIViewController, UIGestureRecognizerDelegate {
     }
 
 
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        QiraatWordFrameRegistry.shared.register(self, page: page.number)
+    }
+
+    /// The word's frame in window space; nil while this page is not on screen.
+    func windowFrame(of word: MushafWord) -> CGRect? {
+        guard view.window != nil else { return nil }
+        return pageView.wordFrame(of: word).map { pageView.convert($0, to: nil) }
+    }
+
     @objc private func tappedWord(_ recognizer: UITapGestureRecognizer) {
-        if let word = pageView.markedWord(at: recognizer.location(in: pageView)) { onTapWord(page, word) }
+        if let word = pageView.markedWord(at: recognizer.location(in: pageView)) {
+            // The word's frame in window space, so the «مبسّط» popup can point at it.
+            let frame = pageView.wordFrame(of: word).map { pageView.convert($0, to: nil) }
+            onTapWord(page, word, frame)
+        }
     }
 
     // A tap on a marked word opens its Qiraat card; anywhere else the recognizer never begins, so

@@ -39,7 +39,7 @@ struct MushafPager: UIViewControllerRepresentable {
     /// Inner gutter on each side of the fold crease in landscape spread.
     var hingeInset: CGFloat = 0
     let onTapCentre: () -> Void
-    let onTapWord: (MushafPage, MushafWord) -> Void
+    let onTapWord: (MushafPage, MushafWord, CGRect?) -> Void
     let onLongPressAyah: (MushafPage, AyahKey) -> Void
 
     /// Whether this pager slides (a `.scroll` pager) rather than curls. Reading it again later gives the same answer
@@ -198,7 +198,7 @@ struct MushafPager: UIViewControllerRepresentable {
                                   hingeInset: parent.hingeInset,
                                   bannerStyle: parent.bannerStyle,
                                   onTapCentre: { [weak self] in self?.parent.onTapCentre() },
-                                  onTapWord: { [weak self] page, word in self?.parent.onTapWord(page, word) },
+                                  onTapWord: { [weak self] page, word, frame in self?.parent.onTapWord(page, word, frame) },
                                   onLongPressAyah: { [weak self] page, ayah in self?.parent.onLongPressAyah(page, ayah) })
             controller.onAccessibilityTurn = { [weak self] forward in self?.accessibilityTurn(forward: forward) ?? false }
             controller.appliedInputs = parent.inputs(interfaceStyle: pager?.traitCollection.userInterfaceStyle ?? .unspecified)

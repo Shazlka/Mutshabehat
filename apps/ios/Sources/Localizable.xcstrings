@@ -168,6 +168,16 @@
         }
       }
     },
+    "%lld من %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld of %lld"
+          }
+        }
+      }
+    },
     "%@ من %@" : {
       "localizations" : {
         "en" : {
@@ -6688,6 +6698,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No matching results"
+          }
+        }
+      }
+    },
+    "لا خلاف يُذكر في هذه الكلمة" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No notable variants in this word"
+          }
+        }
+      }
+    },
+    "تفاصيل" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Details"
           }
         }
       }

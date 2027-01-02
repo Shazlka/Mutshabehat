@@ -364,7 +364,7 @@ struct QiraatSheet: View {
 }
 
 /// Identifies the inputs a `QiraatNavSnapshot` was built from.
-private struct QiraatNavKey: Hashable {
+struct QiraatNavKey: Hashable {
     let wordID: MushafWord.ID
     let refIDs: [MarkedWordRef.ID]
     let filter: QiraatFilter
@@ -372,7 +372,7 @@ private struct QiraatNavKey: Hashable {
 }
 
 /// The span-merged refs and the previous/next navigation targets for one word.
-private struct QiraatNavSnapshot {
+struct QiraatNavSnapshot {
     let key: QiraatNavKey
     let logicalRefs: [MarkedWordRef]
     let previous: MushafWord?
@@ -381,7 +381,7 @@ private struct QiraatNavSnapshot {
 
 /// Pure computation of `QiraatNavSnapshot`. Page words and page contexts are memoised for the
 /// lifetime of one resolver (one recompute pass), so a page is resolved at most once per pass.
-private final class QiraatNavResolver {
+final class QiraatNavResolver {
     private let store: QiraatStore?
     private let filter: QiraatFilter
     private let pageWordsProvider: ((Int) -> [MushafWord])?

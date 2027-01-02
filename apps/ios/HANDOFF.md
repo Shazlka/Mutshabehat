@@ -6,6 +6,10 @@ Current baseline: **`qiraat/base`**, tag `qiraat-baseline-2026-12-27` (iOS 1.0 (
 This is the active handoff and reference baseline for the native iPhone/iPad app in `apps/ios` and the Android app in `apps/android`.
 The repository-root `HANDOFF.md` describes the web application and production backend; do not replace it with mobile state.
 
+## 2027-01-02 — Word window option «مبسّط» (build 1.0 (7), merged into qiraat/base from `feat/word-popup`)
+
+Settings > القراءات العشر > «شكل نافذة الكلمة»: «مفصّل» (the old sheet, default, unchanged) or «مبسّط» (small popup at the word; تفاصيل expands it). Details and limits: `apps/ios/CHANGELOG.md` (2027-01-02). The owner will compare the two and choose one. Roll back: set the style back to «مفصّل» (the default) or revert the merge. Pre-existing on base (not from this change): English-locale QiraatSyncStatus/QiraatFilterName tests and the streak UI test fail on a clean base too.
+
 ## THE BASE VERSION: `qiraat-baseline-2026-12-27` (chosen by the owner 2026-12-27)
 
 - This is the one version to return to. iOS 1.0 (6) as tested by the owner on the iPhone Duo, plus Android 0.4.19-parity (20). It includes the cloud sync fix, recitation (التسميع), the watch Mushaf and the Duo two-page layout.

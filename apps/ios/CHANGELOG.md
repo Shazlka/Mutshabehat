@@ -1,5 +1,19 @@
 # Qiraat iOS app — changelog
 
+## 2027-01-02 -- feat: word window style «شكل نافذة الكلمة» (مفصّل / مبسّط), branch `feat/word-popup` — build 1.0 (7), merged into qiraat/base
+
+- **What:** Settings > القراءات العشر has a new choice, «شكل نافذة الكلمة». «مفصّل» is the existing sheet, unchanged, and stays the default. «مبسّط» is new: a tap on a coloured word shows a small popup pointing at the word (below it on the upper half of the page, above it on the lower half, flipped when there is no room). The Mushaf page never moves and the tapped word and its line stay visible; a tap outside closes it.
+- **Simple popup content:** only what differs from Hafs (no «like Hafs» rows): the reading in red, its readers as coloured dots with names, the performance note, and the أصول rulings with their actions. Links: تفاصيل, قارن, ملاحظة.
+- **تفاصيل:** the same popup grows in place (scrolls inside, at most 60% of the screen and never over the word) into the full card: word, ayah, «k من n» with previous/next, the same variant and ruling cards as the sheet (so the الأداء/وجه/الخلاف and the المصادر chips with verse text are the same data and code), قارن, ملاحظة, المفضلة, بلّغ عن خطأ and the sync status.
+- **Where:** new `Sources/Qiraat/QiraatWordWindow.swift` (style enum + storage key `mushaf1441:qiraat-word-window:v1`, the Hafs filter, the placement rules) and `QiraatWordPopup.swift` (the view). Edits: `ReaderView.swift` (overlay + one branch in `present`), `PageController.swift` and `MushafPager.swift` (a tap now also passes the word's frame), `ReaderSettingsView.swift` (the picker). The sheet (`QiraatSheet`, `VariantCard`, `RulingCard`) is untouched. In the iPad learning side bar the side bar card is used as before (the popup is for the sheet case).
+- **Arrows in details:** they use the sheet's own stepping (`QiraatNavResolver`, multi-word spans are one step, same «k من n»). The popup stays anchored with its pointer on the new word: page controllers register in `QiraatWordFrameRegistry` so the new word's frame is found; if the page has to turn first, the box waits at the bottom until the page is up (up to 2 s) and then moves to the word.
+- **Known limit:** on the short Duo landscape screen the details scroll area is small because the box may not cover the word.
+- **Found and fixed on the way:** the popup position was mirrored left/right in the Arabic interface (positions are now computed left to right and only the contents are right to left).
+- **Tests:** `QiraatWordWindowTests` (11): default is the sheet; below/above/flip placement; the box stays on screen; the pointer stays over the word; the expanded box never covers the word and stays under 60%; Hafs-matching readings and Hafs-only actions are dropped. With the existing Qiraat tests: 34/34 pass on iPhone 17. Debug build: no new warnings.
+- **Checked in the simulator (iPhone 17 and iPhone Duo open):** both styles on 1:4, 1:6, 2:126 (last line of page 19) and 2:123 on the Duo spread.
+- Roll back: delete the branch, or set the style back to «مفصّل» (the default).
+- Written by Claude (Sonnet 5.5).
+
 ## 2026-12-27 -- base version set: `qiraat-baseline-2026-12-27`
 
 - The owner chose this version as the base to return to: iOS 1.0 (6) and Android 0.4.19-parity (20), with the sync fix, recitation, the watch Mushaf and the iPhone Duo two-page layout (PR 42, `10898933`). Docs only; no app code changed. How to return to it: `apps/ios/HANDOFF.md`.
