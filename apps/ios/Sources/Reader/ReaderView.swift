@@ -720,17 +720,14 @@ struct ReaderView: View {
                         store: library.qiraat,
                         orderedRefs: qiraatMarkedWords,
                         wordFont: try? library.fonts.font(page: item.word.page, size: 40),
+                        pageWordsProvider: { pageNum in library.page(pageNum)?.lines.flatMap(\.words) ?? [] },
                         anchor: popupAnchor.map { $0.offsetBy(dx: -origin.x, dy: -origin.y) },
                         container: proxy.size,
                         topInset: proxy.safeAreaInsets.top,
                         bottomInset: proxy.safeAreaInsets.bottom,
-                        onSelect: { ref in
-                            popupAnchor = nil
-                            openQiraatSheetWord(ref)
-                        },
+                        onSelect: { ref in openQiraatSheetWord(ref) },
                         onClose: closeWordPopup
                     )
-                    .id(item.id)
                     .environment(\.qiraatReferences, qiraatReferencesForReader)
                     .environment(\.qiraatWordText, QiraatWordLookup { [library, page = item.word.page] surah, ayah, token in
                         library.wordText(surah: surah, ayah: ayah, token: token, near: page)
@@ -741,6 +738,20 @@ struct ReaderView: View {
             // Positions are window coordinates, left to right whatever the app's language; the popup sets its own direction.
             .environment(\.layoutDirection, .leftToRight)
             .transition(.opacity)
+        }
+    }
+
+    /// The word's page is still turning in (or not laid out): look for the word's frame a few times, then point at it.
+    private func anchorPopupWhenPageIsUp(for item: QiraatWordSelection) {
+        Task { @MainActor in
+            for _ in 0..<20 {
+                try? await Task.sleep(for: .milliseconds(100))
+                guard popupSelection?.id == item.id else { return }
+                if let frame = QiraatWordFrameRegistry.shared.windowFrame(of: item.word) {
+                    popupAnchor = frame
+                    return
+                }
+            }
         }
     }
 
@@ -1005,8 +1016,9 @@ struct ReaderView: View {
         refreshMarkedWords()
         if !isLearning, QiraatWordWindowStyle(stored: wordWindowStyle) == .simple {
             // A tap keeps the anchor of the word it hit; the arrows inside the popup bring a word with none.
-            popupAnchor = anchor
             popupSelection = item
+            popupAnchor = anchor ?? QiraatWordFrameRegistry.shared.windowFrame(of: item.word)
+            if popupAnchor == nil { anchorPopupWhenPageIsUp(for: item) }
         } else if isLearning {
             sideWordPage = item.word.page
             sideSelection = item

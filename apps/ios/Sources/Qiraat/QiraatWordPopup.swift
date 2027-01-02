@@ -13,6 +13,7 @@ struct QiraatWordPopup: View {
     let store: QiraatStore?
     let orderedRefs: [MarkedWordRef]
     let wordFont: CTFont?
+    var pageWordsProvider: ((Int) -> [MushafWord])? = nil
     /// The word's frame in the reader's space; nil docks the popup at the bottom (a word reached with the arrows).
     let anchor: CGRect?
     let container: CGSize
@@ -28,8 +29,8 @@ struct QiraatWordPopup: View {
     @State private var editingNote = false
     @State private var boxSize = CGSize(width: 1, height: 1)
     @State private var contentHeight: CGFloat = 0
-    @State private var scrollHeight: CGFloat = 0
-    @State private var chromeHeight: CGFloat = 0
+    /// The sheet's own stepping (span-merged logical words), worked out once per word.
+    @State private var nav: QiraatNavSnapshot?
     @ObservedObject private var liveSync = QiraatLiveSync.shared
 
     private var content: QiraatPopupContent {
@@ -47,10 +48,7 @@ struct QiraatWordPopup: View {
         box(placement)
             .environment(\.layoutDirection, .rightToLeft)
             .frame(width: width)
-            .onGeometryChange(for: CGSize.self, of: \.size) {
-                boxSize = $0
-                if expanded, scrollHeight > 0 { chromeHeight = $0.height - scrollHeight }
-            }
+            .onGeometryChange(for: CGSize.self, of: \.size) { boxSize = $0 }
             .position(x: placement.origin.x + width / 2, y: placement.origin.y + boxSize.height / 2)
             .opacity(boxSize.height > 1 ? 1 : 0)
             .tint(Color(uiColor: .mushafBrown))
@@ -68,7 +66,12 @@ struct QiraatWordPopup: View {
             .accessibilityAddTraits(.isModal)
             .accessibilityAction(.escape, onClose)
             .accessibilityIdentifier("qiraat-word-popup")
-            .onChange(of: item.word.id) { _, _ in contentHeight = 0 }
+            .onChange(of: item.word.id) { _, _ in contentHeight = 0; nav = nil }
+            .task(id: item.word.id) {
+                nav = QiraatNavResolver(store: store, filter: filter, pageWordsProvider: pageWordsProvider).snapshot(
+                    key: QiraatNavKey(wordID: item.word.id, refIDs: orderedRefs.map(\.id), filter: filter, revision: 0),
+                    word: item.word, refs: orderedRefs)
+            }
     }
 
     private func box(_ placement: QiraatPopupPlacement) -> some View {
@@ -152,9 +155,13 @@ struct QiraatWordPopup: View {
 
     // MARK: Details
 
+    /// «k من n» over the logical words (a multi-word span is one), like the sheet.
     private var position: (index: Int, count: Int)? {
-        guard let i = orderedRefs.firstIndex(where: { $0.id == item.word.id }) else { return nil }
-        return (i, orderedRefs.count)
+        guard let nav else { return nil }
+        let refs = nav.logicalRefs
+        let current = MarkedWordRef(word: item.word)
+        let index = refs.firstIndex { $0.id == current.id } ?? refs.nearest(to: current).flatMap { near in refs.firstIndex { $0.id == near.id } }
+        return index.map { ($0, refs.count) }
     }
 
     private var details: some View {
@@ -176,8 +183,8 @@ struct QiraatWordPopup: View {
                 }
                 .onGeometryChange(for: CGFloat.self, of: \.size.height) { contentHeight = $0 }
             }
+            .id(item.word.id)
             .frame(height: contentHeight > 0 ? min(contentHeight, scrollLimit) : scrollLimit)
-            .onGeometryChange(for: CGFloat.self, of: \.size.height) { scrollHeight = $0 }
             Divider()
             HStack(spacing: 4) {
                 linkButton("قارن", id: "qiraat-popup-compare") { comparing = true }
@@ -193,13 +200,16 @@ struct QiraatWordPopup: View {
         }
     }
 
+    /// The header, footer rows and padding around the scroll area (about 225 pt at the default text size).
+    private static let detailsChrome: CGFloat = 240
+
     private var maxBoxHeight: CGFloat {
         QiraatPopupPlacement.maxExpandedHeight(anchor: anchor, container: container, topInset: topInset, bottomInset: bottomInset)
     }
 
     /// The scroll area's ceiling: the box's ceiling less the header and footer (measured once the box is up).
     private var scrollLimit: CGFloat {
-        max(100, maxBoxHeight - (chromeHeight > 0 ? chromeHeight : 230))
+        max(100, maxBoxHeight - Self.detailsChrome)
     }
 
     private var detailsHeader: some View {
@@ -211,12 +221,12 @@ struct QiraatWordPopup: View {
             Spacer(minLength: 4)
             if let position {
                 // A word's arrows follow the page's reading order, like the sheet's.
-                iconButton("chevron.right", label: "الكلمة السابقة", disabled: position.index == 0) {
-                    onSelect(orderedRefs[position.index - 1])
+                iconButton("chevron.right", label: "الكلمة السابقة", disabled: nav?.previous == nil) {
+                    if let previous = nav?.previous { onSelect(MarkedWordRef(word: previous)) }
                 }
                 Text("\(position.index + 1) من \(position.count)").font(.caption.bold()).monospacedDigit()
-                iconButton("chevron.left", label: "الكلمة التالية", disabled: position.index >= position.count - 1) {
-                    onSelect(orderedRefs[position.index + 1])
+                iconButton("chevron.left", label: "الكلمة التالية", disabled: nav?.next == nil) {
+                    if let next = nav?.next { onSelect(MarkedWordRef(word: next)) }
                 }
             }
             closeButton

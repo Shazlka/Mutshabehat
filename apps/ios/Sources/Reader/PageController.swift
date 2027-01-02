@@ -304,6 +304,17 @@ final class PageController: UIViewController, UIGestureRecognizerDelegate {
     }
 
 
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        QiraatWordFrameRegistry.shared.register(self, page: page.number)
+    }
+
+    /// The word's frame in window space; nil while this page is not on screen.
+    func windowFrame(of word: MushafWord) -> CGRect? {
+        guard view.window != nil else { return nil }
+        return pageView.wordFrame(of: word).map { pageView.convert($0, to: nil) }
+    }
+
     @objc private func tappedWord(_ recognizer: UITapGestureRecognizer) {
         if let word = pageView.markedWord(at: recognizer.location(in: pageView)) {
             // The word's frame in window space, so the «مبسّط» popup can point at it.
