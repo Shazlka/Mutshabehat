@@ -119,7 +119,7 @@ targets:
         CFBundleDisplayName: Qiraat
         NSMicrophoneUsageDescription: يستخدم التسميع الميكروفون لسماع الآية التي تختارها أثناء المحاولة.
         NSSpeechRecognitionUsageDescription: يحوّل التسميع صوتك إلى كلمات لمقارنتها بالمصحف. قد ترسل خدمة Apple الصوت إلى خوادمها.
-        CFBundleVersion: "6"
+        CFBundleVersion: "7"
         CFBundleURLTypes:
           - CFBundleURLSchemes: [com.shazlka.qiraat]
         QiraatCloudOrigin: $(QIRAAT_CLOUD_ORIGIN)
@@ -183,7 +183,7 @@ targets:
       path: Watch/Info.plist
       properties:
         CFBundleDisplayName: المصحف
-        CFBundleVersion: "6"
+        CFBundleVersion: "7"
         CFBundleDevelopmentRegion: ar
         WKApplication: true
         WKCompanionAppBundleIdentifier: com.shazlka.qiraat
