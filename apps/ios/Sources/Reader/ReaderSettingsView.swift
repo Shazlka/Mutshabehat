@@ -20,6 +20,7 @@ struct SettingsView: View {
     @AppStorage(SurahBannerStyle.storageKey) private var bannerStyle = SurahBannerStyle.royal.rawValue
     @AppStorage(PageTurnStyle.storageKey) private var pageTurn = PageTurnStyle.curl.rawValue
     @AppStorage(QiraatPreferences.showSubcategoryKey) private var showsSubcategory = false
+    @AppStorage(QiraatWordWindowStyle.storageKey) private var wordWindowStyle = QiraatWordWindowStyle.detailed.rawValue
 #if DEBUG
     @State private var showingReviewEditor = false
     @AppStorage(DeveloperSettings.cardReviewKey) private var showsCardReview = true
@@ -116,6 +117,12 @@ struct SettingsView: View {
                         .tint(.switchOn)
                         .disabled(!qiraat.enabled)
                         .accessibilityIdentifier("qiraat-show-subcategory-toggle")
+                        Picker(appLanguage == .english ? "Word window style" : "شكل نافذة الكلمة", selection: $wordWindowStyle) {
+                            Text(appLanguage == .english ? "Detailed" : "مفصّل").tag(QiraatWordWindowStyle.detailed.rawValue)
+                            Text(appLanguage == .english ? "Simple" : "مبسّط").tag(QiraatWordWindowStyle.simple.rawValue)
+                        }
+                        .disabled(!qiraat.enabled)
+                        .accessibilityIdentifier("qiraat-word-window-style")
                         NavigationLink {
                             UsulCategoriesSettingsView(qiraat: qiraat, library: library, language: appLanguage)
                         } label: {

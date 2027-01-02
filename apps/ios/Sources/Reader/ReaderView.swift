@@ -49,6 +49,11 @@ struct ReaderView: View {
     @State private var highlightedWordIDs: Set<String> = []
     @State private var qiraat = QiraatPreferences()
     @State private var qiraatSelection: QiraatWordSelection?
+    /// «شكل نافذة الكلمة» (Settings): the sheet («مفصّل», default) or the popup beside the word («مبسّط»).
+    @AppStorage(QiraatWordWindowStyle.storageKey) private var wordWindowStyle = QiraatWordWindowStyle.detailed.rawValue
+    /// The word the «مبسّط» popup shows, and the word's frame in window space (nil when reached with the arrows).
+    @State private var popupSelection: QiraatWordSelection?
+    @State private var popupAnchor: CGRect?
 #if DEBUG
     @State private var cardReview = QiraatCardReviewHost()
     /// Settings → المطور: whether the word card shows «المراجعة والتحرير».
@@ -310,6 +315,7 @@ struct ReaderView: View {
                 highlightedWordIDs = []
             }
         }
+        .overlay { wordPopupOverlay }
         .sheet(item: $qiraatRoute, onDismiss: presentPendingQiraatWord) { route in
             qiraatDestination(route)
         }
@@ -699,6 +705,51 @@ struct ReaderView: View {
         }
     }
 
+    /// The «مبسّط» popup, over the reader: a tap outside it closes it and the page underneath is never touched.
+    @ViewBuilder
+    private var wordPopupOverlay: some View {
+        if let item = popupSelection, let catalog = library.qiraat?.catalog {
+            GeometryReader { proxy in
+                let origin = proxy.frame(in: .global).origin
+                ZStack {
+                    Color.clear.contentShape(Rectangle()).onTapGesture { closeWordPopup() }
+                    QiraatWordPopup(
+                        item: item,
+                        catalog: catalog,
+                        filter: qiraat.filter,
+                        store: library.qiraat,
+                        orderedRefs: qiraatMarkedWords,
+                        wordFont: try? library.fonts.font(page: item.word.page, size: 40),
+                        anchor: popupAnchor.map { $0.offsetBy(dx: -origin.x, dy: -origin.y) },
+                        container: proxy.size,
+                        topInset: proxy.safeAreaInsets.top,
+                        bottomInset: proxy.safeAreaInsets.bottom,
+                        onSelect: { ref in
+                            popupAnchor = nil
+                            openQiraatSheetWord(ref)
+                        },
+                        onClose: closeWordPopup
+                    )
+                    .id(item.id)
+                    .environment(\.qiraatReferences, qiraatReferencesForReader)
+                    .environment(\.qiraatWordText, QiraatWordLookup { [library, page = item.word.page] surah, ayah, token in
+                        library.wordText(surah: surah, ayah: ayah, token: token, near: page)
+                    })
+                }
+            }
+            .ignoresSafeArea()
+            // Positions are window coordinates, left to right whatever the app's language; the popup sets its own direction.
+            .environment(\.layoutDirection, .leftToRight)
+            .transition(.opacity)
+        }
+    }
+
+    private func closeWordPopup() {
+        popupSelection = nil
+        popupAnchor = nil
+        highlightedWordIDs = []
+    }
+
     /// The word's card: in the sheet, or in the learning view's side bar.
     @ViewBuilder
     private func qiraatCard(_ item: QiraatWordSelection, onClose: @escaping () -> Void) -> some View {
@@ -834,7 +885,7 @@ struct ReaderView: View {
                             if hasSystemRightBar { verticalBarHidden.toggle() } else { chromeVisible.toggle() }
                         }
                     },
-                    onTapWord: openQiraat,
+                    onTapWord: { tappedPage, word, frame in openQiraat(tappedPage, word, anchor: frame) },
                     onLongPressAyah: { pressedPage, ayahKey in
                         handleLongPress(pressedPage, ayahKey)
                     })
@@ -938,7 +989,7 @@ struct ReaderView: View {
         return ctx.words[word.id]?.linkedWordIDs ?? []
     }
 
-    private func openQiraat(_ tappedPage: MushafPage, _ word: MushafWord) {
+    private func openQiraat(_ tappedPage: MushafPage, _ word: MushafWord, anchor: CGRect? = nil) {
         guard qiraat.enabled, let marks = library.qiraat?.marks(page: tappedPage.number),
               let selection = marks.selection(surah: word.ayahKey.surah, ayah: word.ayahKey.ayah,
                                               token: word.indexInAyah, filter: qiraat.filter) else { return }
@@ -946,13 +997,17 @@ struct ReaderView: View {
         Haptics.wordPress()
         let linked = linkedWordIDs(for: word)
         highlightedWordIDs = Set([word.id] + linked)
-        present(QiraatWordSelection(word: word, selection: selection))
+        present(QiraatWordSelection(word: word, selection: selection), anchor: anchor)
     }
 
     /// The word's card goes to the side bar in the learning view, to the sheet otherwise.
-    private func present(_ item: QiraatWordSelection) {
+    private func present(_ item: QiraatWordSelection, anchor: CGRect? = nil) {
         refreshMarkedWords()
-        if isLearning {
+        if !isLearning, QiraatWordWindowStyle(stored: wordWindowStyle) == .simple {
+            // A tap keeps the anchor of the word it hit; the arrows inside the popup bring a word with none.
+            popupAnchor = anchor
+            popupSelection = item
+        } else if isLearning {
             sideWordPage = item.word.page
             sideSelection = item
         } else {
