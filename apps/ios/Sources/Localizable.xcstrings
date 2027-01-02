@@ -168,6 +168,16 @@
         }
       }
     },
+    "%lld من %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld of %lld"
+          }
+        }
+      }
+    },
     "%@ من %@" : {
       "localizations" : {
         "en" : {
